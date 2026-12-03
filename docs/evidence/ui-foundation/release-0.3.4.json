@@ -1,0 +1,50 @@
+{
+  "version": "0.3.4",
+  "channel": "unlisted",
+  "submitted": false,
+  "unsignedSha256": "d2bae07e4288943790e7792639128a667d622f6f977c19ae821b4d4847808cfd",
+  "sourceSha256": "3852e7820295885d8e4be56da3b692220b8ce5bd7037ba4ac21258f27169b20c",
+  "build": {
+    "node": "24.19.0",
+    "npm": "11.17.0",
+    "webExt": "10.7.0",
+    "runtimeFiles": 38,
+    "sourceFiles": 281
+  },
+  "lint": {
+    "errors": 0,
+    "notices": 0,
+    "warnings": 1,
+    "warningCodes": [
+      "KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION"
+    ]
+  },
+  "automatedTests": {
+    "corePassed": 264,
+    "extensionPassed": 703,
+    "failures": 0
+  },
+  "sourceReproduction": "Extracted the reviewer source into an empty directory, installed both locked dependency trees with npm ci offline, then ran release:build and release:validate. Both ZIPs matched byte for byte and all source and runtime hashes matched.",
+  "firefox": {
+    "version": "161.0",
+    "profiles": "Disposable profiles with synthetic data",
+    "upgradeBaselines": [
+      "signed 0.3.3",
+      "signed 0.2.8"
+    ],
+    "upgradeChecks": "For each signed baseline, loaded the unsigned candidate as a temporary overlay, restarted with the candidate, then rolled back to the original signed baseline. Verified saved rules and settings, deadlines, pins, bookmarks and unfinished edits across three full restarts.",
+    "siteWorkflow": [
+      "Parchment and Celestial",
+      "address-only edit",
+      "review",
+      "real Vault wait",
+      "explicit confirmation",
+      "cancellation",
+      "back/forward and reload",
+      "Settings context",
+      "narrow viewport"
+    ],
+    "accountRedirects": "The local account-selection fixture arrived at the authorized callback. No external accounts were used."
+  },
+  "retainedReleaseFilesVerified": 196
+}

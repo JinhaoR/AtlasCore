@@ -9,7 +9,7 @@ ownership explicit without changing runtime paths or appearance.
 
 | Repository source | Firefox runtime output |
 | --- | --- |
-| `themes/shared/default.css`, `light-test.css` | `ui/themes/default.css`, `light-test.css` |
+| Firefox shared UI foundation | `ui/foundation.css` (shared sizes, typography and native controls) |
 | `themes/shared/fonts.css`, `fonts/` | `ui/fonts.css`, `ui/fonts/` (including licences and source hashes) |
 | `themes/celestial/theme.css`, `assets/` | `ui/themes/celestial.css`, `ui/themes/celestial/` |
 | `themes/parchment/theme.css`, `assets/` | `ui/themes/parchment.css`, `ui/themes/parchment/` |
@@ -29,7 +29,7 @@ across themes and retain their original bytes/licences.
 
 ## Contract
 
-`themes/shared/default.css` is the authoritative, readable list of supported values. Main roles:
+The two theme stylesheets supply the palettes and artwork. The shared foundation supplies common values. Main roles:
 
 | Role | Properties |
 | --- | --- |
@@ -69,18 +69,11 @@ alter it. They are not alternate application layouts.
 
 ## Add a bundled theme
 
-1. Create `themes/my-theme/theme.css` using the root-selector pattern in
-   `themes/shared/light-test.css`. Override visual values from `default.css`;
-   omitted values inherit defaults. Place painted local files in `assets/`,
-   and document source rights in ARTWORK.md. Keep large working files outside this repository.
-2. URLs inside custom properties resolve at the consuming shared stylesheet.
-   Use `url("themes/my-theme/asset.svg")`, relative to runtime `ui/style.css`
-   and `ui/popup.css`, not relative to the source definition or its assets folder.
-3. Register the closed ID in `extension/src/ui/theme.ts`, add its labelled
-   option in `assets/index.html`/`ui-text.ts`, and link its stylesheet after the
-   default in both `index.html` and `popup.html`. The build copies registered
-   theme assets; distribution verification follows the pages' declared resources.
-   No Home/Sites, background, Core or storage-schema changes are needed.
+1. Keep each palette and its local artwork in its repository theme folder.
+2. Use shared control and dialog sizes from the UI foundation. Theme styling
+   supplies colors, materials, fonts and local artwork.
+3. Theme IDs, the Appearance selector and the stylesheets linked in the control
+   page and toolbar popup must agree. Build copies each selected theme folder.
 4. Run build, theme/font/contrast tests and native switching/screenshots, including
    forms, Greylist states, popup, dirty editor, narrow windows, zoom and restart.
    Fonts/backgrounds must not clip controls or obscure status.
@@ -91,13 +84,9 @@ alter it. They are not alternate application layouts.
 
 ## Preference and failures
 
-Settings → Appearance is the single theme-selection surface. Celestial and
-Parchment are the main choices, with Default and Light retained for compatibility.
-The section uses the existing `atlas-theme` select and save/retry feedback.
-Home compass proportions and the separate Greylist & Journeys page are shared
-application layout, not theme-specific branches.
-
-Settings -> Pins & category icons -> Appearance selects a bundled ID. Only
+Settings → Appearance offers Parchment and Celestial. A fresh profile uses Celestial.
+On read, the retired light-test choice maps to Parchment and the retired default
+maps to Celestial. Reading a legacy choice never writes to the profile. Only
 `atlas-theme-v1` in extension-origin `localStorage` is written. The existing
 `savePresentation` helper acknowledges writes or reconciles a thrown write.
 Failed/uncertain saves retain the requested selection, keep the last acknowledged
@@ -107,7 +96,7 @@ unsaved local selection is retained and explicitly retryable after another windo
 changes the saved value. Unrelated records and authority are never written.
 
 Startup reads the preference once before visual content. Unknown/missing IDs use
-the default; an unavailable read uses default and exposes the read failure in
+Celestial; an unavailable read uses Celestial and exposes the read failure in
 Appearance. Subsequent failed reads retain the last verified appearance. The
 module updates only the root attribute and its selector/feedback. No component
 re-render, navigation, icon fetch, data command or refresh loop is requested.

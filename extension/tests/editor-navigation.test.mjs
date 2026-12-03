@@ -32,6 +32,21 @@ test('editing replaces committed detail and review disclosure preserves the dura
   assert.deepEqual(f.controller.getView().snapshot, before); assert.equal(f.proposals(), 0);
 });
 
+test('saving site details cannot submit a protected edit for a different site', async t => {
+  const f = await sitesFixture(t);
+  const before = structuredClone(f.controller.getView().snapshot);
+  await stagedAddition(f);
+  f.edit(); await f.flush(); f.sites.render(true);
+  assert.equal(f.el('save-site-display').hidden, true);
+  f.el('site-name').value = 'New label';
+  f.el('save-site-display').fire('click');
+  await f.flush();
+  assert.equal(f.sites.view(), 'review');
+  assert.equal(f.sites.session().value.draft.changes.length, 2);
+  assert.equal(f.proposals(), 0);
+  assert.deepEqual(f.controller.getView().snapshot, before);
+});
+
 test('an untouched blank Add editor does not block editing the selected committed destination', async t => {
   const f = await sitesFixture(t), before = structuredClone(f.controller.getView().snapshot);
   f.el('add-site').fire('click'); await f.flush();
@@ -173,4 +188,36 @@ test('a failed stage restores its entered editor when no newer work has replaced
   assert.equal(f.sites.session().value.draft.changes.length, 1);
   assert.equal(f.sites.session().failure, 'FAILED'); assert.equal(f.sites.session().unsaved, true);
   assert.equal(f.el('submit-destination-draft').disabled, true); assert.equal(f.proposals(), 0);
+});
+
+test('a pasted website alone stages its hostname and never saves the pasted link', async t => {
+  const f = await sitesFixture(t);
+  f.el('add-site').fire('click');
+  const field = f.el('site-hostname');
+  field.value = 'https://reader.example:8443/books?q=test#chapter';
+  field.fire('input');
+  await f.sites.idle();
+  const draft = f.sites.session().value.draft;
+  assert.equal(draft.editor.hostname, 'reader.example');
+  assert.equal(draft.editor.name, '');
+  assert.ok(!JSON.stringify(draft).includes('/books'));
+  await f.stage();
+  const added = f.sites.session().value.draft.changes[0].after;
+  assert.equal(added.metadata.label, 'reader.example');
+  assert.deepEqual(added.metadata.hostnames, ['reader.example']);
+  assert.equal(added.metadata.category, 'Your destinations');
+  assert.equal(added.pinned, false);
+  assert.equal(f.proposals(), 0);
+});
+
+test('a credential-bearing address stays outside saved edits and cannot be staged', async t => {
+  const f = await sitesFixture(t);
+  f.el('add-site').fire('click');
+  f.el('site-hostname').value = 'https://user:example@reader.example/path';
+  f.el('site-hostname').fire('input');
+  await f.sites.idle();
+  assert.equal(f.sites.session().value.draft.editor.hostname, '');
+  await f.stage();
+  assert.equal(f.sites.session().value.draft.changes.length, 0);
+  assert.equal(f.el('site-hostname').getAttribute('aria-invalid'), 'true');
 });

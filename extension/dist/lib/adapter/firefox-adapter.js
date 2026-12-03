@@ -392,10 +392,6 @@ export class FirefoxAdapter {
                     await this.abandonUnreleasedDeparture(context, flight);
                 return { cancel: true };
             }
-            // A browser effect can only use the lifetime returned by Core; this guard only vetoes.
-            if (allowed(result) && 'expiresAt' in result.decision && this.now() >= result.decision.expiresAt) {
-                result = error('RECHECK_REQUIRED');
-            }
             // The exception is distinct from navigation ALLOW. Its held response must pass
             // the attachment gate before any file is delivered; HTML still uses Core.
             if (result.type === 'ASSESSMENT' && result.decision.outcome !== 'ALLOW' && result.decision.outcome !== 'DENY'
@@ -417,6 +413,7 @@ export class FirefoxAdapter {
                     flight.download = null;
             }
             if (allowed(result) && (flight.downloadAuthorityFailed || this.host?.controller.getView().status !== 'READY'
+                || ('expiresAt' in result.decision && this.now() >= result.decision.expiresAt)
                 || result.policyRevision !== this.host.controller.getView().snapshot?.policyRevision))
                 result = error('RECHECK_REQUIRED');
             if (!this.live(context, generation))
@@ -486,7 +483,11 @@ export class FirefoxAdapter {
             || this.host?.controller.getView().status !== 'READY'
             || result.intent.policyRevision !== this.host.controller.getView().snapshot?.policyRevision
             || !Number.isSafeInteger(now) || now < result.observedAt || now >= result.intent.expiresAt) {
-            if (result?.type !== 'DOWNLOAD' || result.outcome === 'DENY' && result.reason !== 'DOWNLOAD_SOURCE_UNAUTHORIZED')
+            // The redirect limit retires the optional file operation. A document
+            // with its own current ALLOW still passes the ordinary release checks.
+            const optionalRedirectLimit = stage === 'REDIRECT' && !download.exceptional
+                && result?.type === 'DOWNLOAD' && result.outcome === 'DENY' && result.reason === 'DOWNLOAD_REDIRECT_LIMIT';
+            if (result?.type !== 'DOWNLOAD' || result.outcome === 'DENY' && result.reason !== 'DOWNLOAD_SOURCE_UNAUTHORIZED' && !optionalRedirectLimit)
                 flight.downloadAuthorityFailed = true;
             download.consumed = true;
             this.trace('DOWNLOAD_BLOCKED', context, result ?? error(this.startupReason()));

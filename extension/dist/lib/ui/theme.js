@@ -1,17 +1,17 @@
 import { savePresentation } from './presentation-storage.js';
 import { themeText } from './ui-text.js';
 /** Closed, bundled presentation IDs. A value from storage can never become a URL or CSS. */
-export const themeIds = ['default', 'light-test', 'celestial', 'parchment'];
+export const themeIds = ['parchment', 'celestial'];
 export const themeKey = 'atlas-theme-v1';
 export function themeId(value) {
-    return themeIds.find(id => id === value) ?? 'default';
+    return value === 'parchment' || value === 'light-test' ? 'parchment' : 'celestial';
 }
 export function readTheme(storage) {
     try {
         return { theme: themeId(storage().getItem(themeKey)), available: true };
     }
     catch {
-        return { theme: 'default', available: false };
+        return { theme: 'celestial', available: false };
     }
 }
 export function saveTheme(storage, value) {
@@ -59,7 +59,10 @@ export function initializeTheme(doc, win, storage = () => win.localStorage) {
         const target = event.target;
         if (target?.id !== 'atlas-theme')
             return;
-        draft = themeId(target.value);
+        const choice = themeIds.find(id => id === target.value);
+        if (!choice)
+            return;
+        draft = choice;
         save();
     }
     function click(event) {

@@ -17,7 +17,7 @@ export function destinationChangeView(change, beforePolicy, afterPolicy) {
         ['Home pin', before?.pinned ? 'Pinned' : 'Not pinned', after?.pinned ? 'Pinned' : 'Not pinned'],
     ].filter((row, i) => i < 2 || row[1] !== row[2]);
     const full = destinationChangeSummary(change, beforePolicy, afterPolicy);
-    return { name: full[0], kind: !before ? 'New site' : !after ? 'Removal' : 'Prepared change', rows,
+    return { name: full[0], kind: !before ? 'New site' : !after ? 'Removal' : 'Site change', rows,
         warnings: full.filter(line => line.startsWith('Still allowed by another saved scope:') || line.startsWith('Domain + all subdomains:')),
         full };
 }
@@ -31,7 +31,7 @@ export function renderDestinationChange(container, change, before, after) {
     const access = document.createElement('p');
     access.className = 'change-access';
     const accessRow = view.rows[0];
-    access.textContent = !change.after ? 'Remove this saved site rule.' : !change.before ? `Planned access: ${accessRow[2]}`
+    access.textContent = !change.after ? 'Remove this saved site rule.' : !change.before ? `Access: ${accessRow[2]}`
         : accessRow[1] === accessRow[2] ? `Access stays ${accessRow[2].toLowerCase()}.` : `${accessRow[1]} → ${accessRow[2]}`;
     const hosts = document.createElement('p');
     hosts.className = 'change-hosts';

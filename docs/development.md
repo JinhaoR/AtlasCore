@@ -18,7 +18,7 @@ Theme source lives at repository root; the build preserves Firefox runtime URLs.
 | Destination editing | `ui/sites.ts` coordinates; `destination-editor.ts` owns form DOM/caret/scope copy; `destination-draft.ts` derives candidates; `destination-workspace.ts` owns local save/reconciliation; `draft-storage.ts` owns IndexedDB | destination-batch, editor*, whitelist-removal, subdomain* |
 | Home/layout/search | `ui/main.ts`, `home-model.ts`, `home-organization.ts`, `home-layout*.ts`, `destinations.ts`; `destination-cards.ts` owns launcher/icon lifecycle | home*, navigation*, ui-stability, ui-performance, website-icons |
 | Diagnostic evidence | `adapter/runtime-diagnostics.ts` owns bounded faults; `storage/runtime-journal.ts` retains sanitized incident data; `ui/diagnostics-panel.ts` owns refresh/export | runtime-diagnostics, runtime-journal, diagnostics-panel, controller-fault; native internal-fault |
-| Shared UI appearance | [theme contract](themes.md), root `themes/`, `ui/assets/style.css`, `dom.ts`, `feedback.ts` | affected interaction tests and native screenshots/width checks |
+| Shared UI appearance | [UI conventions](ui-design.md), [theme contract](themes.md), `ui/assets/foundation.css`, `ui/assets/style.css`, root `themes/`, `dom.ts`, `feedback.ts` | affected interaction tests and native screenshots/width checks |
 | Packaging | `scripts/release.mjs`, release guide | release, distribution; separate authorized release validation |
 
 The [everyday controls](everyday-controls.md) add a small read-only toolbar popup.
@@ -135,6 +135,20 @@ flag records old geometry without asserting the repair. Native wheel, fine-delta
 keyboard, modal/failure/retry and real zoom checks are distinct from physical
 trackpad or screen-reader verification. `--release-upgrade-only
 --release-baseline-version 0.2.0` uses signed 0.2.0 for 0.2.1 compatibility checks.
+
+The development compass scroll check uses actual Firefox zoom and pointer input:
+
+```powershell
+python extension/scripts/firefox_compact_home.py --compass-scroll-only --signed-baseline 0.3.2 --addon-dir extension/dist
+python extension/scripts/firefox_compact_home.py --compass-scroll-performance --signed-baseline 0.3.2 --addon-dir extension/dist
+```
+
+For the retained comparison, substitute `extension/release/0.3.3/addon` and add
+`--compass-scroll-baseline` to the geometry command. Run timing comparisons
+sequentially with no other native fixtures running. Geometry sampling deliberately
+reads layout every frame; the separate performance command reuses the existing
+frame sampler without those reads. Neither is a hardware GPU benchmark. See
+[results and limits](evidence/compass-scroll/README.md).
 
 `--history-navigation-only` repeats just the 0/2500-history, fifteen-navigation
 measurement from the quality fixture. Use fresh profiles, the same Home viewport,

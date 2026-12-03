@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="77" height="33" viewBox="0 0 77 33">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g id="crest" stroke="#785737" stroke-width="1.8">
+      <path d="M5 22 Q17 24 26 18 C34 13 36 8 46 9 Q41 12 42 15 C43 19 49 21 58 19 M62 19 l9 -1"/>
+    </g>
+    <g id="curl" stroke="#785737" stroke-width="1.17">
+      <path d="M21 25 Q29 24 35 18 M48 23 q5 2 12 0"/>
+    </g>
+    <g id="faint" stroke="#AC8964" stroke-width="0.98">
+      <path d="M10 26 l7 0 M33 25 l5 -2"/>
+    </g>
+  </g>
+</svg>

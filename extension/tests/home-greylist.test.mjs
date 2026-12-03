@@ -52,7 +52,7 @@ test('waiting is status only and the same separate Cancel control remains availa
   const f=fixture(t),p={requestId:7,hostnames:['example.org','www.example.org'],readyAt:100,confirmBy:200};
   f.view.pendingAccess=[p];const before=structuredClone(f.view);
   f.owner.render(f.view,50,false,'');const button=f.signal();assert.match(button.textContent,/Waiting/);button.click();
-  assert.equal(f.commands.length,0);const cancel=f.cancel();assert.equal(cancel.textContent,'Cancel');cancel.click();
+  assert.equal(f.commands.length,0);const cancel=f.cancel();assert.equal(cancel.textContent,'Cancel request');cancel.click();
   assert.deepEqual(f.commands,[{kind:'CANCEL_ACCESS',requestId:7}]);f.commands.length=0;
   f.owner.render(f.view,100,false,'');assert.equal(button,f.signal());assert.match(button.textContent,/Allow/);assert.equal(f.commands.length,0);
   assert.equal(cancel,f.cancel());assert.equal(cancel.hidden,false);

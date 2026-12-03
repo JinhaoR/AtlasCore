@@ -6,12 +6,12 @@ const el = (id: string) => document.getElementById(id)!;
 let tabId: number | null = null, status: ToolbarStatus | null = null, disposed = false;
 function render() {
   const now = Date.now();
-  setProperty(el('popup-status'), 'textContent', status?.ready ? 'Atlas is ready' : 'Access cannot currently be verified');
+  setProperty(el('popup-status'), 'textContent', status?.ready ? '' : 'Access unavailable');
   setProperty(el('popup-host'), 'textContent', status?.hostname ?? 'No website selected');
-  setProperty(el('popup-access'), 'textContent', !status?.ready ? 'Open Settings to check or recover saved state.'
+  setProperty(el('popup-access'), 'textContent', !status?.ready ? 'Open Troubleshooting in Settings to recover your saved rules.'
     : !status.hostname ? 'Atlas does not manage this browser page.' : status.decision ? accessCopy(status.decision).title : 'Checking this site…');
   const journey = status?.ready && status.journey && status.journey.expiresAt > now ? status.journey : null;
-  setProperty(el('popup-journey'), 'textContent', journey ? `Journey to ${journey.hostname} · ${countdown(journey.expiresAt, now)} remaining · temporary navigation path` : '');
+  setProperty(el('popup-journey'), 'textContent', journey ? `Journey to ${journey.hostname} · ${countdown(journey.expiresAt, now)} remaining` : '');
   setProperty(el('popup-journey'), 'hidden', !journey);
   const decision=status?.ready ? status.decision : null;
   const timing=decision?.outcome==='WAIT' ? (now<decision.readyAt ? `Waiting · ${countdown(decision.readyAt,now)} remaining` : now<decision.confirmBy ? `Confirmation available · ${countdown(decision.confirmBy,now)} to confirm` : 'Request expired')

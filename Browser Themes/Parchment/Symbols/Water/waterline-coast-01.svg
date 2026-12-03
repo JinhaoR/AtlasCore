@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="154" height="42" viewBox="0 0 154 42">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g id="tide" stroke="#785737" stroke-width="1.56">
+      <path d="M6 29 C19 29 28 26 37 23 Q47 18 56 18 M63 17 Q74 18 82 15 C94 12 99 7 109 8 Q116 9 122 8 M130 8 q10 2 17 0"/>
+    </g>
+    <g id="return" stroke="#785737" stroke-width="1.14">
+      <path d="M17 33 Q33 31 44 26 M50 24 q7 -2 14 -1 M78 22 C91 21 100 13 109 14 M114 14 l8 0"/>
+    </g>
+    <g id="faint" stroke="#AC8964" stroke-width="1.02">
+      <path d="M36 34 l8 -3 M70 29 q8 0 14 -2 M91 23 q7 -4 12 -4 M128 13 l8 0"/>
+    </g>
+  </g>
+</svg>

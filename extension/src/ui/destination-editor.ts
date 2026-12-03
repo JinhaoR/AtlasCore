@@ -1,4 +1,5 @@
-import { evaluate, type Policy } from '@atlas/core';
+import { editorHostname } from './search-prefill.js';
+import { evaluate, normalizeTarget, type Policy } from '@atlas/core';
 import type { DestinationEditor, DraftClassification } from './destination-draft.js';
 import { commonWwwCounterpart, explicitDestinationHosts } from './destination-policy.js';
 import { canUseSubdomainScope, subdomainScopeDescription } from './subdomain-scope.js';
@@ -8,7 +9,7 @@ import { renderFeedback } from './feedback.js';
 /** Own form DOM/caret identity and scope copy. The workspace remains the only
  * draft owner; this component neither saves nor submits permission changes. */
 export function initializeDestinationEditor(options: {
-  editor(): DestinationEditor | null | undefined; policy(): Policy | null | undefined; live(): boolean;
+  editor(): DestinationEditor | null | undefined; policy(): Policy | null | undefined; live(): boolean; hasOtherEdits(): boolean;
 }) {
   const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const input = (id: string) => element<HTMLInputElement>(id);
@@ -18,7 +19,7 @@ export function initializeDestinationEditor(options: {
   function currentEditor(): DestinationEditor | null {
     const editor = options.editor();
     if (!editor) return null;
-    return { id: editor.id, name: input('site-name').value, hostname: input('site-hostname').value, category: input('site-category').value,
+    return { id: editor.id, name: input('site-name').value, hostname: editorHostname(input('site-hostname').value), category: input('site-category').value,
       access: element<HTMLSelectElement>('site-access').value as DraftClassification, www: input('site-www').checked,
       extra: input('site-extra').value, pinned: input('site-pin').checked,
       ...(input('site-subdomains').checked ? { includeSubdomains: true } : {}) };
@@ -38,24 +39,27 @@ export function initializeDestinationEditor(options: {
     setProperty(input('site-subdomains'), 'checked', editor.includeSubdomains === true); scope();
   }
   function scope(locked = false): void {
-    const counterpart = commonWwwCounterpart(input('site-hostname').value.trim());
+    const hostname = editorHostname(input('site-hostname').value);
+    const counterpart = commonWwwCounterpart(hostname);
+    setProperty(input('site-name'), 'placeholder', options.editor()?.id ? '' : normalizeTarget({ hostname })?.hostname.slice(0, 100) ?? 'Site name');
     setProperty(input('site-www'), 'disabled', locked || counterpart === null);
     // Partial hostname typing must not reset a deliberate checkbox choice.
-    text('site-www-label', counterpart === null ? 'No common www counterpart for this hostname' : `Include ${counterpart}`);
-    const hosts = explicitDestinationHosts(input('site-hostname').value.trim(), counterpart !== null && input('site-www').checked, input('site-extra').value);
-    text('site-scope-preview', hosts ? `Proposed exact hosts: ${hosts.join(', ')}` : 'Enter valid exact hostnames. Wildcards are unsupported.');
+    text('site-www-label', counterpart === null ? 'Include the matching www address' : `Include ${counterpart}`);
+    const hosts = explicitDestinationHosts(hostname, counterpart !== null && input('site-www').checked, input('site-extra').value);
+    text('site-scope-preview', hosts ? `Websites: ${hosts.join(', ')}` : 'Use website names such as example.com.');
     const access = element<HTMLSelectElement>('site-access').value;
-    const scopeAvailable = canUseSubdomainScope(input('site-hostname').value);
+    const scopeAvailable = canUseSubdomainScope(hostname);
     setProperty(input('site-subdomains'), 'disabled', locked || access !== 'WHITELIST' || !scopeAvailable);
-    text('site-subdomains-label', `Also allow all subdomains of ${input('site-hostname').value.trim() || 'this hostname'}`);
-    text('site-subdomains-help', subdomainScopeDescription(input('site-hostname').value)
-      + ' Exact listed hostnames keep their existing Allowed sites precedence. Additional subdomains remain subject to the managed list. Adding scope uses Vault; removing it has no cooldown.');
+    text('site-subdomains-label', `Also allow all subdomains of ${hostname || 'this website'}`);
+    text('site-subdomains-help', subdomainScopeDescription(hostname));
     setProperty(element('site-subdomains-help'), 'hidden', !input('site-subdomains').checked && scopeAvailable);
     if (input('site-subdomains').checked && hosts && access !== 'BLACKLIST') text('site-scope-preview', `Exact hosts: ${hosts.join(', ')}. Additional scope: ${hosts[0]} and all current/future subdomains at any depth. Managed blocking applies to additional subdomains.`);
+    text('site-next-step', access === 'PRESERVE' ? 'Your access stays the same.' :
+      access === 'BLACKLIST' ? 'Blocking starts after you confirm in Vault.' : 'Access starts after you confirm in Vault.');
     const meaningfulPin = access !== 'BLACKLIST' && (access !== 'PRESERVE'
       || hosts?.some(host => evaluate({ hostname: host }, options.policy() ?? { whitelist: [], blacklist: [] }).outcome === 'ALLOW'));
     setProperty(element('site-pin-field'), 'hidden', !meaningfulPin); setProperty(input('site-pin'), 'disabled', locked || !meaningfulPin);
-    setProperty(element('save-site-display'), 'hidden', !options.editor()?.id || access !== 'PRESERVE');
+    setProperty(element('save-site-display'), 'hidden', !options.editor()?.id || access !== 'PRESERVE' || options.hasOtherEdits());
   }
   function clearFieldError(): void {
     for (const id of ['site-name', 'site-hostname', 'site-extra', 'site-category'])

@@ -19,7 +19,7 @@ test('a reviewed Whitelist-only removal applies without time passing or creating
   const f = await sitesFixture(t), before = f.controller.getView().snapshot, now = f.clock.time;
   await remove(f);
   assert.deepEqual(f.controller.getView().snapshot, before, 'staging cannot modify authority');
-  assert.equal(f.el('submit-destination-draft').textContent, 'Remove allowed sites now');
+  assert.equal(f.el('submit-destination-draft').textContent, 'Apply removal');
   await f.submit();
   const after = f.controller.getView().snapshot;
   assert.equal(evaluate('root.example', after.policy).outcome, 'GREYLIST');

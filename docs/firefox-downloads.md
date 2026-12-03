@@ -36,6 +36,45 @@ duration after headers have been accepted.
 
 ## Firefox evidence and boundary
 
+### Account chooser redirects (0.3.3 follow-up)
+
+An activated account choice can start an optional Download Intent before Firefox
+knows whether the response is a page or a file. In the reported Google chooser
+flow, the sixth HTTP redirect targeted `auth.openai.com`. Core allowed the host
+under the user's saved subdomain rule. The Journey had used one of twelve hops.
+The adapter nevertheless cancelled the request when the separate five-redirect
+download budget ran out. A later policy recheck still showed the host as allowed,
+but could not resume the cancelled request.
+
+On that limit the adapter now discards the optional intent. It releases the
+document only with an independent Core allow decision, after checking the live
+navigation, controller status, policy revision and any decision expiry. A request
+that relies on the download exception still stops at the limit. The limit creates
+no permission for later requests.
+
+In isolated Firefox 161.0, a local chooser with the same redirect sequence
+reproduced `DOWNLOAD_REDIRECT_LIMIT` followed by `CONTENT_REMOVED / RECHECK_REQUIRED`
+on the retained 0.3.3 build. With the development adapter, the same limit was
+recorded, the server received the final request and Firefox recorded the scoped
+HTML page's arrival. The fixture uses synthetic hosts and requires no account.
+Run it from the repository root with either command.
+
+```sh
+python extension/scripts/firefox_compact_home.py --account-redirects-only --expect-account-block --addon-dir extension/release/0.3.3/addon
+python extension/scripts/firefox_compact_home.py --account-redirects-only
+```
+
+Separately, native checks on the retained build confirmed that HTTP and HTTPS
+navigation to `127.0.0.1`, HTTP to that address with an explicit port, and HTTP
+to `127.0.0.2` or `[::1]` return `INVALID_TARGET`. Target normalization rejects
+these forms before policy evaluation. The adapter therefore has no hostname
+for a Greylist request. At the same explicit port, `localhost` produced
+`UNLISTED` and an exact-host access preview. Atlas stores hostname permissions
+across ports. The reported failure showed a named host and provided no evidence
+of a local callback requiring its own rule or a curated migration.
+
+### Native download signals
+
 Initial isolated Firefox probe: real clicked links, target=_blank, clicked
 window.open, HTTP redirect, delayed attachment, claimed download link, ordinary
 HTML and Blob creation. New-tab target events include source tab/frame and URL;

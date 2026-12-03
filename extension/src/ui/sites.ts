@@ -1,5 +1,5 @@
 import { reconcileChildren, setAttribute, setProperty } from './dom.js';
-import { siteSearchPrefill } from './search-prefill.js';
+import { editorHostname, siteSearchPrefill } from './search-prefill.js';
 import { evaluate, evaluateMany, isWhitelistRemoval, type Decision, type AtlasControllerResponse, type AtlasControllerView, type AtlasSnapshot } from '@atlas/core';
 import type { AdapterView } from '../adapter/firefox-adapter.js';
 import { policyDestinationIndex, type DestinationEntry } from './destinations.js';
@@ -78,12 +78,34 @@ export function initializeSites(options: SitesOptions) {
     if (record) options.directoryChanged?.();
     options.changed();
   }
+  let dialogOpener: HTMLElement | null = null;
   function syncDialog(): void {
     const open = detailVisible && !!(selection || session?.value.draft?.editor) && !reviewOpen && !element('sites-section').hidden && !element('sites-workspace').hidden;
-    if (open && !dialog.open) dialog.showModal?.();
+    setAttribute(dialog, 'aria-labelledby', session?.value.draft?.editor ? 'site-draft-title' : 'site-detail-title');
+    if (open && !dialog.open) {
+      dialogOpener = document.activeElement as HTMLElement | null;
+      dialog.showModal?.();
+    }
     if (!open && dialog.open) dialog.close();
   }
-  function closeDetails(): void { showView('browse'); syncDialog(); queueMicrotask(focusSelection); }
+  function keepEdit(): void {
+    if (!session?.value.draft?.editor || !session.unsaved && !session.failure && !session.conflict) { closeDetails(); return; }
+    void session.idle().then(() => {
+      if (disposed || !detailVisible) return;
+      if (session?.unsaved || session?.failure || session?.conflict) {
+        closeDetails();
+        notice('Your edits are still in this window. Keep it open until you resolve the saving problem.', 'uncertain');
+      } else closeDetails();
+    });
+  }
+  function closeDetails(): void {
+    const opener = dialogOpener;
+    showView('browse'); syncDialog();
+    queueMicrotask(() => {
+      if (opener?.isConnected && opener !== document.body && opener.getClientRects().length) opener.focus({ preventScroll: true });
+      else focusSelection();
+    });
+  }
   setProperty(input('sites-search'), 'value', position.search); setProperty(element<HTMLSelectElement>('sites-filter'), 'value', position.filter);
   const navigation = (): SitesPosition => ({ selection, search: input('sites-search').value,
     filter: element<HTMLSelectElement>('sites-filter').value, scroll: element('sites-list').scrollTop ?? 0 });
@@ -91,7 +113,7 @@ export function initializeSites(options: SitesOptions) {
   function focusSelection(): void {
     if (reviewOpen) { element('draft-review-title').focus({ preventScroll: true }); return; }
     if (detailVisible && !reviewOpen) {
-      (element('site-draft').hidden ? element('site-detail') : input('site-name')).focus({ preventScroll: true }); return;
+      (element('site-draft').hidden ? element('site-detail') : input('site-hostname')).focus({ preventScroll: true }); return;
     }
     const row = [...element('sites-list').querySelectorAll<HTMLButtonElement>('.site-row')].find(r => r.dataset.destinationId === selection);
     (directory !== null && row ? row : input('sites-search')).focus({ preventScroll: true });
@@ -143,12 +165,27 @@ export function initializeSites(options: SitesOptions) {
     return outcomes.size > 1 ? 'MIXED' : outcomes.has('DENY') ? 'BLACKLIST' : outcomes.has('ALLOW') ? 'WHITELIST' : 'GREYLIST';
   };
   const editorControls = initializeDestinationEditor({ editor: () => session?.value.draft?.editor,
-    policy: () => session?.value.draft?.baseline.policy, live: () => !disposed });
+    policy: () => session?.value.draft?.baseline.policy, live: () => !disposed,
+    hasOtherEdits: () => {
+      const draft = session?.value.draft;
+      return draft?.changes.some(change => change.id !== draft.editor?.id) ?? false;
+    } });
   const { read: currentEditor, restore: restoreEditor, scope, clearError: clearFieldError } = editorControls;
   const activeReceipt = () => session?.value.receipt && !['DONE', 'KEPT', 'RESOLVED'].includes(session.value.receipt.phase) ? session.value.receipt : null;
-  function persistEditor(): void {
+  function persistEditor(event?: Event): void {
     if (!session?.value.draft || submitting || activeReceipt() || session.conflict) return;
     clearFieldError();
+    const website = input('site-hostname');
+    if (event?.target === website) {
+      const pastedLink = /^https?:\/\//i.test(website.value) && editorHostname(website.value);
+      if (pastedLink) text('site-address-note', `Applies to all pages and ports on ${pastedLink}.`);
+      setProperty(element('site-address-note'), 'hidden', !pastedLink);
+    }
+    if (event?.target === website && /^https?:\/\//i.test(website.value)
+      && (event.type === 'change' || (event as InputEvent).inputType !== 'insertText')) {
+      const hostname = editorHostname(website.value);
+      if (hostname) setProperty(website, 'value', hostname);
+    }
     scope(); const editor = currentEditor(); if (!editor) return;
     editorControls.remember(editor); session.setEditor(editor);
   }
@@ -175,10 +212,11 @@ export function initializeSites(options: SitesOptions) {
       }
       const current = currentEditor() ?? draft.editor, initial = initialEditor(draft, draft.editor.id ?? undefined);
       if (json(current) !== json(initial)) {
-        notice('Your current editor has unstaged changes. Add them to the batch or use Close editor before editing another site.');
+        notice('Review or discard your unfinished edit before editing another site.');
         revealEditor(); return;
       }
     }
+    setProperty(element('site-address-note'), 'hidden', true);
     const initial = initialEditor(draft, id);
     const noMatches = !entries().some(entry => matchesSite(entry, input('sites-search').value));
     const editor = !id && noMatches ? { ...initial, ...siteSearchPrefill(element<HTMLInputElement>('sites-search').value) } : initial;
@@ -192,21 +230,22 @@ export function initializeSites(options: SitesOptions) {
       if (!detailVisible || reviewOpen || !session?.value.draft?.editor || document.activeElement !== expectedFocus || !element('site-field-error').hidden) return;
       const panel = element('site-draft'), top = panel.getBoundingClientRect?.().top ?? 0;
       if (top < 0 || top > window.innerHeight - 80) panel.scrollIntoView?.({ block: 'start' });
-      input('site-name').focus({ preventScroll: true });
+      input('site-hostname').focus({ preventScroll: true });
     });
   }
   async function stage(immediateDisplay = false): Promise<void> {
     const state = options.controller()?.snapshot ?? lastController?.snapshot, editor = currentEditor(), draft = session?.value.draft;
     if (!state || !editor || !draft || !session || submitting || session.conflict || activeReceipt()) return;
     const hosts = explicitDestinationHosts(editor.hostname.trim(), commonWwwCounterpart(editor.hostname) !== null && editor.www, editor.extra);
-    const invalid = !editor.name.trim() || editor.name.trim().length > 100 ? 'site-name'
+    const name = editor.name.trim() || (editor.id === null ? hosts?.[0]?.slice(0, 100) ?? '' : '');
+    const invalid = (editor.id !== null && !name) || name.length > 100 ? 'site-name'
       : !explicitDestinationHosts(editor.hostname.trim(), false, '')
         || editor.includeSubdomains && editor.access === 'WHITELIST' && !canUseSubdomainScope(editor.hostname) ? 'site-hostname'
         : !hosts ? 'site-extra' : !editor.category.trim() || editor.category.trim().length > 64 ? 'site-category' : null;
     if (invalid !== null || !hosts) {
       const messages: Record<string, string> = {
         'site-name': 'Enter a site name of 1–100 characters.',
-        'site-hostname': 'Enter an exact primary hostname, such as example.com. URLs and wildcards are unsupported.',
+        'site-hostname': 'Enter a website such as example.com or paste an HTTP(S) link without sign-in details.',
         'site-extra': 'Enter valid additional exact hostnames, separated by commas. URLs and wildcards are unsupported.',
         'site-category': 'Enter a category of 1–64 characters.',
       };
@@ -215,14 +254,18 @@ export function initializeSites(options: SitesOptions) {
         && !canUseSubdomainScope(editor.hostname) ? 'For all-subdomain access, enter a registered hostname or one of its subdomains. Public and private suffixes cannot be allowed as a whole.' : messages[invalid ?? 'site-hostname']!;
       renderFeedback(element('site-field-error'), { message, tone: 'error' });
       const disclosure = field.closest('details'); if (disclosure) disclosure.open = true;
+      field.closest('label')?.after?.(element('site-field-error'));
       field.focus(); return;
     }
     const suggestions = categorySuggestions(preferences.destinations.map(d => d.category), draft.changes.flatMap(c => c.after ? [c.after.metadata.category] : []));
     const id = editor.id ?? `host:${hosts[0]!}`;
-    const after: DraftDestination = { metadata: { id, label: editor.name.trim(), category: canonicalCategory(editor.category, suggestions), primaryHostname: hosts[0]!, hostnames: hosts },
+    const after: DraftDestination = { metadata: { id, label: name, category: canonicalCategory(editor.category, suggestions), primaryHostname: hosts[0]!, hostnames: hosts },
       classification: editor.access, pinned: input('site-pin').disabled ? false : editor.pinned,
       ...(editor.includeSubdomains && editor.access !== 'BLACKLIST' ? { includeSubdomains: true } : {}) };
     const staged = stageDestination(draft, id, after);
+    // Saving appearance from one editor must never submit a different site's changes.
+    immediateDisplay = immediateDisplay && staged.changes.every(change => change.id === id)
+      && !assessDraft(staged, baseline(state)).policyChanged;
     const saving = session.setDraft(staged), published = session.value;
     if (!await saving) {
       // A pending save can finish after the user opens/types into another
@@ -230,44 +273,44 @@ export function initializeSites(options: SitesOptions) {
       if (session.value === published) {
         session.value = { ...session.value, draft: { ...staged, editor } }; editorControls.remember(editor);
       }
-      notice('Draft could not be verified as saved. Your work is retained in this page; retry saving before closing it or submitting.', session.conflict ? 'error' : 'uncertain'); options.changed(); return;
+      notice('Your edits could not be saved. Keep this page open and retry.', session.conflict ? 'error' : 'uncertain'); options.changed(); return;
     }
     restoreEditor(); showView(immediateDisplay ? 'browse' : 'review'); syncDialog();
     queueMicrotask(() => { if (!element('sites-section').hidden && !element('sites-workspace').hidden) {
       if (!immediateDisplay) { element('main-content').scrollTop = 0; window.scrollTo?.({ top: 0, behavior: 'instant' }); }
       focusSelection();
     } });
-    notice('Draft saved. Review before applying.', 'success');
+    notice('');
     if (immediateDisplay) { reviewOpen = true; await submit(); }
   }
   async function stageRemoval(id: string): Promise<void> {
     const state = options.controller()?.snapshot; if (!state || !session?.loaded || submitting || activeReceipt() || session.conflict) return;
-    if (session.value.draft?.editor) { notice('Finish or close your current edit before removing a site.'); return; }
+    if (session.value.draft?.editor) { notice('Review or discard your unfinished edit before removing a site.'); return; }
     const draft = session.value.draft ?? newDestinationDraft(newId(), baseline(state));
-    await session.setDraft(stageDestination(draft, id, null)); options.changed(); notice('Removal added to your draft. Review your changes to finish removing this site.');
+    await session.setDraft(stageDestination(draft, id, null)); options.changed(); notice('Review the removal to apply it.');
   }
   async function submit(): Promise<void> {
     if (submitting || !session?.loaded) return;
     await session.idle(); const state = await verifiedSnapshot(), draft = session.value.draft; preferences = readPreferences();
     if (submitting) return;
-    if (!state) { notice('Saved state could not be verified during preparation. Your draft remains saved. Recover state, then explicitly retry.', 'error'); return; }
+    if (!state) { notice('Atlas couldn’t check your saved sites. Recover your rules in Troubleshooting, then review your edits again.', 'error'); return; }
     if (!options.canEdit() || !preferencesAvailable || !reviewOpen || !draft || draft.editor || !draft.changes.length || session.unsaved || session.failure || session.conflict || activeReceipt()) {
-      notice('Finish editing and save the draft before submitting. Resolve any storage conflict or pending display save.', 'error'); return;
+      notice('Finish saving your edits and resolve any conflicting changes before continuing.', 'error'); return;
     }
     const assessment = validateDraftCandidate(draft, baseline(state), state);
-    if (!assessment.candidatePolicy || assessment.stale.length || assessment.conflicts.length) { notice('Review and resolve stale data or draft conflicts before submission.', 'error'); return; }
+    if (!assessment.candidatePolicy || assessment.stale.length || assessment.conflicts.length) { notice('Review the changes that differ from your saved sites.', 'error'); return; }
     const removal = isWhitelistRemoval(state.policy, assessment.candidatePolicy);
-    if (assessment.policyChanged && !removal && state.vaultState.pendingProposal || preferences.pending) { notice('A frozen proposal or display save is already pending. Review the existing Vault proposal first.'); return; }
+    if (assessment.policyChanged && !removal && state.vaultState.pendingProposal || preferences.pending) { notice('Finish the waiting change or retry saving its details first.'); return; }
     submitting = true; options.changed();
     const receipt: DestinationReceipt = { kind: removal ? 'REMOVAL' : assessment.policyChanged ? 'POLICY' : 'DISPLAY', draft: structuredClone(draft), candidatePolicy: assessment.candidatePolicy,
       expectedProposalId: state.vaultState.nextProposalId, proposalId: null, baseConfigurationRevision: state.configurationRevision, phase: 'PREPARED', owner: null };
     try {
-      if (!await session.set({ ...session.value, receipt })) { notice('Frozen submission intent could not be saved. No policy command was sent; retry local storage first.', 'error'); return; }
+      if (!await session.set({ ...session.value, receipt })) { notice('Atlas couldn’t save your edits. Retry saving before continuing.', 'error'); return; }
       const latest = await verifiedSnapshot(); preferences = readPreferences();
       if (!latest || !preferencesAvailable || assessDraft(draft, baseline(latest)).stale.length) {
         await session.set({ ...session.value, receipt: { ...receipt, phase: 'RESOLVED' } });
-        notice(!latest || !preferencesAvailable ? 'Saved state could not be verified during preparation. Your draft remains saved. Recover state, then explicitly retry.'
-          : 'The baseline changed during submission preparation. No policy command was sent. Review the saved draft against current state.', 'error'); return;
+        notice(!latest || !preferencesAvailable ? 'Atlas couldn’t check your saved sites. Recover your rules in Troubleshooting, then review your edits again.'
+          : 'Your saved sites changed in another window. Review the newer values first.', 'error'); return;
       }
       if (!assessment.policyChanged) {
         if (await session.set({ ...session.value, draft: null, receipt: { ...receipt, phase: 'PROPOSED' } })) await applyDisplay(false); return;
@@ -284,8 +327,8 @@ export function initializeSites(options: SitesOptions) {
         notice('Saved in Vault. Nothing changes until you confirm.', 'success'); options.vault();
       } else if (response?.result?.type === 'REJECTED' || !removal && response?.result?.type === 'BLOCKED' && response.result.reason !== 'COMMIT_UNKNOWN'
         && response.result.status !== 'RECONCILING' || response?.error === 'POLICY_DRAFT_STALE') {
-        await session.set({ ...session.value, receipt: { ...receipt, phase: 'RESOLVED' } }); notice('The batch was not submitted. Your saved draft is preserved; review current state before retrying.', 'error');
-      } else notice('Policy submission outcome is uncertain. Frozen intent is saved; check saved authority before another submission. Do not repeat the command.', 'uncertain');
+        await session.set({ ...session.value, receipt: { ...receipt, phase: 'RESOLVED' } }); notice('The change couldn’t be applied. Your edits are saved for review.', 'error');
+      } else notice('Atlas couldn’t tell whether the change was saved. Check its status before trying again.', 'uncertain');
     } finally { submitting = false; options.changed(); }
   }
   /** Settle Core first. Never repeat Propose or Confirm to repair presentation. */
@@ -316,7 +359,7 @@ export function initializeSites(options: SitesOptions) {
     if (receipt.phase !== 'APPLYING' && !canDiscardIntent) return;
     const prompt = uncertainIntent
       ? 'Discard this uncorrelated local batch and its remaining display terms? Its historical outcome cannot be established. Current saved policy and display details remain. No proposal will be sent, confirmed or cancelled.'
-      : 'Keep current display details and discard this batch’s remaining display edits? Current access rules will remain active.';
+      : 'Keep saved site details and discard this batch’s remaining display edits? Current access rules will remain active.';
     if (!window.confirm(prompt)) return;
     submitting = true; options.changed();
     try {
@@ -371,7 +414,7 @@ export function initializeSites(options: SitesOptions) {
       destinations = replaceDestinationMetadata(destinations, after, change.id);
     }
     if (!savePreferences({ ...current, destinations })) {
-      notice(receipt.kind !== 'DISPLAY' ? 'Policy committed and is active. Display details could not be verified as saved. Retry only display details and pins; do not resubmit policy.'
+      notice(receipt.kind !== 'DISPLAY' ? 'Access changes are active. Retry saving the site details and pins.'
         : 'Display details could not be verified as saved. Frozen values are preserved for explicit retry; exact access rules are unchanged.', lastPresentationSave === 'FAILED' ? 'error' : 'uncertain'); return;
     }
     for (const change of receipt.draft.changes) {
@@ -379,7 +422,7 @@ export function initializeSites(options: SitesOptions) {
       const savedPin = pinnedDestinations([{ id: change.id, label: '', category: '', hostname: hosts[0]!, hostnames: hosts }], options.pins()).length > 0;
       if (savedPin !== (change.before?.pinned ?? false) && savedPin !== (after?.pinned ?? false)) { notice('A pin changed elsewhere. Review it before retrying display details.', 'error'); return; }
       const result = await options.pin(change.id, after?.pinned ?? false, hosts);
-      if (result !== 'SAVED') { notice(receipt.kind !== 'DISPLAY' ? 'Policy committed and is active. Display details saved, but pins could not be verified. Retry only display details and pins.'
+      if (result !== 'SAVED') { notice(receipt.kind !== 'DISPLAY' ? 'Access changes are active. Site details were saved. Retry saving pins.'
         : 'Display details saved, but pins could not be verified. Retry the remaining display save; exact access rules are unchanged.', result === 'FAILED' ? 'error' : 'uncertain'); return; }
     }
     if (!await session.set({ ...session.value, receipt: { ...claimed, phase: 'DONE', owner: null }, draft: session.value.draft?.id === receipt.draft.id ? null : session.value.draft })) {
@@ -416,10 +459,7 @@ export function initializeSites(options: SitesOptions) {
   function renderBatch(state: AtlasSnapshot | null): void {
     const draft = session?.value.draft, receipt = session?.value.receipt;
     const frozen = activeReceipt();
-    text('destination-draft-heading', frozen ? 'Submitted batch' : draft?.changes.length ? `${draft.changes.length} ${draft.changes.length === 1 ? 'change' : 'changes'} prepared` : draft?.editor ? 'Editing your draft' : 'Your draft');
-    text('destination-workspace-kind', !session?.loaded ? loadFailure || session?.loadReason === 'INVALID' ? 'Local state unavailable' : 'Loading local workspace'
-      : frozen ? 'Frozen submission' : draft ? 'Prepared changes'
-      : receipt?.phase === 'DONE' ? 'Completed local batch' : receipt ? 'Resolved local batch' : 'No staged changes');
+    text('destination-draft-heading', frozen ? 'Waiting in Vault' : draft?.changes.length ? `${draft.changes.length} ${draft.changes.length === 1 ? 'change' : 'changes'} prepared` : draft?.editor ? 'Unfinished edit' : 'Your changes');
     // Empty is a verified local presentation state, never a substitute for authority.
     const workspace = session?.loaded && !draft && (!receipt || ['DONE', 'KEPT'].includes(receipt.phase))
       && !session.unsaved && !session.failure && !session.conflict && !loadFailure ? 'empty' : 'work';
@@ -429,12 +469,12 @@ export function initializeSites(options: SitesOptions) {
     // destination on every Home/Settings tick just to discard that baseline.
     const current = draft ? state ? baseline(state) : draft.baseline : undefined;
     const assessment = draft && current ? state ? validateDraftCandidate(draft, current, state) : assessDraft(draft, current) : null;
-    let status = !session?.loaded ? session?.loadReason === 'INVALID' ? 'Saved local drafts are damaged or incompatible. Submission disabled. Explicitly discard damaged draft data to recover; policy is preserved.'
-      : loadFailure ? 'Local draft storage unavailable. Saved drafts cannot be verified; submission disabled.' : 'Loading saved local draft…'
+    let status = !session?.loaded ? session?.loadReason === 'INVALID' ? 'Atlas couldn’t read your saved edits. Your existing sites are safe.'
+      : loadFailure ? 'Your saved edits are unavailable. Retry loading them.' : 'Loading your edits…'
       : session.conflict ? 'Another Atlas window saved a newer draft. Your local work is retained. Explicitly reload the shared draft before continuing.'
         : session.unsaved || session.failure ? 'Unsaved local work. Keep this page open and retry saving; recovery is not guaranteed.'
-          : draft?.changes.length || draft?.editor ? `Saved locally · ${draft.changes.length} staged changes. Your active access rules have not changed.` : 'No local changes staged.';
-    if (!state && draft) status += ' Authoritative state unavailable; draft retained, submission disabled.';
+          : '';
+    if (!state && draft) status += ' Your saved rules are unavailable. Keep this page open.';
     text('destination-draft-status', status);
     const problem = !!loadFailure || !!session?.failure || !!session?.conflict;
     setProperty(element('draft-problem'), 'hidden', !problem);
@@ -448,7 +488,7 @@ export function initializeSites(options: SitesOptions) {
     text('draft-review-count', `${draft?.changes.length ?? 0} ${draft?.changes.length === 1 ? 'change' : 'changes'} prepared`);
     setProperty(element('resume-destination-editor'), 'hidden', !draft?.editor || detailVisible || reviewOpen);
     setProperty(element('discard-destination-summary'), 'hidden', !draft || reviewOpen);
-    text('destination-draft-stale', assessment?.stale.length ? `Stale draft: ${assessment.stale.join('; ')}. Review reconciliation before submission.` : '');
+    text('destination-draft-stale', assessment?.stale.length ? `Your saved sites changed. Review the newer values before applying your edits.` : '');
     setProperty(element('destination-draft-stale'), 'hidden', !assessment?.stale.length);
     const conflicts = assessment?.conflicts ?? [], key = json([draft?.changes, conflicts, reviewOpen, reconciliation]);
     if (key !== batchKey) {
@@ -483,7 +523,7 @@ export function initializeSites(options: SitesOptions) {
       });
       for (const id of draftRows.keys()) if (!retained.has(id)) draftRows.delete(id);
       reconcileChildren(element('destination-draft-items'), rows);
-      element('destination-draft-conflicts').replaceChildren(...conflicts.map(c => { const p = document.createElement('p'); setProperty(p, 'textContent', `${c.id ? `${c.id}: ` : ''}${c.message}`); return p; }));
+      element('destination-draft-conflicts').replaceChildren(...conflicts.map(c => { const p = document.createElement('p'); setProperty(p, 'textContent', c.message); return p; }));
       const preview = reconciliation;
       const reconciledPolicy = preview ? assessDraft(preview.draft, preview.draft.baseline).candidatePolicy ?? preview.draft.baseline.policy : null;
       element('draft-reconciliation-items').replaceChildren(...(preview?.draft.changes ?? []).map(change => {
@@ -503,22 +543,22 @@ export function initializeSites(options: SitesOptions) {
     setProperty(element<HTMLButtonElement>('accept-draft-reconciliation'), 'disabled', locked || !reconciliation
       || assessDraft(reconciliation.draft, reconciliation.draft.baseline).conflicts.length > 0 || reconciliation.draft.editor !== null);
     setProperty(element<HTMLButtonElement>('review-destination-draft'), 'disabled', !draft?.changes.length);
-    setProperty(element('review-destination-draft'), 'hidden', !draft?.changes.length);
+    setProperty(element('review-destination-draft'), 'hidden', !draft?.changes.length || reviewOpen);
     setAttribute(element('review-destination-draft'), 'aria-expanded', String(reviewOpen));
     setProperty(element('destination-draft-items'), 'hidden', !reviewOpen && !conflicts.length);
     text('review-destination-draft', reviewOpen ? 'Close review' : `Review ${draft?.changes.length ?? 0} ${draft?.changes.length === 1 ? 'change' : 'changes'}`);
     const removal = !!state && !!assessment?.candidatePolicy && isWhitelistRemoval(state.policy, assessment.candidatePolicy);
     setProperty(element<HTMLButtonElement>('submit-destination-draft'), 'disabled', locked || !!session?.unsaved || !!session?.failure || !reviewOpen || !assessment?.candidatePolicy
       || !!assessment.stale.length || !!draft?.editor || !draft?.changes.length || assessment.policyChanged && !removal && state?.vaultState.pendingProposal != null || preferences.pending !== null);
-    text('submit-destination-draft', removal ? 'Remove allowed sites now' : assessment?.policyChanged ? 'Send to Vault' : 'Save display changes');
-    text('draft-submit-help', activeReceipt() ? 'This batch is frozen. Review or cancel it in Vault; resolve pending display saves before editing again.'
-      : state?.vaultState.pendingProposal && !removal ? 'A proposal is already in Vault. Prepare local work freely; a new policy batch cannot replace it.'
-      : session?.unsaved || session?.failure ? 'Review is a preview. Save or retry your local draft before submitting.'
-      : !state ? 'Your saved rules are unavailable. Your draft is kept; restore access before submitting.'
-      : draft?.editor ? reviewOpen ? 'Showing staged changes. Open editor changes are not included; add or close the editor before submitting.' : 'Review shows your staged batch. Add or close the editor before submitting.' : !reviewOpen && draft?.changes.length ? 'Review the complete batch before submitting.'
-        : assessment?.stale.length ? 'Accept a reviewed reconciliation before submission.' : conflicts.length ? 'Resolve the conflicts above before submission.'
-          : removal ? 'This only removes existing allowed-site rules, so no wait is needed. Blocked sites and settings stay unchanged. Any pending Vault proposal will need to be prepared again.'
-          : assessment?.policyChanged ? `Wait ${vaultWait(state!.configuration.vaultTiming.waitMs, 0).replace(' left', '')} in Vault, then confirm here. Nothing changes until you confirm.` : 'Names, categories and pins save without waiting.');
+    text('submit-destination-draft', removal ? 'Apply removal' : assessment?.policyChanged ? 'Send to Vault' : 'Save details');
+    text('draft-submit-help', activeReceipt() ? 'Review the waiting change in Vault before editing.'
+      : state?.vaultState.pendingProposal && !removal ? 'Finish or cancel the change already in Vault first.'
+      : session?.unsaved || session?.failure ? 'Retry saving your edits before continuing.'
+      : !state ? 'Your saved rules are unavailable. Open Troubleshooting to recover them.'
+      : draft?.editor ? reviewOpen ? 'Review or discard your unfinished edit first.' : 'Review or discard your unfinished edit first.' : !reviewOpen && draft?.changes.length ? 'Review your changes before applying them.'
+        : assessment?.stale.length ? 'Review the newer saved changes first.' : conflicts.length ? 'Resolve the conflicting changes above first.'
+          : removal ? 'You can apply this removal now.' + (state?.vaultState.pendingProposal ? ' The change waiting in Vault will need a new review.' : '')
+          : assessment?.policyChanged ? `Wait ${vaultWait(state!.configuration.vaultTiming.waitMs, 0).replace(' left', '')} in Vault, then confirm here.` : 'Names, categories and pins save without waiting.');
     setProperty(element('retry-destination-draft'), 'hidden', !loadFailure && !session?.unsaved && !session?.failure);
     setProperty(element('discard-damaged-draft'), 'hidden', session?.loadReason !== 'INVALID');
     setProperty(element('reload-shared-draft'), 'hidden', !session?.conflict);
@@ -537,17 +577,17 @@ export function initializeSites(options: SitesOptions) {
     // Keep uncertain outcomes, unsaved work and display retries in view.
     setProperty(element('destination-draft-panel').dataset, 'pending', String(receipt?.phase === 'PROPOSED' && outcome === 'WAITING'
       && !draft && !session?.unsaved && !session?.failure && !session?.conflict && !loadFailure && !displayFailed && !legacyFailed));
-    text('destination-receipt-status', !receipt ? '' : receipt.phase === 'DONE' ? 'Applied batch: policy (if changed), display details and pins acknowledged.'
-      : receipt.phase === 'KEPT' ? 'Current saved policy and display details kept; remaining local batch terms were discarded.'
-      : receipt.phase === 'RESOLVED' ? 'Proposal resolved without applying accompanying display details. Restore only as an editable draft.'
-        : outcome === 'COMMITTED' ? receipt.kind !== 'DISPLAY' ? 'Policy committed and active. Accompanying display details are pending or need retry.' : 'Display-only save pending; exact access rules are unchanged.'
-          : outcome === 'WAITING' ? 'Frozen Vault proposal saved. Active policy unchanged; waiting or explicit confirmation still required.' : 'Frozen submission intent. Check saved authority before retrying; no second policy command will be sent.');
+    text('destination-receipt-status', !receipt ? '' : receipt.phase === 'DONE' ? 'Changes applied.'
+      : receipt.phase === 'KEPT' ? 'Your saved site details were kept.'
+      : receipt.phase === 'RESOLVED' ? 'The waiting change ended. Restore your edits to review them again.'
+        : outcome === 'COMMITTED' ? receipt.kind !== 'DISPLAY' ? 'Access changes are active. Site details still need saving.' : 'Site details are waiting to be saved.'
+          : outcome === 'WAITING' ? 'Waiting for confirmation in Vault.' : 'Check the saved change before trying again.');
     setProperty(element('check-draft-submission'), 'hidden', !receipt || ['DONE', 'KEPT', 'RESOLVED'].includes(receipt.phase));
     setProperty(element('retry-site-save'), 'hidden', !legacyFailed && !(receipt?.phase === 'APPLYING' || displayFailed));
     const uncorrelated = receipt?.phase === 'PREPARED' && outcome === 'UNKNOWN' && state && !state.vaultState.pendingProposal
       && state.vaultState.nextProposalId > receipt.expectedProposalId;
     setProperty(element('restore-submitted-draft'), 'hidden', receipt?.phase !== 'RESOLVED'); setProperty(element('keep-current-display'), 'hidden', receipt?.phase !== 'APPLYING' && !uncorrelated);
-    text('keep-current-display', uncorrelated ? 'Discard uncorrelated local batch' : 'Keep current display details');
+    text('keep-current-display', uncorrelated ? 'Discard these local edits' : 'Keep saved site details');
     setProperty(element<HTMLButtonElement>('keep-current-display'), 'disabled', submitting || !!session?.unsaved || !!session?.failure || !!session?.conflict);
     setProperty(element<HTMLButtonElement>('retry-site-save'), 'disabled', submitting || displaying !== null || !state || !!session?.failure || !!session?.conflict);
     setProperty(element<HTMLButtonElement>('check-draft-submission'), 'disabled', submitting || !state || !!session?.conflict); renderFrozenReview();
@@ -579,7 +619,7 @@ export function initializeSites(options: SitesOptions) {
     selection = id; detailKey = ''; searchFocused = false; remember(); showView('detail');
     const expectedFocus = document.activeElement;
     queueMicrotask(() => {
-      if (detailVisible && !reviewOpen && document.activeElement === expectedFocus && element('site-field-error').hidden) (element('site-draft').hidden ? element('site-detail') : input('site-name')).focus({ preventScroll: true });
+      if (detailVisible && !reviewOpen && document.activeElement === expectedFocus && element('site-field-error').hidden) (element('site-draft').hidden ? element('site-detail') : input('site-hostname')).focus({ preventScroll: true });
     });
   }
   function renderSuggestions(matches: readonly DestinationEntry[], categories: ReturnType<typeof directoryCategories>, query: string, ready: boolean): void {
@@ -640,7 +680,7 @@ export function initializeSites(options: SitesOptions) {
     renderSuggestions(matches, categories, query, ready);
     const phase = collectionPresentation(controller, all.length, options.attempted?.() === true || controller != null, display != null);
     setProperty(element('sites-section').dataset, 'phase', phase.phase); setProperty(element('sites-recovery'), 'hidden', phase.phase !== 'UNAVAILABLE');
-    text('sites-status', phase.phase === 'READY' || phase.phase === 'EMPTY' ? `Current access rules · ${all.length} sites` : phase.message);
+    text('sites-status', phase.phase === 'READY' || phase.phase === 'EMPTY' ? `${all.length} sites` : phase.message);
     setProperty(element('sites-pending'), 'hidden', controller?.snapshot?.vaultState.pendingProposal == null);
     const marked = new Set(session?.value.draft?.changes.map(change => change.id));
     const key = json([visible, display?.policy, visible.map(entry => marked.has(destinationId(entry)))]);
@@ -676,7 +716,7 @@ export function initializeSites(options: SitesOptions) {
     }
     setProperty(element('sites-empty'), 'hidden', (directory === null ? categories.length : visible.length) !== 0 || phase.phase === 'LOADING' || phase.phase === 'UNAVAILABLE');
     const selected = all.find(entry => destinationId(entry) === selection);
-    setProperty(element('sites-back'), 'hidden', !selected && !session?.value.draft?.editor);
+    setProperty(element('sites-back'), 'hidden', !selected || !!session?.value.draft?.editor);
     setProperty(element('site-selection-empty'), 'hidden', !!selected || !!session?.value.draft?.editor);
     setProperty(element('site-detail'), 'hidden', !selected || !!session?.value.draft?.editor);
     const detail = json([selected, display?.policy]);
@@ -729,10 +769,11 @@ export function initializeSites(options: SitesOptions) {
     finally { pinSaving = false; options.changed(); }
   })());
   element('remove-site').addEventListener('click', () => void stageRemoval(selection));
+  input('site-hostname').addEventListener('change', persistEditor);
   element('site-form').addEventListener('submit', event => { event.preventDefault(); void stage(); }); element('save-site-display').addEventListener('click', () => void stage(true));
   element('cancel-site-draft').addEventListener('click', () => { if (session?.value.draft && !activeReceipt() && !submitting) {
     void session.setDraft({ ...session.value.draft, editor: null }).then(saved => {
-      restoreEditor(); if (saved) { showView('browse'); syncDialog(); notice('Editor closed. Your draft is kept.'); queueMicrotask(focusSelection); }
+      restoreEditor(); if (saved) { closeDetails(); notice(''); }
     });
   } });
   for (const id of ['site-name', 'site-hostname', 'site-category', 'site-access', 'site-www', 'site-extra', 'site-pin', 'site-subdomains']) element(id).addEventListener('input', persistEditor);
@@ -742,14 +783,15 @@ export function initializeSites(options: SitesOptions) {
     queueMicrotask(() => { if (reviewOpen) { element('draft-review-title').focus({ preventScroll: true }); element('destination-draft-items').scrollTop = 0; element('main-content').scrollTop = 0; window.scrollTo?.({ top: 0, behavior: 'instant' }); } else focusSelection(); });
   });
   element('sites-back').addEventListener('click', closeDetails);
-  dialog.addEventListener('cancel', event => { event.preventDefault(); closeDetails(); });
+  element('keep-site-edit').addEventListener('click', keepEdit);
+  dialog.addEventListener('cancel', event => { event.preventDefault(); keepEdit(); });
   dialog.addEventListener('click', event => {
     if (event.target !== dialog) return;
     const r = dialog.getBoundingClientRect();
-    if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) closeDetails();
+    if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) keepEdit();
   });
-  element('continue-destination-editing').addEventListener('click', () => { showView(session?.value.draft?.editor || selection ? 'detail' : 'browse'); queueMicrotask(() => session?.value.draft?.editor ? input('site-name').focus() : focusSelection()); });
-  element('resume-destination-editor').addEventListener('click', () => { showView('detail'); input('site-name').focus(); });
+  element('continue-destination-editing').addEventListener('click', () => { showView(session?.value.draft?.editor || selection ? 'detail' : 'browse'); queueMicrotask(() => session?.value.draft?.editor ? input('site-hostname').focus() : focusSelection()); });
+  element('resume-destination-editor').addEventListener('click', () => { showView('detail'); input('site-hostname').focus(); });
   element('discard-destination-summary').addEventListener('click', () => element('discard-destination-draft').click());
   element('submit-destination-draft').addEventListener('click', () => void submit());
   element('discard-destination-draft').addEventListener('click', () => {

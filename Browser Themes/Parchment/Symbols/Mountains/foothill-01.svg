@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="111" height="51" viewBox="0 0 111 51">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g id="skyline" stroke="#785737" stroke-width="2.1">
+      <path d="M5 40 Q17 40 27 29 Q33 22 39 23 Q45 14 54 14 Q64 10 71 17 Q76 17 80 23 Q87 26 91 33 L105 40"/>
+    </g>
+    <g id="ribs" stroke="#785737" stroke-width="1.45">
+      <path d="M60 16 Q52 20 48 26 L39 33 M64 17 Q66 25 73 26 L78 33 M31 29 l-8 7"/>
+    </g>
+    <g id="cut-hatching" stroke="#785737" stroke-width="1.06">
+      <path d="M68 19 l7 5 M69 24 l10 6 M76 29 l7 5 M50 26 l-7 6"/>
+    </g>
+    <g id="faint" stroke="#AC8964" stroke-width="1">
+      <path d="M11 44 l14 -3 M85 38 q6 5 15 5"/>
+    </g>
+  </g>
+</svg>

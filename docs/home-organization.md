@@ -1,5 +1,19 @@
 # Milestone C — Home organization and navigation
 
+## Compass scroll bounds (2026-11-17, development)
+
+The reported 1440p/140% and 1080p/100% Home scrollbar is reproduced in native
+Firefox. Rotating element bounds expanded the old fixed-height inner scroll pane
+even though the visible compass stayed in place. Shared application CSS now lets
+Home grow with real content and use ordinary document scrolling when needed. The
+main content boundary clips decorative overflow so rotation cannot change that
+scroll range. Long notices, labels and keyboard focus remain reachable. Desktop
+compass sizing reserves the existing header, search and padding; smaller windows
+still scroll normally. Other workspaces retain their existing scroll owner.
+No compass markup, transforms, theme assets, pin identities, motion scheduling,
+persistence or authorization change. See [measurements and limits](evidence/compass-scroll/README.md).
+Retained release packages are unchanged.
+
 ## Fresh profiles and site actions (0.3.2)
 
 The compass stays visible with zero or one pin. An empty Home explains how to

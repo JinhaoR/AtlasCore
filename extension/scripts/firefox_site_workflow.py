@@ -27,6 +27,12 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
         c.script('for(const [id,value] of Object.entries(arguments[0])){const n=document.getElementById(id);n.value=value;n.dispatchEvent(new Event("input",{bubbles:true}));}', values)
 
     def shot(name):
+        # Capture the settled palette, including when comparing an older build.
+        c.script("""const done = arguments[0];
+          requestAnimationFrame(() => {
+            const transitions = document.getAnimations().filter(a => a instanceof CSSTransition);
+            Promise.allSettled(transitions.map(a => a.finished)).then(() => requestAnimationFrame(() => done(true)));
+          });""", asynchronous=True)
         (artifacts/(name+'.png')).write_bytes(base64.b64decode(c.call('WebDriver:TakeScreenshot')))
 
     c.call('WebDriver:SwitchToWindow', handle=ui_handle)
@@ -41,8 +47,17 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
     c.script('document.querySelector("[data-settings-panel=appearance-settings]").click();')
     fields({'atlas-theme': 'parchment'})
     c.script('document.getElementById("atlas-theme").dispatchEvent(new Event("change",{bubbles:true}));')
+    shot('settings-parchment')
     click('show-sites'); click('add-site')
     wait('return document.getElementById("sites-editor").open;', 'site editor')
+    foundation = c.script("return !!document.querySelector('link[href*=foundation]');")
+    if foundation:
+        wait('return document.activeElement.id === "site-hostname";', 'website receives initial focus')
+        assert c.script("return [...document.querySelectorAll('#atlas-theme option')].map(o=>o.value).sort().join() === 'celestial,parchment';")
+        for field in ['site-hostname', 'site-name', 'site-category', 'site-pin', 'site-access']:
+            assert c.script("return document.getElementById(arguments[0]).checkVisibility();", field), field
+        assert not c.script("return document.getElementById('site-extra').closest('details').open;")
+    shot('add-parchment')
     fields({'site-name': 'Quiet reading', 'site-hostname': 'quiet.example', 'site-category': 'Reading'})
     c.script('document.getElementById("site-form").requestSubmit();')
     wait('return !document.getElementById("sites-editor").open && !document.getElementById("review-destination-draft").disabled && document.getElementById("sites-section").dataset.view!=="detail";', 'acknowledged draft')
@@ -106,9 +121,19 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
         c.script('document.querySelector("[data-settings-panel=appearance-settings]").click();')
         fields({'atlas-theme': 'celestial'})
         c.script('document.getElementById("atlas-theme").dispatchEvent(new Event("change",{bubbles:true}));')
+        shot('settings-celestial')
         click('show-sites'); wait('return !document.getElementById("add-site").disabled;', 'previous display save complete'); click('add-site')
         wait('return document.getElementById("sites-editor").open;', 'second site editor')
-        fields({'site-name': 'Second site', 'site-hostname': 'second.example', 'site-category': 'Reading'})
+        shot('add-celestial')
+        if foundation:
+            fields({'site-hostname': 'https://second.example:8443/books?q=test#chapter'})
+            assert c.script("return document.getElementById('site-hostname').value === 'second.example' && !document.getElementById('site-name').value;")
+            click('keep-site-edit')
+            wait("return !document.getElementById('sites-editor').open;", 'keep unfinished edit')
+            click('add-site')
+            wait("return document.getElementById('sites-editor').open && document.getElementById('site-hostname').value === 'second.example';", 'resume unfinished edit')
+        else:
+            fields({'site-name': 'Second site', 'site-hostname': 'second.example', 'site-category': 'Reading'})
         c.script('document.getElementById("site-form").requestSubmit();')
         wait('return !document.getElementById("submit-destination-draft").disabled;', 'second review')
         shot('review-celestial'); click('submit-destination-draft')

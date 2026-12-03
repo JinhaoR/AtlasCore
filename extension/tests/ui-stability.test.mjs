@@ -176,7 +176,7 @@ test('transient collection display cannot submit policy without fresh READY veri
   assert.equal(f.el('submit-destination-draft').disabled, false, 'UI can queue the explicit intent against acknowledged terms');
   f.el('submit-destination-draft').fire('click'); await f.flush();
   assert.equal(f.proposals(), 0); assert.deepEqual(f.controller.getView().snapshot, before);
-  assert.match(f.feedback.at(-1).message, /verified current policy|saved state|ready/i);
+  assert.match(f.feedback.at(-1).message, /check your saved sites/);
 });
 
 test('delayed reconciliation cannot adopt a preview of a draft that changed during verification', async t => {

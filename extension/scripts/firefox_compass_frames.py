@@ -1,8 +1,8 @@
 """Matched native ring gesture/frame measurements, not an FPS guarantee."""
 import math,time,statistics
 
-def verify(c,h,shot):
-    c.call('WebDriver:SetWindowRect',width=1752,height=1202)
+def verify(c,h,shot,size=(1752,1202)):
+    c.call('WebDriver:SetWindowRect',width=size[0],height=size[1])
     h.wait_for(lambda:c.script('return !document.getElementById("compass-handle").disabled;'),'ring ready')
     time.sleep(1)
     runs=[]

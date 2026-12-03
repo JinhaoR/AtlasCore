@@ -32,8 +32,8 @@ export function initializeHomeGreylist(options: {
       const name=document.createElement('strong');name.className='temporary-name';
       const scope=document.createElement('span');scope.className='temporary-scope';copy.append(name,scope);
       const actions=document.createElement('span');actions.className='temporary-actions';
-      const cancel=document.createElement('button');cancel.type='button';cancel.className='access-cancel';cancel.textContent='Cancel';
-      const status=document.createElement('button');status.type='button';status.className='access-signal';
+      const cancel=document.createElement('button');cancel.type='button';cancel.className='access-cancel size-small';cancel.textContent='Cancel';
+      const status=document.createElement('button');status.type='button';status.className='access-signal size-small';
       record={node,item};const saved=record;
       status.addEventListener('click',()=>saved.item.run?.());cancel.addEventListener('click',()=>saved.item.cancel?.());
       actions.append(cancel,status);node.append(copy,actions);rows.set(item.id,record);
@@ -46,6 +46,7 @@ export function initializeHomeGreylist(options: {
     setProperty(status,'textContent',item.status);setProperty(status.dataset,'tone',item.tone);
     setProperty(status,'disabled',disabled||!item.run);
     const cancel=record.node.querySelector<HTMLButtonElement>('.access-cancel')!;
+    setProperty(cancel,'textContent',item.id.startsWith('grant:') ? 'End access' : item.id.startsWith('context:') ? 'Dismiss' : 'Cancel request');
     setProperty(cancel,'hidden',!item.cancel);setProperty(cancel,'disabled',disabled);
     return record.node;
   }

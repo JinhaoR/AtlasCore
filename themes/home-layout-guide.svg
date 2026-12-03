@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2560" height="1440" viewBox="0 0 2560 1440" role="img" aria-labelledby="title desc">
+  <title id="title">Atlas Home artwork placement guide for a 2560 × 1440 artboard</title>
+  <desc id="desc">Transparent tracing layer for the 140 percent Firefox reference view. The rectangles mark approximate navigation, wordmark, search and compass bounds. The dashed lines show where the top and bottom of the reference image are cropped.</desc>
+  <g fill="none" stroke="#a44928" stroke-width="4" stroke-dasharray="14 10">
+    <path d="M0 43H2560 M0 1397H2560"/>
+  </g>
+  <g fill="#6096ad" fill-opacity=".16" stroke="#33657c" stroke-width="4">
+    <rect x="1510" y="75" width="830" height="70"/>
+    <rect x="1090" y="225" width="380" height="85"/>
+    <rect x="665" y="330" width="1230" height="70"/>
+    <rect x="840" y="440" width="880" height="880"/>
+  </g>
+  <g fill="#33657c" text-anchor="middle" font-family="sans-serif" font-size="30">
+    <text x="1925" y="120">Navigation</text>
+    <text x="1280" y="278">Atlas wordmark</text>
+    <text x="1280" y="376">Search</text>
+    <text x="1280" y="890">Compass and pins</text>
+  </g>
+</svg>

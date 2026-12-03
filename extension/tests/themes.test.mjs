@@ -7,50 +7,57 @@ function fixture() {
   let value=null, failure=false, uncertain=false, writes=0;
   const storage={getItem(){if(uncertain)throw Error();return value;},setItem(_k,v){writes++;if(failure)throw Error();value=v;}};
   const events=()=>({listeners:new Map(),addEventListener(k,f){this.listeners.set(k,f);},removeEventListener(k){this.listeners.delete(k);},fire(k,e={}){this.listeners.get(k)?.(e);}});
-  const select={id:'atlas-theme',value:'default'},status={textContent:''},retry={hidden:true};
+  const select={id:'atlas-theme',value:'celestial'},status={textContent:''},retry={hidden:true};
   const doc={...events(),documentElement:{dataset:{}},getElementById(id){return {'atlas-theme':select,'theme-save-status':status,'theme-retry':retry}[id]??null;}};
   const win={...events(),localStorage:storage};
   return {doc,win,select,status,retry,storage,writes:()=>writes,fail(v){failure=v;},uncertain(v){uncertain=v;},set(v){value=v;},choose(v){select.value=v;doc.fire('change',{target:select});}};
 }
 test('only bundled theme IDs are accepted; invalid or unavailable saved data safely uses default',()=>{
-  for(const v of [null,undefined,{},'https://x','url(x)','<style>','unknown'])assert.equal(themeId(v),'default');
-  assert.equal(themeId('light-test'),'light-test');
-  assert.deepEqual(readTheme(()=>{throw Error();}),{theme:'default',available:false});
+  for(const v of [null,undefined,{},'https://x','url(x)','<style>','unknown'])assert.equal(themeId(v),'celestial');
+  assert.deepEqual(themeIds, ['parchment', 'celestial']);
+  assert.equal(themeId('light-test'),'parchment');
+  assert.equal(themeId('default'),'celestial');
+  for (const [legacy,expected] of [['default','celestial'],['light-test','parchment']]) {
+    const f=fixture();f.set(legacy);initializeTheme(f.doc,f.win);
+    assert.equal(f.select.value,expected);assert.equal(f.writes(),0);
+    assert.equal(saveTheme(()=>f.storage,legacy),'FAILED');
+  }
+  assert.deepEqual(readTheme(()=>{throw Error();}),{theme:'celestial',available:false});
   const f=fixture();assert.equal(saveTheme(()=>f.storage,'not-bundled'),'FAILED');assert.equal(f.writes(),0);
 });
 test('theme changes only the root attribute and its one presentation preference; restart restores it',()=>{
-  const f=fixture();const stop=initializeTheme(f.doc,f.win);f.choose('light-test');
-  assert.equal(f.doc.documentElement.dataset.theme,'light-test');assert.equal(f.storage.getItem(themeKey),'light-test');
+  const f=fixture();const stop=initializeTheme(f.doc,f.win);f.choose('parchment');
+  assert.equal(f.doc.documentElement.dataset.theme,'parchment');assert.equal(f.storage.getItem(themeKey),'parchment');
   assert.equal(f.writes(),1);stop();initializeTheme(f.doc,f.win);
-  assert.equal(f.select.value,'light-test');assert.equal(f.writes(),1);
+  assert.equal(f.select.value,'parchment');assert.equal(f.writes(),1);
 });
 test('failed and uncertain saves retain the choice without applying it; explicit retry can save',()=>{
-  const f=fixture();initializeTheme(f.doc,f.win);f.fail(true);f.choose('light-test');
-  assert.equal(f.doc.documentElement.dataset.theme,'default');assert.equal(f.select.value,'light-test');
+  const f=fixture();initializeTheme(f.doc,f.win);f.fail(true);f.choose('parchment');
+  assert.equal(f.doc.documentElement.dataset.theme,'celestial');assert.equal(f.select.value,'parchment');
   assert.match(f.status.textContent,/not saved/);assert.equal(f.retry.hidden,false);
   f.uncertain(true);f.doc.fire('click',{target:{id:'theme-retry'}});assert.match(f.status.textContent,/could not be verified/);
   f.fail(false);f.uncertain(false);f.doc.fire('click',{target:{id:'theme-retry'}});
-  assert.equal(f.doc.documentElement.dataset.theme,'light-test');assert.equal(f.retry.hidden,true);assert.equal(f.status.textContent,'');
+  assert.equal(f.doc.documentElement.dataset.theme,'parchment');assert.equal(f.retry.hidden,true);assert.equal(f.status.textContent,'');
 });
 test('external changes reread storage, preserve an unsaved choice and dispose listeners on pagehide',()=>{
-  const f=fixture();initializeTheme(f.doc,f.win);f.set('light-test');
-  f.win.fire('storage',{key:themeKey,newValue:'default',storageArea:f.storage});
-  assert.equal(f.select.value,'light-test');assert.equal(f.writes(),0);
-  f.fail(true);f.choose('default');f.win.fire('storage',{key:themeKey,storageArea:f.storage});
-  assert.equal(f.select.value,'default');assert.equal(f.doc.documentElement.dataset.theme,'light-test');assert.match(f.status.textContent,/Another window/);
+  const f=fixture();initializeTheme(f.doc,f.win);f.set('parchment');
+  f.win.fire('storage',{key:themeKey,newValue:'celestial',storageArea:f.storage});
+  assert.equal(f.select.value,'parchment');assert.equal(f.writes(),0);
+  f.fail(true);f.choose('celestial');f.win.fire('storage',{key:themeKey,storageArea:f.storage});
+  assert.equal(f.select.value,'celestial');assert.equal(f.doc.documentElement.dataset.theme,'parchment');assert.match(f.status.textContent,/Another window/);
   f.win.fire('pagehide');assert.equal(f.win.listeners.size,0);assert.equal(f.doc.listeners.size,0);
 });
 test('native storage clear resets the appearance without writing or changing unrelated state',()=>{
-  const f=fixture();f.set('light-test');initializeTheme(f.doc,f.win);f.set(null);
-  f.win.fire('storage',{key:null,storageArea:f.storage});assert.equal(f.doc.documentElement.dataset.theme,'default');assert.equal(f.writes(),0);
+  const f=fixture();f.set('parchment');initializeTheme(f.doc,f.win);f.set(null);
+  f.win.fire('storage',{key:null,storageArea:f.storage});assert.equal(f.doc.documentElement.dataset.theme,'celestial');assert.equal(f.writes(),0);
 });
 test('a write that throws after saving is reconciled; later read failure retains the verified theme',()=>{
   const f=fixture();const original=f.storage.setItem;
   f.storage.setItem=(...args)=>{original(...args);throw Error();};
-  initializeTheme(f.doc,f.win);f.choose('light-test');
-  assert.equal(f.doc.documentElement.dataset.theme,'light-test');assert.equal(f.retry.hidden,true);
+  initializeTheme(f.doc,f.win);f.choose('parchment');
+  assert.equal(f.doc.documentElement.dataset.theme,'parchment');assert.equal(f.retry.hidden,true);
   f.uncertain(true);f.win.fire('storage',{key:themeKey,storageArea:f.storage});
-  assert.equal(f.doc.documentElement.dataset.theme,'light-test');assert.match(f.status.textContent,/last verified theme/);
+  assert.equal(f.doc.documentElement.dataset.theme,'parchment');assert.match(f.status.textContent,/last verified theme/);
 });
 test('bundled themes contain only visual variables; application styles contain no literal colors',()=>{
   const base=new URL('../dist/ui/',import.meta.url);
@@ -61,7 +68,7 @@ test('bundled themes contain only visual variables; application styles contain n
     for(const rule of body.split(';').filter(s=>s.trim()))assert.match(rule,/^\s*--[\w-]+:/);
     assert.doesNotMatch(body,/https?:|javascript:|@import|--(?:pin-x|pin-y|wheel-angle|motion|space-\d):/);
   }
-  for(const file of ['style.css','popup.css'])assert.doesNotMatch(readFileSync(new URL(file,base),'utf8'),/#[0-9a-f]{3,8}\b|rgba?\(/i);
+  for(const file of ['style.css','foundation.css','popup.css'])assert.doesNotMatch(readFileSync(new URL(file,base),'utf8'),/#[0-9a-f]{3,8}\b|rgba?\(/i);
   for(const file of ['index.html','popup.html']){
     const html=readFileSync(new URL(file,base),'utf8');
     assert.ok(html.indexOf('src="theme-startup.js"')<html.indexOf('rel="stylesheet"'));

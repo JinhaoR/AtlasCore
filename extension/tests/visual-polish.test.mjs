@@ -33,13 +33,13 @@ test('failure and uncertainty use alert semantics; acknowledged success uses sta
 
 test('primary-hostname error retains draft, focuses its field and sends no proposal', async t => {
   const f = await sitesFixture(t), before = structuredClone(f.controller.getView().snapshot);
-  f.edit(); f.el('site-hostname').value = 'https://wrong.example/path'; await f.stage();
+  f.edit(); f.el('site-hostname').value = 'ftp://wrong.example/path'; await f.stage();
   assert.equal(document.activeElement, f.el('site-hostname'));
   assert.equal(f.el('site-hostname').attrs['aria-invalid'], 'true');
-  assert.match(f.el('site-field-error').textContent, /primary hostname/);
+  assert.match(f.el('site-field-error').textContent, /Enter a website/);
   assert.equal(f.el('site-field-error').attrs.role, 'alert');
   assert.equal(f.sites.session().value.draft.editor.hostname, 'root.example');
-  assert.equal(f.el('site-hostname').value, 'https://wrong.example/path');
+  assert.equal(f.el('site-hostname').value, 'ftp://wrong.example/path');
   assert.equal(f.proposals(), 0); assert.deepEqual(f.controller.getView().snapshot, before);
   f.el('site-hostname').value = 'valid.example'; f.el('site-hostname').fire('input'); await f.flush();
   assert.equal(f.el('site-hostname').attrs['aria-invalid'], 'false');
@@ -79,13 +79,13 @@ test('an unavailable local draft cannot be styled as verified empty', async t =>
 });
 
 test('workspace labels distinguish an editable draft, frozen proposal and completed receipt', async t => {
-  const f = await sitesFixture(t); assert.equal(f.el('destination-workspace-kind').textContent, 'No staged changes');
+  const f = await sitesFixture(t); assert.equal(f.el('destination-draft-panel').dataset.workspace, 'empty');
   f.edit(); f.el('site-access').value = 'BLACKLIST'; await f.stage();
-  assert.equal(f.el('destination-workspace-kind').textContent, 'Prepared changes');
-  await f.submit(); assert.equal(f.el('destination-workspace-kind').textContent, 'Frozen submission');
-  assert.equal(f.el('destination-draft-heading').textContent, 'Submitted batch');
+  assert.equal(f.el('destination-draft-heading').textContent, '1 change prepared');
+  await f.submit();
+  assert.equal(f.el('destination-draft-heading').textContent, 'Waiting in Vault');
   assert.ok(f.controller.getView().snapshot.policy.whitelist.includes('root.example'));
-  await f.confirm(); assert.equal(f.el('destination-workspace-kind').textContent, 'Completed local batch');
+  await f.confirm(); assert.equal(f.el('destination-draft-panel').dataset.workspace, 'empty');
   assert.equal(f.proposals(), 1);
 });
 
@@ -93,9 +93,9 @@ test('workspace badge cannot claim no staged changes before failed local storage
   const f = dom(t), sites = initializeSites({ drafts: Promise.reject(Error('Unavailable')), controller: () => undefined,
     attempted: () => true, canEdit: () => false, pins: () => [], pin: () => 'SAVED', propose: async () => assert.fail(),
     vault() {}, changed() {}, feedback() {} });
-  sites.render(false); assert.equal(f.el('destination-workspace-kind').textContent, 'Loading local workspace');
+  sites.render(false); assert.equal(f.el('destination-draft-status').textContent, 'Loading your edits…');
   await sites.initialized; sites.render(false);
-  assert.equal(f.el('destination-workspace-kind').textContent, 'Local state unavailable');
+  assert.equal(f.el('destination-draft-status').textContent, 'Your saved edits are unavailable. Retry loading them.');
   assert.equal(f.el('destination-draft-panel').dataset.workspace, 'work');
 });
 

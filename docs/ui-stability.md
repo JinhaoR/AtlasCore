@@ -1,5 +1,14 @@
 # UI stability and rendering
 
+The development [compass scroll fix](evidence/compass-scroll/README.md) removes
+Home's obsolete fixed-height inner scroll pane. Home grows with its real content
+and uses ordinary document scrolling when needed. Its main content boundary clips
+decorative overflow, keeping rotation from changing the document's scroll range;
+pin labels, keyboard outlines and long notices remain reachable. Desktop sizing
+reserves the wordmark, search, navigation and padding. Other workspaces retain
+their existing scroll owner. Compass markup, transforms, rotation scheduling,
+refresh ownership and Core are unchanged.
+
 The 0.3.3 [site/Vault simplification](destination-polish.md#compact-site-review-and-vault-033)
 keeps site changes in All Sites and timing changes in Settings. One shared Vault
 node moves only when its presentation context changes; no extra polling owner or

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="223" height="88" viewBox="0 0 223 88">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g id="skyline" stroke="#785737" stroke-width="2.35">
+      <path d="M5 75 L18 69 31 53 38 52 50 35 55 37 62 44 M58 50 L69 36 77 32 90 14 96 21 101 34 108 31 111 37 117 41 M111 51 L128 31 136 25 140 29 145 42 155 48 M149 54 L164 39 170 44 174 54 185 59 Q196 72 217 76"/>
+    </g>
+    <g id="ribs" stroke="#785737" stroke-width="1.55">
+      <path d="M50 38 L48 47 40 56 37 63 25 70 M91 18 L87 33 89 38 77 51 73 58 64 66 M93 25 L98 39 105 44 110 54"/>
+      <path d="M136 29 L132 42 125 47 120 56 109 63 M136 35 Q138 48 147 54 M164 43 L161 55 154 60 145 69 M170 52 l10 14"/>
+    </g>
+    <g id="cut-hatching" stroke="#785737" stroke-width="1.13">
+      <path d="M53 41 l5 7 M94 29 l7 10 M96 38 l9 11 M100 45 l9 11 M105 53 l6 6 M84 38 l-6 10 M78 49 l-8 11"/>
+      <path d="M139 38 l7 10 M140 46 l10 9 M143 53 l8 6 M166 49 l7 9 M168 57 l10 9 M175 66 l9 5"/>
+    </g>
+    <g id="faint" stroke="#AC8964" stroke-width="1.08">
+      <path d="M9 79 q14 -1 22 -7 M42 70 l9 -5 M72 66 l8 -7 M111 71 l8 -6 M150 76 l6 -4 M190 73 q10 6 21 6"/>
+    </g>
+  </g>
+</svg>

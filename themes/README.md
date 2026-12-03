@@ -1,46 +1,83 @@
-# Themes and backgrounds
+# Making backgrounds for Atlas
 
-Everything visual that belongs to a theme lives here. The compass artwork,
-colors and fonts are kept; the previous map backgrounds, scans, experiments
-and artwork generators have been removed.
+Make two exports for each theme you want to illustrate. You can start with either
+Parchment (current page color `#F7EED7`) or Celestial (`#081824`).
+
+| File | Suggested artboard | What to draw |
+| --- | --- | --- |
+| `workspace.webp` | 512 × 512 px | A seamless, opaque tile that repeats horizontally and vertically. Aim for subtle variations around the page color. Try a 3 × 3 repeat and check the joins, especially behind small text. Plan to display one tile at 256 × 256 CSS px. |
+| `home.webp` | 2560 × 1440 px, landscape | One centered illustration. Export with transparency where you want the workspace tile to show through. A flattened illustration also works if it includes its own background. |
+
+The tile is the base for Atlas pages, including All Sites, Greylist & Journeys,
+Settings and Home. Desktop Home adds the illustration above it. At **1000 CSS px
+wide or less**, Home uses the tile alone. Browser zoom counts toward this
+breakpoint. The toolbar popup has its own solid surface.
+
+## Where Home covers the artwork
+
+Import [the transparent layout guide](home-layout-guide.svg) as the top layer of
+a 2560 × 1440 document at its original size. Hide it before export. The boxes
+map the current development layout from a 2560 × 1440 Firefox window at 140%
+zoom onto a centered, cover-scaled image. Firefox's toolbars leave a measured
+1835 × 971 CSS px for the page. Coordinates below are **artboard pixels** from
+the top-left, rounded for drawing.
+
+| Element | Approximate bounds on the artboard |
+| --- | --- |
+| Navigation | Keep the upper right quiet, especially x 1510–2340, y 75–145. |
+| Atlas wordmark | Centered around x 1280, y 265. |
+| Search field | x 665–1895, y 330–400. Opening search covers more of the center below the field. |
+| Compass and orbiting pins | x 840–1720, y 440–1320. Keep this whole square quiet, including the empty spaces between pins. Labels can extend beyond it. |
+
+For the easiest composition, put your main illustrations in the **left and right
+thirds**, especially around x 350–650 and x 1910–2210 at mid-height. Use soft
+texture or open space in the middle. Let expendable lines or shading reach the
+edges. The illustration fills the page with a centered crop, so a wide, short
+window can lose the top and bottom, and a taller window can lose both sides.
+Keep borders and small signatures away from the trim if they must stay visible.
+
+The guide represents one view. At 1920 × 1080 and 100% zoom, for example, the
+measured compass occupies 655 × 655 CSS px within a 1920 × 995 page. Search can
+open a panel up to 440 CSS px tall, and notices can move the compass down.
+Draw the wheel, pins, search field and title only on your guide layer if you need
+them for composition. Firefox supplies them in the finished page. See the actual
+[Parchment](../docs/evidence/compass-scroll/parchment-140-percent.png) and
+[Celestial](../docs/evidence/compass-scroll/celestial-140-percent.png) screenshots.
+
+## Folder handoff
 
 ```text
 themes/
-  celestial/
-    theme.css       Colors, typography and background values
-    assets/         Compass, orbit and small brand mark
   parchment/
-    theme.css       Colors, typography and background values
-    assets/         Compass rose and small brand mark
-  shared/           Default/light palettes and licensed local fonts
-  ARTWORK.md        Credits for the artwork still used
+    theme.css
+    assets/
+      workspace.webp
+      home.webp
+  celestial/
+    theme.css
+    assets/
+      workspace.webp
+      home.webp
+  shared/                Common fonts and licenses
+  ARTWORK.md             Artist credits and licences
 ```
 
-## Where to put your background
+Place just your finished exports beside that theme's existing compass SVGs.
+Keep your layered working file wherever you normally create art. Add any credit
+or licence in `ARTWORK.md`. Those two exports and the theme name are enough
+for handoff. Mention any feature that should take priority when cropping.
 
-Put the finished image in **`themes/parchment/assets/home.webp`** or
-**`themes/celestial/assets/home.webp`**. PNG/JPEG/SVG also work; use the matching
-extension. Tell Codex which theme it belongs to and any crop/position preference.
-Nothing needs to change in Core or the shared UI.
-
-To connect it yourself, change the existing value in that theme's `theme.css`:
+For integration, use the existing background properties in the theme's
+`theme.css`. For example, the Parchment values for a transparent Home layer are
 
 ```css
+--page-background: url("themes/parchment/workspace.webp") center / 256px 256px repeat, #f7eed7;
+--page-workspace-background: var(--page-background);
 --page-home-background: url("themes/parchment/home.webp") center / cover no-repeat, var(--page-background);
 ```
 
-Use `themes/celestial/home.webp` for Celestial. The URL is the built Firefox path;
-the build copies the file from `assets/` automatically. Keep filenames simple.
-Do not edit `extension/dist` directly.
-
-All Sites, Settings and narrow Home use `--page-workspace-background`, which is
-currently the plain theme color. Leave that value alone for a Home-only image.
-If you later want a separate quiet background there, supply `assets/workspace.webp`
-and update that value explicitly. Images are decorative: keep the center readable.
-
-Then run `npm.cmd --prefix extension run build`, reload the temporary add-on,
-and select the theme in Settings. No image processing runs during a build.
-Keep any required source credit/licence in `ARTWORK.md`; large working files
-and alternate designs don't need to live in the repository.
-
-The [theme contract](../docs/themes.md) covers the few integration points.
+The build copies the theme's `assets/` to the Firefox bundle. Use the built URL
+shown above. Build with `npm.cmd --prefix extension run build` and preview in
+Settings → Appearance using an isolated temporary install. Include the new assets
+in the runtime inventory when preparing the next release. See the
+[theme contract](../docs/themes.md).

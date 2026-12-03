@@ -17,12 +17,12 @@ test('scope presentation rejects public/private suffixes and malformed hosts, bu
 
 test('scope description discloses every current/future child without creating a permission', () => {
   const copy = subdomainScopeDescription('SU.SE');
-  assert.match(copy, /su\.se/); assert.match(copy, /every current or future subdomain at any depth/);
-  assert.match(copy, /Manual and managed blocking/);
-  assert.match(subdomainScopeDescription('co.uk'), /co\.uk is a public suffix/);
-  assert.match(subdomainScopeDescription('github.io'), /github\.io is a shared hosting suffix/);
+  assert.match(copy, /su\.se/); assert.match(copy, /every current and future subdomain/);
+  assert.match(copy, /block list/);
+  assert.match(subdomainScopeDescription('co.uk'), /co\.uk is shared by many domains/);
+  assert.match(subdomainScopeDescription('github.io'), /github\.io is shared by many sites/);
   assert.match(subdomainScopeDescription('github.io'), /your-site\.github\.io/);
-  assert.match(subdomainScopeDescription('https://su.se'), /without https:\/\/ or a path/);
+  assert.match(subdomainScopeDescription('https://su.se'), /Enter a website/);
   assert.equal(evaluate('child.su.se', { whitelist: [], blacklist: [] }).outcome, 'GREYLIST');
 });
 

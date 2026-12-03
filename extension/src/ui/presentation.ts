@@ -53,9 +53,9 @@ export function accessCopy(decision: AtlasNavigationDecision | null): { title: s
   switch (decision.outcome) {
     case 'GREYLIST': return { title: 'Take a moment before continuing', description: 'This site is outside your allowed sites. Start a request, then return to confirm temporary access.', tone: 'wait' };
     case 'WAIT': return { title: 'Your waiting period is running', description: 'You can leave this page and come back. When the wait ends, you still need to confirm.', tone: 'wait' };
-    case 'REQUIRE_CONFIRMATION': return { title: 'Ready when you are', description: 'Confirm to open the site home with temporary access. Your policy stays the same.', tone: 'ready' };
-    case 'DENY': return { title: decision.reason === 'BLACKLISTED' || decision.reason === 'MANAGED_BLACKLISTED' ? 'This site is blocked' : 'Access is unavailable', description: decision.reason === 'BLACKLISTED' ? 'Your blocked-site rule prevents access to this site.' : decision.reason === 'MANAGED_BLACKLISTED' ? 'The managed StevenBlack list blocks this site. Temporary access and Journey cannot override it.' : 'Atlas could not authorize this navigation. Check the decision details below.', tone: decision.reason === 'BLACKLISTED' || decision.reason === 'MANAGED_BLACKLISTED' ? 'blocked' : 'unavailable' };
-    case 'ALLOW': return { title: 'You can continue', description: decision.reason === 'WHITELISTED' ? 'This site is in your allowed sites.' : decision.reason === 'WHITELISTED_SCOPE' ? `This site is covered by your saved domain scope for ${decision.scopeRoot}.` : decision.reason === 'ACTIVE_JOURNEY' ? 'This navigation is covered by your current Journey. Its original deadline still applies.' : 'Temporary access is active. After it expires, this site will require another access request.', tone: 'ready' };
+    case 'REQUIRE_CONFIRMATION': return { title: 'Ready when you are', description: 'Confirm to open the website with temporary access.', tone: 'ready' };
+    case 'DENY': return { title: decision.reason === 'BLACKLISTED' || decision.reason === 'MANAGED_BLACKLISTED' ? 'This site is blocked' : 'Access is unavailable', description: decision.reason === 'BLACKLISTED' ? 'This website is on your block list.' : decision.reason === 'MANAGED_BLACKLISTED' ? 'This website is on the built-in block list.' : 'Atlas couldn’t verify access to this website.', tone: decision.reason === 'BLACKLISTED' || decision.reason === 'MANAGED_BLACKLISTED' ? 'blocked' : 'unavailable' };
+    case 'ALLOW': return { title: 'You can continue', description: decision.reason === 'WHITELISTED' ? 'This site is in your allowed sites.' : decision.reason === 'WHITELISTED_SCOPE' ? `You allow subdomains of ${decision.scopeRoot}.` : decision.reason === 'ACTIVE_JOURNEY' ? 'Your current Journey includes this site.' : 'Temporary access is active. After it expires, this site will require another access request.', tone: 'ready' };
   }
 }
 
@@ -75,7 +75,7 @@ export function accessContextCopy(context: Pick<AdapterView['contexts'][number],
   if (result === null) return { title: 'Checking site access', label: 'Checking', tone: 'neutral',
     description: 'Atlas has not yet received an access decision for this tab.', retryHome: false };
   return { title: 'Access is unavailable', label: 'Unavailable', tone: 'unavailable',
-    description: 'Atlas could not verify access for this tab. Check the decision details below.', retryHome: false };
+    description: 'Atlas couldn’t verify access for this tab.', retryHome: false };
 }
 
 export function countdown(deadline: number, now: number): string {

@@ -167,7 +167,7 @@ test('Add Site explains shared hosting suffixes and allows a specific tenant sco
   f.el('site-hostname').value = 'github.io'; f.el('site-hostname').fire('input');
   assert.equal(f.el('site-subdomains').disabled, true);
   assert.equal(f.el('site-subdomains-help').hidden, false);
-  assert.match(f.el('site-subdomains-help').textContent, /github\.io is a shared hosting suffix/);
+  assert.match(f.el('site-subdomains-help').textContent, /github\.io is shared by many sites/);
   assert.match(f.el('site-subdomains-help').textContent, /your-site\.github\.io/);
   f.el('site-hostname').value = 'research.github.io'; f.el('site-hostname').fire('input');
   assert.equal(f.el('site-subdomains').disabled, false);
@@ -188,7 +188,7 @@ test('selecting Blacklist does not advertise the previously checked broad allow 
   f.el('site-access').value = 'BLACKLIST'; f.el('site-access').fire('input');
   assert.equal(f.el('site-subdomains').disabled, true);
   assert.doesNotMatch(f.el('site-scope-preview').textContent, /Additional scope|all current/);
-  assert.match(f.el('site-scope-preview').textContent, /exact hosts: su\.se/i);
+  assert.match(f.el('site-scope-preview').textContent, /Websites: su\.se/i);
 });
 
 test('turning off an existing scope applies as an immediate removal and leaves exact access intact', async t => {

@@ -1,0 +1,69 @@
+{
+  "environment": "Native Firefox 160.0, headless, disposable profiles; sequential runs on this machine",
+  "baselineRuntime": "extension/release/0.3.3/addon",
+  "candidateRuntime": "extension/dist",
+  "method": "Existing firefox_compass_frames sampler, three real pointer drags, no per-frame geometry reads; requested 2560x1440 window at native 140% zoom",
+  "limits": "Synthetic input and headless rAF intervals do not establish GPU utilization, hardware frame rate, perceived smoothness or the cause of earlier background faults.",
+  "baseline": {
+    "zoom": 1.4,
+    "window": [
+      2560,
+      1440
+    ],
+    "runs": [
+      {
+        "pinWrites": 0,
+        "allStyleWrites": 112,
+        "samples": 162,
+        "medianMs": 12.120000000000346,
+        "p95Ms": 20.840000000000146
+      },
+      {
+        "pinWrites": 0,
+        "allStyleWrites": 118,
+        "samples": 164,
+        "medianMs": 12.1200000000008,
+        "p95Ms": 18.220000000001164
+      },
+      {
+        "pinWrites": 0,
+        "allStyleWrites": 118,
+        "samples": 174,
+        "medianMs": 12.100000000000364,
+        "p95Ms": 18.23999999999978
+      }
+    ],
+    "note": "Headless native Firefox; synthetic pointer path, actual browser rAF timestamps. Not a physical-display GPU profile."
+  },
+  "candidate": {
+    "zoom": 1.4,
+    "window": [
+      2560,
+      1440
+    ],
+    "runs": [
+      {
+        "pinWrites": 0,
+        "allStyleWrites": 115,
+        "samples": 170,
+        "medianMs": 12.11999999999989,
+        "p95Ms": 18.90000000000009
+      },
+      {
+        "pinWrites": 0,
+        "allStyleWrites": 129,
+        "samples": 185,
+        "medianMs": 12.039999999999054,
+        "p95Ms": 18.220000000001164
+      },
+      {
+        "pinWrites": 0,
+        "allStyleWrites": 121,
+        "samples": 175,
+        "medianMs": 11.860000000000582,
+        "p95Ms": 18.23999999999978
+      }
+    ],
+    "note": "Headless native Firefox; synthetic pointer path, actual browser rAF timestamps. Not a physical-display GPU profile."
+  }
+}

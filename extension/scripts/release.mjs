@@ -27,21 +27,23 @@ const typographyRuntimeFiles = [...legacyRuntimeFiles, ...fontFiles].sort();
 export const everydayRuntimeFiles = ['ui/popup.html', 'ui/popup.js', 'ui/popup.css', 'ui/startup.js'];
 const everydayFiles = [...typographyRuntimeFiles, ...everydayRuntimeFiles].sort();
 export const themeRuntimeFiles = ['ui/theme-startup.js', 'ui/fonts.css', 'ui/themes/ARTWORK.md',
-  'ui/themes/default.css', 'ui/themes/light-test.css', 'ui/themes/celestial.css', 'ui/themes/parchment.css',
+  'ui/foundation.css', 'ui/themes/celestial.css', 'ui/themes/parchment.css',
   'ui/themes/celestial/instrument.svg', 'ui/themes/celestial/orbit.svg', 'ui/themes/celestial/mark.svg',
   'ui/themes/parchment/rose.svg', 'ui/themes/parchment/mark.svg'];
 export const runtimeFiles = [...everydayFiles, ...themeRuntimeFiles].sort();
 export function runtimeFilesFor(version) {
   if (!validVersion(version)) fail('INVALID_RELEASE_VERSION');
   const [major, minor, patch] = version.split('.').map(Number);
-  if (major > 0 || minor > 3 || minor === 3 && patch >= 1) return runtimeFiles;
+  if (major > 0 || minor > 3 || minor === 3 && patch >= 4) return runtimeFiles;
+  if (minor === 3 && patch >= 1) return [...runtimeFiles.filter(file => file !== 'ui/foundation.css'),
+    'ui/themes/default.css', 'ui/themes/light-test.css'].sort();
   if (minor > 2 || minor === 2 && patch >= 4) return everydayFiles;
   return minor === 2 ? typographyRuntimeFiles : legacyRuntimeFiles;
 }
 const sourceDirectories = ['packages/core/src', 'packages/core/tests', 'extension/src', 'extension/tests',
   'themes/shared', 'themes/celestial/assets', 'themes/parchment/assets'];
 const sourceFiles = [
-  'themes/celestial/theme.css', 'themes/parchment/theme.css', 'themes/ARTWORK.md', 'themes/README.md', 'docs/themes.md',
+  'themes/celestial/theme.css', 'themes/parchment/theme.css', 'themes/ARTWORK.md', 'themes/README.md', 'docs/themes.md', 'docs/ui-design.md',
   'packages/core/package.json', 'packages/core/package-lock.json', 'packages/core/tsconfig.json',
   'extension/package.json', 'extension/package-lock.json', 'extension/tsconfig.json',
   'extension/manifest.json', 'extension/build.mjs', 'extension/THIRD-PARTY-NOTICES.txt',
@@ -287,11 +289,11 @@ function releasePaths(version) {
     unsigned: resolve(directory, `atlas-${version}-unsigned.zip`), source: resolve(directory, `atlas-${version}-source.zip`),
     receipt: resolve(directory, 'release.json') };
 }
-export function checkRuntimeFiles(names, { afterSigning = false, version = '0.3.1' } = {}) {
+export function checkRuntimeFiles(names, { afterSigning = false, version } = {}) {
   // web-ext saves this upload receipt locally after submitting. Never admit it
   // to unsigned/signed archives or pre-sign staging; it carries no runtime authority.
   const runtimeNames = afterSigning ? names.filter(name => name !== '.amo-upload-uuid') : names;
-  if (!same([...runtimeNames].sort(), runtimeFilesFor(version))) fail('UNEXPECTED_RUNTIME_FILES');
+  if (!same([...runtimeNames].sort(), version === undefined ? runtimeFiles : runtimeFilesFor(version))) fail('UNEXPECTED_RUNTIME_FILES');
 }
 async function runtime(paths, options) {
   checkRuntimeFiles(await listFiles(paths.addon), { ...options, version: paths.version });

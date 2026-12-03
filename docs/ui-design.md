@@ -1,5 +1,31 @@
 # Atlas Firefox interface
 
+## Shared controls and dialogs
+
+Use the native elements and shared `foundation.css` on both Firefox surfaces.
+Controls default to normal (40 px). Use `size-small` (32 px) for dense rows and
+`size-large` (44 px) for prominent actions and navigation. `compact` is the
+existing small-button spelling. Primary, secondary, quiet and destructive indicate
+consequence independently of size. Use one primary action per task. Keep keyboard
+focus visible and use text as well as color for status.
+
+Dialog widths are small (360 px, short choices), normal (760 px, site forms),
+and large (850 px, bookmark lists and side-by-side conflict review). Use the
+matching `dialog-small`, `dialog-normal` or `dialog-large` class. Each shrinks
+to the viewport and scrolls inside its bounds. Use a labelled title, optional
+description, content, and an action footer. Escape uses the dialog's ordinary
+dismissal safeguards. The anchored compass chooser uses the small width with
+native popover placement. Compass hit areas and Home search retain their own
+geometry for rotation and the existing composition.
+
+Use the 4, 8, 12, 16, 24 and 32 px spacing steps. Use serif for page and dialog
+titles, body sans for labels, ordinary addresses and explanations, and monospace
+for technical details. Keep status beside its task. Reserve alerts for failures
+or uncertain outcomes requiring attention.
+
+See the [Firefox workflow and visual comparison](evidence/ui-foundation/README.md)
+for Add Site, Review, Vault and Appearance in both themes.
+
 The current [theme contract](themes.md) separates visual values from application
 layout and interaction. It supersedes earlier literal palette instructions while
 retaining the default appearance and existing UI behavior.

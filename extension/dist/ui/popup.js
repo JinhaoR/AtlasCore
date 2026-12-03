@@ -9,11 +9,11 @@
       case "WAIT":
         return { title: "Your waiting period is running", description: "You can leave this page and come back. When the wait ends, you still need to confirm.", tone: "wait" };
       case "REQUIRE_CONFIRMATION":
-        return { title: "Ready when you are", description: "Confirm to open the site home with temporary access. Your policy stays the same.", tone: "ready" };
+        return { title: "Ready when you are", description: "Confirm to open the website with temporary access.", tone: "ready" };
       case "DENY":
-        return { title: decision.reason === "BLACKLISTED" || decision.reason === "MANAGED_BLACKLISTED" ? "This site is blocked" : "Access is unavailable", description: decision.reason === "BLACKLISTED" ? "Your blocked-site rule prevents access to this site." : decision.reason === "MANAGED_BLACKLISTED" ? "The managed StevenBlack list blocks this site. Temporary access and Journey cannot override it." : "Atlas could not authorize this navigation. Check the decision details below.", tone: decision.reason === "BLACKLISTED" || decision.reason === "MANAGED_BLACKLISTED" ? "blocked" : "unavailable" };
+        return { title: decision.reason === "BLACKLISTED" || decision.reason === "MANAGED_BLACKLISTED" ? "This site is blocked" : "Access is unavailable", description: decision.reason === "BLACKLISTED" ? "This website is on your block list." : decision.reason === "MANAGED_BLACKLISTED" ? "This website is on the built-in block list." : "Atlas couldn\u2019t verify access to this website.", tone: decision.reason === "BLACKLISTED" || decision.reason === "MANAGED_BLACKLISTED" ? "blocked" : "unavailable" };
       case "ALLOW":
-        return { title: "You can continue", description: decision.reason === "WHITELISTED" ? "This site is in your allowed sites." : decision.reason === "WHITELISTED_SCOPE" ? `This site is covered by your saved domain scope for ${decision.scopeRoot}.` : decision.reason === "ACTIVE_JOURNEY" ? "This navigation is covered by your current Journey. Its original deadline still applies." : "Temporary access is active. After it expires, this site will require another access request.", tone: "ready" };
+        return { title: "You can continue", description: decision.reason === "WHITELISTED" ? "This site is in your allowed sites." : decision.reason === "WHITELISTED_SCOPE" ? `You allow subdomains of ${decision.scopeRoot}.` : decision.reason === "ACTIVE_JOURNEY" ? "Your current Journey includes this site." : "Temporary access is active. After it expires, this site will require another access request.", tone: "ready" };
     }
   }
   function countdown(deadline, now) {
@@ -86,11 +86,11 @@
   var disposed = false;
   function render() {
     const now = Date.now();
-    setProperty(el("popup-status"), "textContent", status?.ready ? "Atlas is ready" : "Access cannot currently be verified");
+    setProperty(el("popup-status"), "textContent", status?.ready ? "" : "Access unavailable");
     setProperty(el("popup-host"), "textContent", status?.hostname ?? "No website selected");
-    setProperty(el("popup-access"), "textContent", !status?.ready ? "Open Settings to check or recover saved state." : !status.hostname ? "Atlas does not manage this browser page." : status.decision ? accessCopy(status.decision).title : "Checking this site\u2026");
+    setProperty(el("popup-access"), "textContent", !status?.ready ? "Open Troubleshooting in Settings to recover your saved rules." : !status.hostname ? "Atlas does not manage this browser page." : status.decision ? accessCopy(status.decision).title : "Checking this site\u2026");
     const journey = status?.ready && status.journey && status.journey.expiresAt > now ? status.journey : null;
-    setProperty(el("popup-journey"), "textContent", journey ? `Journey to ${journey.hostname} \xB7 ${countdown(journey.expiresAt, now)} remaining \xB7 temporary navigation path` : "");
+    setProperty(el("popup-journey"), "textContent", journey ? `Journey to ${journey.hostname} \xB7 ${countdown(journey.expiresAt, now)} remaining` : "");
     setProperty(el("popup-journey"), "hidden", !journey);
     const decision = status?.ready ? status.decision : null;
     const timing = decision?.outcome === "WAIT" ? now < decision.readyAt ? `Waiting \xB7 ${countdown(decision.readyAt, now)} remaining` : now < decision.confirmBy ? `Confirmation available \xB7 ${countdown(decision.confirmBy, now)} to confirm` : "Request expired" : decision?.outcome === "REQUIRE_CONFIRMATION" ? now < decision.confirmBy ? `${countdown(decision.confirmBy, now)} to confirm` : "Request expired" : decision?.outcome === "ALLOW" && decision.reason === "ACTIVE_GRANT" ? now < decision.expiresAt ? `Temporary access \xB7 ${countdown(decision.expiresAt, now)} remaining` : "Temporary access expired" : "";

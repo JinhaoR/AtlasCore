@@ -2,7 +2,18 @@
 
 ## Current work and retention
 
-The latest user request authorizes preparing unsigned **0.3.3** for signing,
+The current request authorizes preparing the unsigned 0.3.4 Firefox extension
+from the UI foundation, compass-scroll and account-redirect work. Keep all
+previous release bytes. The user will request signing separately.
+
+The preceding compass-scroll follow-up fixes Home's rotation-dependent overflow
+and desktop fit at browser zoom in shared Firefox presentation code. Preserve
+artwork, pin hit targets, keyboard labels, reduced motion and accessible document
+scrolling on short/narrow windows. Compare native scroll geometry and animation
+timing before making performance claims. This follow-up updates development only;
+keep every retained release, including 0.3.3, byte-for-byte unchanged.
+
+The preceding user request authorized preparing unsigned **0.3.3** for signing,
 including the preceding compass, hostname-validation and clock-recovery work.
 It supersedes their earlier development-only/no-package limits for this candidate.
 Keep site review and Vault in All Sites, timing review in Settings, one shared

@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const base=new URL('../dist/ui/themes/',import.meta.url);
-const read=name=>Object.fromEntries([...readFileSync(new URL(name+'.css',base),'utf8').matchAll(/(--[\w-]+):\s*(#[\da-f]{6})\b/gi)].map(m=>[m[1],m[2]]));
-const palettes=Object.fromEntries(['default','light-test','celestial','parchment'].map(name=>[name,{...read('default'),...read(name)}]));
+const read=name=>Object.fromEntries([...readFileSync(new URL(name+'.css',base),'utf8').matchAll(/(--[\w-]+):\s*(?:radial-gradient\([^;#]*?)?(#[\da-f]{6})\b/gi)].map(m=>[m[1],m[2]]));
+const palettes=Object.fromEntries(['celestial','parchment'].map(name=>[name,read(name)]));
 function luminance(hex) {
   const rgb=hex.slice(1).match(/../g).map(h=>parseInt(h,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
   return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;

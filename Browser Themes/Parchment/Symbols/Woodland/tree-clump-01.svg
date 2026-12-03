@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="112" height="86" viewBox="0 0 112 86">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g id="crowns" stroke="#785737" stroke-width="2.15">
+      <path d="M12 50 Q5 48 10 41 Q5 35 13 31 Q11 23 20 23 Q22 16 28 20 Q34 14 40 21 L42 25"/>
+      <path d="M26 60 Q17 63 15 55 Q10 55 12 50 M29 53 Q24 49 29 43 Q25 37 33 33 Q32 27 40 26 Q43 18 50 22 Q53 11 61 14 Q66 6 73 12 Q81 9 82 18 Q90 20 85 28 Q90 32 85 39"/>
+      <path d="M83 39 Q89 30 94 36 Q100 35 100 42 Q107 45 102 51 Q107 57 99 61 Q96 67 89 63"/>
+      <path d="M33 55 Q33 60 41 59 Q44 67 51 61 M60 58 Q63 65 71 60 Q76 64 81 57"/>
+    </g>
+    <g id="boughs" stroke="#785737" stroke-width="1.6">
+      <path d="M16 44 Q17 49 22 51 L25 57 23 70 M30 58 Q27 64 29 70 M48 47 Q49 53 55 57 Q58 63 54 75 M72 42 Q73 50 64 55 L59 65 M61 58 Q59 69 63 76"/>
+      <path d="M85 52 q0 7 5 10 l-1 9 M97 53 q0 6 -5 10 M92 64 l2 8"/>
+    </g>
+    <g id="leaf-cuts" stroke="#785737" stroke-width="1.12">
+      <path d="M14 35 q2 -5 7 -5 M23 26 q2 -4 6 -3 M22 42 q3 2 5 -2 M38 38 q0 -6 6 -6 M51 30 q4 0 6 -5 M63 20 q3 -4 6 -3 M79 21 q2 5 -2 8 M81 33 q-1 5 -6 7 M78 43 q-2 6 -7 8 M67 34 q0 4 -4 5 M40 51 q1 5 5 5 M96 44 q3 4 -1 7 M99 55 l-4 4 M57 70 l-1 5"/>
+    </g>
+    <g id="faint" stroke="#AC8964" stroke-width="1.03">
+      <path d="M11 73 l11 -2 M35 73 l6 1 M46 79 q6 -1 9 -3 M65 78 l9 1 M94 73 l8 1"/>
+    </g>
+  </g>
+</svg>

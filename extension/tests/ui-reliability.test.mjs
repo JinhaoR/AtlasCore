@@ -53,7 +53,7 @@ test('saved Vault receipt freezes complete display terms without resubmitting on
 test('policy commit survives failed accompanying display write and explicit recovery uses same receipt', async t => {
   const f = await sitesFixture(t); f.edit(); f.el('site-name').value = 'Protected'; f.el('site-access').value = 'BLACKLIST'; await f.stage(); await f.submit();
   f.mode('FAIL'); await f.confirm(); assert.ok(f.controller.getView().snapshot.policy.blacklist.includes('root.example'));
-  assert.equal(f.sites.metadata()[0].label, 'Original'); assert.match(f.feedback.at(-1).message, /^Policy committed and is active/);
+  assert.equal(f.sites.metadata()[0].label, 'Original'); assert.match(f.feedback.at(-1).message, /^Access changes are active/);
   const count = f.writes(); f.sites.render(true); await f.flush(); assert.equal(f.writes(), count);
   f.mode('OK'); f.el('retry-site-save').fire('click'); await f.flush(); assert.equal(f.proposals(), 1); assert.equal(f.sites.metadata()[0].label, 'Protected');
 });
@@ -72,7 +72,7 @@ test('cancelled batch never activates accompanying display details', async t => 
 });
 test('commit elsewhere reports active policy while accompanying display persistence is failed', async t => {
   const f = await sitesFixture(t); f.edit(); f.el('site-name').value = 'Elsewhere'; f.el('site-access').value = 'BLACKLIST'; await f.stage(); await f.submit();
-  f.mode('FAIL'); await f.confirm(); assert.match(f.feedback.at(-1).message, /^Policy committed and is active/);
+  f.mode('FAIL'); await f.confirm(); assert.match(f.feedback.at(-1).message, /^Access changes are active/);
   f.mode('OK'); f.el('retry-site-save').fire('click'); await f.flush(); assert.equal(f.sites.metadata()[0].label, 'Elsewhere'); assert.equal(f.proposals(), 1);
 });
 test('another page saving matching display terms does not strand failed local retry', async t => {
@@ -96,7 +96,7 @@ test('reconciliation of resolved presentation does not close another local edito
 test('Sites retains labelled stale rows after authority loss and recovers without fake empty state', async t => {
   const f = await sitesFixture(t), count = f.el('sites-list').children.length; f.available(false); f.sites.render(false);
   assert.equal(f.el('sites-list').children.length, count); assert.equal(f.el('sites-empty').hidden, true); assert.match(f.el('sites-status').textContent, /last verified/);
-  assert.equal(f.el('add-site').disabled, true); f.available(true); f.sites.render(true); assert.match(f.el('sites-status').textContent, /Current access rules/); await f.flush();
+  assert.equal(f.el('add-site').disabled, true); f.available(true); f.sites.render(true); assert.match(f.el('sites-status').textContent, /^2 sites$/); await f.flush();
 });
 
 const searchPolicy = { whitelist: ['outlook.com', 'www.outlook.com', 'outlook.office.com', 'outlook.live.com', 'github.com', 'www.github.com'], blacklist: [] };

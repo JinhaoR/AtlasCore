@@ -2,16 +2,16 @@ import { savePresentation, type PresentationSaveResult } from './presentation-st
 import { themeText } from './ui-text.js';
 
 /** Closed, bundled presentation IDs. A value from storage can never become a URL or CSS. */
-export const themeIds = ['default', 'light-test', 'celestial', 'parchment'] as const;
+export const themeIds = ['parchment', 'celestial'] as const;
 export type ThemeId = typeof themeIds[number];
 export const themeKey = 'atlas-theme-v1';
 type ThemeStorage = Pick<Storage, 'getItem' | 'setItem'>;
 export function themeId(value: unknown): ThemeId {
-  return themeIds.find(id => id === value) ?? 'default';
+  return value === 'parchment' || value === 'light-test' ? 'parchment' : 'celestial';
 }
 export function readTheme(storage: () => ThemeStorage): { theme: ThemeId; available: boolean } {
   try { return { theme: themeId(storage().getItem(themeKey)), available: true }; }
-  catch { return { theme: 'default', available: false }; }
+  catch { return { theme: 'celestial', available: false }; }
 }
 export function saveTheme(storage: () => ThemeStorage, value: unknown): PresentationSaveResult {
   if (!themeIds.some(id => id === value)) return 'FAILED';
@@ -46,7 +46,9 @@ export function initializeTheme(doc: Document, win: Window, storage = () => win.
   function change(event: Event) {
     const target = event.target as HTMLSelectElement | null;
     if (target?.id !== 'atlas-theme') return;
-    draft = themeId(target.value);
+    const choice = themeIds.find(id => id === target.value);
+    if (!choice) return;
+    draft = choice;
     save();
   }
   function click(event: Event) {

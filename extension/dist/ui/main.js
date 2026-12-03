@@ -4255,7 +4255,6 @@
     openSite: "Open site",
     pinToHome: "Pin to Home",
     unpinFromHome: "Unpin from Home",
-    howSiteChangesWork: "How changes work",
     includedSubdomains: "Includes all current and future subdomains. Your block list and Atlas\u2019s block list still apply to them.",
     pinSaveFailed: "Couldn't confirm this pin was saved. Please try again.",
     discardDraftQuestion: "Discard your unfinished changes? Your saved sites will stay as they are.",
@@ -4263,16 +4262,9 @@
     draftDiscardUncertain: "Couldn't confirm that your draft was discarded. Please retry saving before closing this page.",
     appearance: "Appearance",
     theme: "Theme",
-    appearanceSubtitle: "Choose the look that feels like home.",
-    celestialDescription: "Deep navy, warm gold, and a celestial compass.",
-    parchmentDescription: "Soft cream, earthy colors, and a cartographic compass.",
-    themePreferenceNote: "Your choice is saved in this Firefox profile and used across Atlas. It does not change your sites or access rules.",
     greylistAndJourneys: "Greylist & Journeys",
-    accessSubtitle: "Temporary access and the Journeys you have open.",
     noJourneysActive: "No Journeys are active.",
     currentJourneysUnavailable: "Current Journeys cannot be verified right now.",
-    defaultTheme: "Default",
-    lightTestTheme: "Light (test)",
     celestialTheme: "Celestial",
     parchmentTheme: "Parchment",
     retryThemeSave: "Retry appearance save",
@@ -4303,7 +4295,7 @@
     "thisSetupIsAvailableOnceLater": "This setup is available once. Later additions use Vault; Allowed sites removals apply after review without waiting.",
     "loadingVerifiedSites": "Loading your sites\u2026",
     "retryLoading": "Retry loading",
-    "policyRecovery": "Policy & recovery",
+    "policyRecovery": "Troubleshooting",
     "homeTitle": "Choose your direction.",
     "homeSubtitle": "A quiet way through the web.",
     "searchYourSites": "Search your sites",
@@ -4345,14 +4337,13 @@
     "noWebsitesYet": "No websites yet",
     "decisionDetails": "Decision details",
     "aFrozenProposalIsWaitingIn": "A change is waiting in Vault.",
-    "reviewExistingProposal": "Review existing proposal",
+    "reviewExistingProposal": "View change",
     "retryDisplaySave": "Retry display save",
-    "retryLocalDraftSave": "Retry local draft save",
+    "retryLocalDraftSave": "Retry saving edits",
     "discardDamagedLocalDraftData": "Discard damaged local draft data",
-    "loadNewerSharedDraft": "Load newer shared draft",
+    "loadNewerSharedDraft": "Load newer edits",
     "technicalDetails": "Technical details",
     "sitesTitle": "Your sites",
-    "sitesSubtitle": "Find a place. Decide how it belongs.",
     "searchCommittedSites": "Search your sites",
     "filterAccess": "Filter access",
     "allAccess": "All access",
@@ -4365,74 +4356,54 @@
     "aPlaceForEverySite": "A place for every site.",
     "selectASiteToInspectIts": "Choose a site to open it, pin it to Home, or make changes.",
     "currentSite": "CURRENT SITE",
-    "theseSavedRulesAreActiveReview": "Changes that allow more sites need a wait and confirmation in Vault. Removing allowed sites needs a review, with no wait. Names, categories and pins save without waiting.",
     "editSite": "Edit site",
     "stageRemoval": "Remove site\u2026",
-    "draftEdit": "DRAFT EDIT",
     "addASite": "Add a site",
-    "closeEditor": "Close editor",
-    "yourActiveAccessRulesHaveNot": "Your changes will be reviewed before they take effect.",
     "display": "Display",
     "name": "Name",
     "category": "Category",
-    "chooseAnExistingCategoryOrEnter": "Choose an existing category or enter a new one.",
-    "pinOnHomeWhenApplied": "Pin on Home when applied",
     "access": "Access",
-    "keepCurrentAccessRules": "Keep current access rules",
-    "allowedSites": "Allowed sites",
     "primaryHostname": "Site address",
-    "includeCommonWwwCounterpart": "Include common www counterpart",
-    "alsoAllowAllSubdomainsOfThis": "Also allow all subdomains of this hostname",
-    "otherExplicitHostnames": "Additional addresses",
-    "additionalHostsSeparatedByCommas": "Addresses, separated by commas",
-    "theseAreExactRulesTheSeparate": "These are exact rules. The separate subdomain option applies only to the primary hostname; wildcard strings are unsupported.",
-    "addingAccessWaitsInVaultAllowed": "Allowing more sites needs a wait in Vault. Removing allowed sites needs a review, with no wait. Names, categories and pins save without waiting.",
-    "addToDraft": "Review change",
-    "saveDisplayDetails": "Save details",
-    "yourDraft": "Your draft",
+    "yourDraft": "Your changes",
     "loadingSavedDraft": "Loading saved draft\u2026",
     "loading": "Loading",
     "reviewChanges": "Review changes",
-    "reviewStaleDraft": "Review stale draft",
-    "reviewYourChanges": "Review your changes",
-    "theseEditsArePreparedYourActive": "These are your planned changes. Nothing has taken effect yet.",
+    "reviewStaleDraft": "Review newer changes",
+    "reviewYourChanges": "Review changes",
     "submitToVault": "Send to Vault",
-    "continueEditing": "Continue editing",
-    "discardDraft": "Discard draft",
-    "returnToEditor": "Return to editor",
-    "reconciliationPreview": "Reconciliation preview",
+    "continueEditing": "Edit sites",
+    "discardDraft": "Discard all changes",
+    "returnToEditor": "Resume edit",
+    "reconciliationPreview": "Review newer values",
     "currentCommittedValuesYourProposedResult": "Current committed values \u2192 your proposed result. Accepting retains these proposed changes against the current baseline; it does not apply them.",
     "acceptReviewedResultAgainstCurrentState": "Accept reviewed result against current state",
     "submittedBatchAndOutcome": "Previous changes",
     "completeSiteOutcome": "Complete site outcome",
-    "checkSavedSubmissionOutcome": "Check saved submission outcome",
-    "restoreAsEditableDraft": "Restore as editable draft",
+    "checkSavedSubmissionOutcome": "Check saved change",
+    "restoreAsEditableDraft": "Restore for editing",
     "keepCurrentDisplayDetails": "Keep current display details",
-    "settingsSubtitle": "Make the rules clear, then give them time.",
-    "timingFriction": "Timing & friction",
+    "timingFriction": "Waiting times",
     "homeCategories": "Pins & category icons",
     "vault": "Vault",
-    "managedBlocking": "Managed blocking",
+    "managedBlocking": "Built-in block list",
     "diagnostics": "Diagnostics",
     "aFrozenChangeIsWaitingIn": "A change is waiting in Vault.",
-    "reviewProposal": "Review proposal",
+    "reviewProposal": "View change",
     "text": "\u2192",
     "protected": "Protected",
-    "changesWaitUnderYourCurrentVault": "Changes wait under your current Vault protection and need confirmation. Existing waits, grants and Journeys keep their original terms.",
+    "changesWaitUnderYourCurrentVault": "New times apply after you confirm in Vault. Existing waits keep their deadlines.",
     "temporaryAccess": "Temporary access",
     "waitingPeriod": "Waiting period",
     "seconds": "seconds",
     "confirmationWindow": "Confirmation window",
     "accessDuration": "Access duration",
     "vaultProtection": "Vault protection",
-    "journeyBounds": "Journey bounds",
+    "journeyBounds": "Journey limits",
     "lifetime": "Lifetime",
     "maximumHops": "Maximum hops",
-    "reviewTimingChange": "Review timing change",
     "connectYourToolbarBookmarksAndAtlas": "Firefox toolbar bookmarks and folders appear on your compass. Folder contents stay managed in Firefox.",
     "connectFirefoxBookmarks": "Connect Firefox bookmarks",
     "advancedPinEditing": "Advanced pin editing",
-    "manageIndividualShortcutPagesHere": "Manage individual shortcut pages here.",
     "editAtlasShortcuts": "Edit Atlas shortcuts",
     "categories2": "Categories",
     "noCategoriesAreAvailableYet": "No categories are available yet.",
@@ -4445,8 +4416,8 @@
     "sourceAndUpdateDetails": "Source and update details",
     "temporaryAccessAndJourneyCannotOverride": "Temporary access and Journey cannot override this list. An exact allowed-site entry overrides a managed entry. Additional subdomains remain subject to managed blocking; your own blocked-site rules always win.",
     "noPolicyLoaded": "No policy loaded.",
-    "reloadKeepsYourSavedPolicyRecovery": "Reload keeps your saved policy. Recovery retries failed startup or verifies saved state. It does not confirm a change or reset your policy.",
-    "reloadAndReconcileState": "Reload and reconcile state",
+    "reloadKeepsYourSavedPolicyRecovery": "If Atlas cannot load your sites, recover your saved rules here.",
+    "reloadAndReconcileState": "Recover saved rules",
     "bundledSiteCollection": "Bundled site collection",
     "curatedUpdatesRetainYourSavedSites": "Curated updates retain your saved sites and manual Blocked sites.",
     "addCuratedSites": "Add curated sites",
@@ -4476,8 +4447,7 @@
     "fullProposalDetails": "Technical details",
     "confirmChange": "Confirm change",
     "backToSites2": "Back to sites",
-    "cancelProposal": "Cancel proposal",
-    "thisProposalIsFrozenToChange": "Need to edit? Cancel this change first. Your saved rules will stay as they are.",
+    "cancelProposal": "Cancel change",
     "serviceEntryPoints": "Service entry points",
     "editPages": "Edit pages",
     "editPinsAndPages": "Edit pins and pages",
@@ -4512,9 +4482,7 @@
     "placeholder224": "Your institution's Canvas hostname",
     "placeholder225": "Sites to block",
     "placeholder226": "Search your sites\u2026",
-    "placeholder227": "Search names, categories or hosts\u2026",
-    "placeholder228": "example.com",
-    "placeholder229": "another.exact-host.com"
+    "placeholder227": "Search names, categories or hosts\u2026"
   };
 
   // src/ui/category-icon-picker.ts
@@ -5435,11 +5403,11 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
       case "WAIT":
         return { title: "Your waiting period is running", description: "You can leave this page and come back. When the wait ends, you still need to confirm.", tone: "wait" };
       case "REQUIRE_CONFIRMATION":
-        return { title: "Ready when you are", description: "Confirm to open the site home with temporary access. Your policy stays the same.", tone: "ready" };
+        return { title: "Ready when you are", description: "Confirm to open the website with temporary access.", tone: "ready" };
       case "DENY":
-        return { title: decision.reason === "BLACKLISTED" || decision.reason === "MANAGED_BLACKLISTED" ? "This site is blocked" : "Access is unavailable", description: decision.reason === "BLACKLISTED" ? "Your blocked-site rule prevents access to this site." : decision.reason === "MANAGED_BLACKLISTED" ? "The managed StevenBlack list blocks this site. Temporary access and Journey cannot override it." : "Atlas could not authorize this navigation. Check the decision details below.", tone: decision.reason === "BLACKLISTED" || decision.reason === "MANAGED_BLACKLISTED" ? "blocked" : "unavailable" };
+        return { title: decision.reason === "BLACKLISTED" || decision.reason === "MANAGED_BLACKLISTED" ? "This site is blocked" : "Access is unavailable", description: decision.reason === "BLACKLISTED" ? "This website is on your block list." : decision.reason === "MANAGED_BLACKLISTED" ? "This website is on the built-in block list." : "Atlas couldn\u2019t verify access to this website.", tone: decision.reason === "BLACKLISTED" || decision.reason === "MANAGED_BLACKLISTED" ? "blocked" : "unavailable" };
       case "ALLOW":
-        return { title: "You can continue", description: decision.reason === "WHITELISTED" ? "This site is in your allowed sites." : decision.reason === "WHITELISTED_SCOPE" ? `This site is covered by your saved domain scope for ${decision.scopeRoot}.` : decision.reason === "ACTIVE_JOURNEY" ? "This navigation is covered by your current Journey. Its original deadline still applies." : "Temporary access is active. After it expires, this site will require another access request.", tone: "ready" };
+        return { title: "You can continue", description: decision.reason === "WHITELISTED" ? "This site is in your allowed sites." : decision.reason === "WHITELISTED_SCOPE" ? `You allow subdomains of ${decision.scopeRoot}.` : decision.reason === "ACTIVE_JOURNEY" ? "Your current Journey includes this site." : "Temporary access is active. After it expires, this site will require another access request.", tone: "ready" };
     }
   }
   function accessContextCopy(context) {
@@ -5466,7 +5434,7 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
       title: "Access is unavailable",
       label: "Unavailable",
       tone: "unavailable",
-      description: "Atlas could not verify access for this tab. Check the decision details below.",
+      description: "Atlas couldn\u2019t verify access for this tab.",
       retryHome: false
     };
   }
@@ -5828,32 +5796,32 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
 
   // src/ui/feedback.ts
   function actionFeedback(kind, response) {
-    if (!response) return { tone: "uncertain", message: "Atlas could not establish the outcome. Check Policy & recovery before repeating this action." };
+    if (!response) return { tone: "uncertain", message: "Atlas could not establish the outcome. Check Troubleshooting before repeating this action." };
     const reason = response.error ?? (response.result?.type === "BLOCKED" || response.result?.type === "REJECTED" ? response.result.reason : void 0);
     if (reason) {
       if (reason === "COMMIT_UNKNOWN") return { tone: "uncertain", message: "Atlas could not verify whether the change was saved. Recover saved state before trying again.", detail: reason };
       const known = {
         CONTENT_REMOVAL_IN_PROGRESS: "Atlas is closing the previous page. Restart will be available in a moment.",
-        POLICY_DRAFT_STALE: "Policy changed while this draft was open. Your draft is preserved; review the current policy before proposing it again.",
-        PROPOSAL_PENDING: "A saved proposal is already waiting in Vault. Review or cancel it before proposing another change.",
-        NO_POLICY_CHANGE: "These terms already match active policy and settings. No proposal was created.",
-        PROPOSAL_EXPIRED: "The Vault confirmation window ended. Active policy is unchanged; cancel the expired proposal before preparing a new one.",
-        REQUEST_EXPIRED: "The access confirmation window ended. No grant was created; start a new request if needed.",
+        POLICY_DRAFT_STALE: "Your saved rules changed in another window. Review the newer rules before continuing.",
+        PROPOSAL_PENDING: "A change is already waiting in Vault. Confirm or cancel it first.",
+        NO_POLICY_CHANGE: "These changes are already in effect.",
+        PROPOSAL_EXPIRED: "Time ran out. Cancel the expired change in Vault to start again.",
+        REQUEST_EXPIRED: "Time ran out. Request access again if you still need it.",
         GRANT_NOT_FOUND: "That temporary access is no longer active. Check the refreshed access list.",
         GRANT_EXPIRED: "That temporary access has already expired.",
-        PROPOSAL_NOT_FOUND: "That proposal is no longer pending. Review the current Vault state before trying again.",
-        ALREADY_COMMITTED: "That proposal has already been committed. Check the current policy; do not confirm it again.",
-        POLICY_CHANGED: "Policy changed since these terms were prepared. Review the current policy before starting a new request.",
+        PROPOSAL_NOT_FOUND: "That change is no longer waiting. Check Vault before trying again.",
+        ALREADY_COMMITTED: "That change was already applied.",
+        POLICY_CHANGED: "Your saved rules changed. Review them before requesting access again.",
         CONFIGURATION_CHANGED: "Settings changed since this proposal was prepared. Active settings were preserved; review them before proposing again.",
-        INVALID_CANDIDATE_POLICY: "The proposed policy is invalid. Check the exact hostnames; active policy has not changed.",
+        INVALID_CANDIDATE_POLICY: "Check the website names and review your changes again.",
         NOT_READY: "Confirmation is not available yet. Keep the current request and wait for its confirmation window.",
         EXPIRED: "The confirmation window ended. No new permission was created; start a new request if needed.",
-        WRITE_FAILED: "Atlas could not save this action. The requested change was not committed. Your draft is preserved; try again when storage is available.",
-        STORAGE_CONFLICT: "Saved state changed during this action. Reload and reconcile state before trying again.",
-        STORAGE_UNAVAILABLE: "Atlas could not open saved state. Use Policy & recovery to retry; no new access has been confirmed.",
-        INVALID_POLICY: "The proposed policy is invalid. Check the exact hostnames; active policy has not changed."
+        WRITE_FAILED: "Atlas couldn\u2019t save this change. Keep your edit open and retry.",
+        STORAGE_CONFLICT: "Another window saved a change. Review the newer version before trying again.",
+        STORAGE_UNAVAILABLE: "Atlas could not open saved state. Use Troubleshooting to retry; no new access has been confirmed.",
+        INVALID_POLICY: "Check the website names and review your changes again."
       };
-      return { tone: reason === "CONTENT_REMOVAL_IN_PROGRESS" || reason === "NO_POLICY_CHANGE" ? "status" : "error", message: known[reason] ?? "Atlas could not complete this action. Review the current state and Policy & recovery before trying again.", detail: reason };
+      return { tone: reason === "CONTENT_REMOVAL_IN_PROGRESS" || reason === "NO_POLICY_CHANGE" ? "status" : "error", message: known[reason] ?? "Atlas could not complete this action. Review the current state and Troubleshooting before trying again.", detail: reason };
     }
     if (response.initialized === false) return { tone: "error", message: "Initial policy was not saved. Check the hostnames; an existing policy cannot be replaced here." };
     if (response.opened === false) return { tone: "error", message: "The tab changed before opening. Check the selected tab before continuing." };
@@ -6300,11 +6268,11 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
         actions.className = "temporary-actions";
         const cancel2 = document.createElement("button");
         cancel2.type = "button";
-        cancel2.className = "access-cancel";
+        cancel2.className = "access-cancel size-small";
         cancel2.textContent = "Cancel";
         const status2 = document.createElement("button");
         status2.type = "button";
-        status2.className = "access-signal";
+        status2.className = "access-signal size-small";
         record = { node, item };
         const saved = record;
         status2.addEventListener("click", () => saved.item.run?.());
@@ -6323,6 +6291,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       setProperty(status.dataset, "tone", item.tone);
       setProperty(status, "disabled", disabled || !item.run);
       const cancel = record.node.querySelector(".access-cancel");
+      setProperty(cancel, "textContent", item.id.startsWith("grant:") ? "End access" : item.id.startsWith("context:") ? "Dismiss" : "Cancel request");
       setProperty(cancel, "hidden", !item.cancel);
       setProperty(cancel, "disabled", disabled);
       return record.node;
@@ -6469,10 +6438,17 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
   }
 
   // src/ui/search-prefill.ts
+  function editorHostname(value) {
+    const text3 = value.trim();
+    if (/[:/?#@\\]/.test(text3)) return normalizeTarget(text3)?.hostname ?? "";
+    return text3.length <= 253 ? text3 : "";
+  }
   function siteSearchPrefill(query) {
-    const name = query.trim().slice(0, 100);
-    const target = /^(https?:\/\/|[^\s/]+\.[^\s/]+)/i.test(query.trim()) ? normalizeTarget(query.trim()) : null;
-    return { name, hostname: target?.hostname ?? "" };
+    const text3 = query.trim();
+    const address = /[:/?#@\\]/.test(text3) || /^[^\s/]+\.[^\s/]+/.test(text3);
+    if (!address) return { name: text3.slice(0, 100), hostname: "" };
+    const hostname2 = normalizeTarget(text3)?.hostname ?? "";
+    return { name: "", hostname: hostname2 };
   }
 
   // src/ui/destination-policy.ts
@@ -6530,14 +6506,14 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
   }
   function subdomainScopeDescription(hostname2) {
     const target = normalizeTarget({ hostname: hostname2.trim() });
-    if (!target) return "Enter a hostname such as example.com, without https:// or a path, before including its subdomains.";
+    if (!target) return "Enter a website to see which subdomains you can include.";
     const parsed = parse(target.hostname, { allowPrivateDomains: true });
     if (parsed.publicSuffix === target.hostname && (parsed.isPrivate || parsed.isIcann)) {
-      const kind = parsed.isPrivate ? "a shared hosting suffix" : "a public suffix";
-      return `${target.hostname} is ${kind}, not one site's domain. Allowing all its subdomains would include unrelated sites. Enter your site's hostname, such as your-site.${target.hostname}. You can still add ${target.hostname} as an exact hostname with this option off.`;
+      const kind = parsed.isPrivate ? "shared by many sites" : "shared by many domains";
+      return `${target.hostname} is ${kind}. To include subdomains, enter your own site, such as your-site.${target.hostname}. You can still add ${target.hostname} on its own.`;
     }
     if (!canUseSubdomainScope(hostname2)) return "Choose a registered hostname before including all subdomains.";
-    return `Includes ${target.hostname} and every current or future subdomain at any depth. This is broad permission; enable it only when you deliberately trust the whole scope. Manual and managed blocking rules still apply to this scope.`;
+    return `Includes every current and future subdomain of ${target.hostname}. Your block list and the built-in block list still apply to them.`;
   }
 
   // src/ui/destination-draft.ts
@@ -6600,8 +6576,8 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     for (const item of desired) for (const host2 of item.metadata.hostnames) {
       const other = owners.get(host2);
       if (other && other !== item.metadata.id) {
-        conflicts.push({ id: item.metadata.id, message: `${host2} also belongs to ${other}. Edit or remove the conflicting draft item.` });
-        conflicts.push({ id: other, message: `${host2} also belongs to ${item.metadata.id}.` });
+        conflicts.push({ id: item.metadata.id, message: `${host2} appears in more than one site. Choose which site should include it.` });
+        conflicts.push({ id: other, message: `${host2} appears in more than one site.` });
       }
       owners.set(host2, item.metadata.id);
     }
@@ -6638,7 +6614,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       blacklist: [...new Set(blacklist)].sort(),
       ...scopes.length || baseline.policy.whitelistSubdomains !== void 0 ? { whitelistSubdomains: [...new Set(scopes)].sort() } : {}
     };
-    if (evaluate("draft-validation.example", candidatePolicy).reason === "INVALID_POLICY") conflicts.push({ id: "", message: "Core rejected the complete candidate policy." });
+    if (evaluate("draft-validation.example", candidatePolicy).reason === "INVALID_POLICY") conflicts.push({ id: "", message: "These site rules could not be saved together." });
     for (const item of draft.changes) if (item.after?.pinned && !item.after.metadata.hostnames.some((host2) => evaluate({ hostname: host2 }, candidatePolicy).outcome === "ALLOW"))
       conflicts.push({ id: item.id, message: "This site editor cannot pin a blocked site. Existing bookmark shortcuts do not change access." });
     return {
@@ -6661,7 +6637,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     return plan.candidateSnapshot ? assessment : {
       ...assessment,
       candidatePolicy: null,
-      conflicts: [...assessment.conflicts, { id: "", message: "Core cannot prepare this candidate against the current snapshot." }]
+      conflicts: [...assessment.conflicts, { id: "", message: "These edits no longer match your saved sites. Review the changes again." }]
     };
   }
   function reconcileDraft(draft, baseline) {
@@ -6982,7 +6958,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       return {
         id: editor.id,
         name: input2("site-name").value,
-        hostname: input2("site-hostname").value,
+        hostname: editorHostname(input2("site-hostname").value),
         category: input2("site-category").value,
         access: element3("site-access").value,
         www: input2("site-www").checked,
@@ -7016,22 +6992,25 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       scope();
     }
     function scope(locked = false) {
-      const counterpart = commonWwwCounterpart(input2("site-hostname").value.trim());
+      const hostname2 = editorHostname(input2("site-hostname").value);
+      const counterpart = commonWwwCounterpart(hostname2);
+      setProperty(input2("site-name"), "placeholder", options.editor()?.id ? "" : normalizeTarget({ hostname: hostname2 })?.hostname.slice(0, 100) ?? "Site name");
       setProperty(input2("site-www"), "disabled", locked || counterpart === null);
-      text3("site-www-label", counterpart === null ? "No common www counterpart for this hostname" : `Include ${counterpart}`);
-      const hosts = explicitDestinationHosts(input2("site-hostname").value.trim(), counterpart !== null && input2("site-www").checked, input2("site-extra").value);
-      text3("site-scope-preview", hosts ? `Proposed exact hosts: ${hosts.join(", ")}` : "Enter valid exact hostnames. Wildcards are unsupported.");
+      text3("site-www-label", counterpart === null ? "Include the matching www address" : `Include ${counterpart}`);
+      const hosts = explicitDestinationHosts(hostname2, counterpart !== null && input2("site-www").checked, input2("site-extra").value);
+      text3("site-scope-preview", hosts ? `Websites: ${hosts.join(", ")}` : "Use website names such as example.com.");
       const access = element3("site-access").value;
-      const scopeAvailable = canUseSubdomainScope(input2("site-hostname").value);
+      const scopeAvailable = canUseSubdomainScope(hostname2);
       setProperty(input2("site-subdomains"), "disabled", locked || access !== "WHITELIST" || !scopeAvailable);
-      text3("site-subdomains-label", `Also allow all subdomains of ${input2("site-hostname").value.trim() || "this hostname"}`);
-      text3("site-subdomains-help", subdomainScopeDescription(input2("site-hostname").value) + " Exact listed hostnames keep their existing Allowed sites precedence. Additional subdomains remain subject to the managed list. Adding scope uses Vault; removing it has no cooldown.");
+      text3("site-subdomains-label", `Also allow all subdomains of ${hostname2 || "this website"}`);
+      text3("site-subdomains-help", subdomainScopeDescription(hostname2));
       setProperty(element3("site-subdomains-help"), "hidden", !input2("site-subdomains").checked && scopeAvailable);
       if (input2("site-subdomains").checked && hosts && access !== "BLACKLIST") text3("site-scope-preview", `Exact hosts: ${hosts.join(", ")}. Additional scope: ${hosts[0]} and all current/future subdomains at any depth. Managed blocking applies to additional subdomains.`);
+      text3("site-next-step", access === "PRESERVE" ? "Your access stays the same." : access === "BLACKLIST" ? "Blocking starts after you confirm in Vault." : "Access starts after you confirm in Vault.");
       const meaningfulPin = access !== "BLACKLIST" && (access !== "PRESERVE" || hosts?.some((host2) => evaluate({ hostname: host2 }, options.policy() ?? { whitelist: [], blacklist: [] }).outcome === "ALLOW"));
       setProperty(element3("site-pin-field"), "hidden", !meaningfulPin);
       setProperty(input2("site-pin"), "disabled", locked || !meaningfulPin);
-      setProperty(element3("save-site-display"), "hidden", !options.editor()?.id || access !== "PRESERVE");
+      setProperty(element3("save-site-display"), "hidden", !options.editor()?.id || access !== "PRESERVE" || options.hasOtherEdits());
     }
     function clearFieldError() {
       for (const id of ["site-name", "site-hostname", "site-extra", "site-category"])
@@ -7073,7 +7052,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     const full = destinationChangeSummary(change, beforePolicy, afterPolicy);
     return {
       name: full[0],
-      kind: !before ? "New site" : !after ? "Removal" : "Prepared change",
+      kind: !before ? "New site" : !after ? "Removal" : "Site change",
       rows,
       warnings: full.filter((line) => line.startsWith("Still allowed by another saved scope:") || line.startsWith("Domain + all subdomains:")),
       full
@@ -7089,7 +7068,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     const access = document.createElement("p");
     access.className = "change-access";
     const accessRow = view2.rows[0];
-    access.textContent = !change.after ? "Remove this saved site rule." : !change.before ? `Planned access: ${accessRow[2]}` : accessRow[1] === accessRow[2] ? `Access stays ${accessRow[2].toLowerCase()}.` : `${accessRow[1]} \u2192 ${accessRow[2]}`;
+    access.textContent = !change.after ? "Remove this saved site rule." : !change.before ? `Access: ${accessRow[2]}` : accessRow[1] === accessRow[2] ? `Access stays ${accessRow[2].toLowerCase()}.` : `${accessRow[1]} \u2192 ${accessRow[2]}`;
     const hosts = document.createElement("p");
     hosts.className = "change-hosts";
     const addresses = view2.rows[1];
@@ -7155,7 +7134,64 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     return typeof value === "string" && (value === "all" || value.startsWith("category:") && value.length > 9 && value.length <= 265) ? value : null;
   }
 
+  // src/ui/settings-model.ts
+  function createPresetCoverage(hostnames) {
+    const terms = Object.freeze([...hostnames]);
+    let key2, missing = terms;
+    return (policy) => {
+      const nextKey = JSON.stringify(policy);
+      if (nextKey === key2) return missing;
+      key2 = nextKey;
+      missing = Object.freeze(terms.filter((hostname2) => !policy || evaluate({ hostname: hostname2 }, policy).outcome !== "ALLOW"));
+      return missing;
+    };
+  }
+  function seconds(milliseconds) {
+    const digits = String(milliseconds);
+    const whole = digits.length > 3 ? digits.slice(0, -3) : "0";
+    const fraction = digits.slice(-3).padStart(3, "0").replace(/0+$/, "");
+    return fraction === "" ? whole : `${whole}.${fraction}`;
+  }
+  var timingFields = [
+    { id: "access-wait", label: "access request wait", unit: "seconds", value: (config) => seconds(config.accessTiming.waitMs) },
+    { id: "access-window", label: "access request confirmation", unit: "seconds", value: (config) => seconds(config.accessTiming.confirmationWindowMs) },
+    { id: "grant-duration", label: "Temporary access", unit: "seconds", value: (config) => seconds(config.accessTiming.grantDurationMs) },
+    { id: "vault-wait", label: "Vault wait", unit: "seconds", value: (config) => seconds(config.vaultTiming.waitMs) },
+    { id: "vault-window", label: "Vault confirmation", unit: "seconds", value: (config) => seconds(config.vaultTiming.confirmationWindowMs) },
+    { id: "journey-lifetime", label: "Journey lifetime", unit: "seconds", value: (config) => seconds(config.journeyLimits.lifetimeMs) },
+    { id: "journey-hops", label: "Journey limit", unit: "hops", value: (config) => String(config.journeyLimits.maxHops) }
+  ];
+  function settingsCopy(config) {
+    return timingFields.map((field) => `${field.label}: ${field.value(config)} ${field.unit}`).join(" \xB7 ");
+  }
+  function decimalInteger(value, decimalShift) {
+    const parts = value.trim().match(/^\+?(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i);
+    if (parts === null) return NaN;
+    const whole = parts[1] ?? "";
+    const fraction = parts[2] ?? "";
+    if (whole === "" && fraction === "") return NaN;
+    const digits = `${whole}${fraction}`.replace(/^0+/, "");
+    if (digits === "") return 0;
+    const shift = Number(parts[3] ?? "0") + decimalShift - fraction.length;
+    if (!Number.isSafeInteger(shift)) return NaN;
+    if (shift >= 0) return digits.length + shift > 16 ? NaN : Number(digits) * 10 ** shift;
+    const kept = digits.length + shift;
+    return kept > 0 && !/[1-9]/.test(digits.slice(kept)) ? Number(digits.slice(0, kept)) : NaN;
+  }
+  function configurationFromDraft(draft) {
+    const milliseconds = (id) => decimalInteger(draft[id], 3);
+    return readConfiguration({
+      accessTiming: { waitMs: milliseconds("access-wait"), confirmationWindowMs: milliseconds("access-window"), grantDurationMs: milliseconds("grant-duration") },
+      vaultTiming: { waitMs: milliseconds("vault-wait"), confirmationWindowMs: milliseconds("vault-window") },
+      journeyLimits: { lifetimeMs: milliseconds("journey-lifetime"), maxHops: decimalInteger(draft["journey-hops"], 0) }
+    });
+  }
+
   // src/ui/vault-presentation.ts
+  function hasSettingsChange(controller) {
+    const state = controller?.snapshot, candidate = state?.vaultState.pendingProposal?.candidateConfiguration;
+    return !!state && !!candidate && timingFields.some((field) => field.value(candidate) !== field.value(state.configuration));
+  }
   function vaultWait(deadline, now) {
     const seconds2 = Math.max(0, Math.ceil((deadline - now) / 1e3));
     if (seconds2 < 60) return `${seconds2}s left`;
@@ -7209,15 +7245,37 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       if (record) options.directoryChanged?.();
       options.changed();
     }
+    let dialogOpener = null;
     function syncDialog() {
       const open = detailVisible && !!(selection || session?.value.draft?.editor) && !reviewOpen && !element("sites-section").hidden && !element("sites-workspace").hidden;
-      if (open && !dialog.open) dialog.showModal?.();
+      setAttribute(dialog, "aria-labelledby", session?.value.draft?.editor ? "site-draft-title" : "site-detail-title");
+      if (open && !dialog.open) {
+        dialogOpener = document.activeElement;
+        dialog.showModal?.();
+      }
       if (!open && dialog.open) dialog.close();
     }
+    function keepEdit() {
+      if (!session?.value.draft?.editor || !session.unsaved && !session.failure && !session.conflict) {
+        closeDetails();
+        return;
+      }
+      void session.idle().then(() => {
+        if (disposed2 || !detailVisible) return;
+        if (session?.unsaved || session?.failure || session?.conflict) {
+          closeDetails();
+          notice("Your edits are still in this window. Keep it open until you resolve the saving problem.", "uncertain");
+        } else closeDetails();
+      });
+    }
     function closeDetails() {
+      const opener = dialogOpener;
       showView("browse");
       syncDialog();
-      queueMicrotask(focusSelection);
+      queueMicrotask(() => {
+        if (opener?.isConnected && opener !== document.body && opener.getClientRects().length) opener.focus({ preventScroll: true });
+        else focusSelection();
+      });
     }
     setProperty(input("sites-search"), "value", position.search);
     setProperty(element("sites-filter"), "value", position.filter);
@@ -7234,7 +7292,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
         return;
       }
       if (detailVisible && !reviewOpen) {
-        (element("site-draft").hidden ? element("site-detail") : input("site-name")).focus({ preventScroll: true });
+        (element("site-draft").hidden ? element("site-detail") : input("site-hostname")).focus({ preventScroll: true });
         return;
       }
       const row = [...element("sites-list").querySelectorAll(".site-row")].find((r) => r.dataset.destinationId === selection);
@@ -7308,13 +7366,27 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     const editorControls = initializeDestinationEditor({
       editor: () => session?.value.draft?.editor,
       policy: () => session?.value.draft?.baseline.policy,
-      live: () => !disposed2
+      live: () => !disposed2,
+      hasOtherEdits: () => {
+        const draft = session?.value.draft;
+        return draft?.changes.some((change) => change.id !== draft.editor?.id) ?? false;
+      }
     });
     const { read: currentEditor, restore: restoreEditor, scope, clearError: clearFieldError } = editorControls;
     const activeReceipt = () => session?.value.receipt && !["DONE", "KEPT", "RESOLVED"].includes(session.value.receipt.phase) ? session.value.receipt : null;
-    function persistEditor() {
+    function persistEditor(event) {
       if (!session?.value.draft || submitting || activeReceipt() || session.conflict) return;
       clearFieldError();
+      const website = input("site-hostname");
+      if (event?.target === website) {
+        const pastedLink = /^https?:\/\//i.test(website.value) && editorHostname(website.value);
+        if (pastedLink) text("site-address-note", `Applies to all pages and ports on ${pastedLink}.`);
+        setProperty(element("site-address-note"), "hidden", !pastedLink);
+      }
+      if (event?.target === website && /^https?:\/\//i.test(website.value) && (event.type === "change" || event.inputType !== "insertText")) {
+        const hostname2 = editorHostname(website.value);
+        if (hostname2) setProperty(website, "value", hostname2);
+      }
       scope();
       const editor = currentEditor();
       if (!editor) return;
@@ -7352,11 +7424,12 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
         }
         const current2 = currentEditor() ?? draft.editor, initial2 = initialEditor(draft, draft.editor.id ?? void 0);
         if (json(current2) !== json(initial2)) {
-          notice("Your current editor has unstaged changes. Add them to the batch or use Close editor before editing another site.");
+          notice("Review or discard your unfinished edit before editing another site.");
           revealEditor();
           return;
         }
       }
+      setProperty(element("site-address-note"), "hidden", true);
       const initial = initialEditor(draft, id);
       const noMatches = !entries2().some((entry) => matchesSite(entry, input("sites-search").value));
       const editor = !id && noMatches ? { ...initial, ...siteSearchPrefill(element("sites-search").value) } : initial;
@@ -7372,18 +7445,19 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
         if (!detailVisible || reviewOpen || !session?.value.draft?.editor || document.activeElement !== expectedFocus || !element("site-field-error").hidden) return;
         const panel = element("site-draft"), top = panel.getBoundingClientRect?.().top ?? 0;
         if (top < 0 || top > window.innerHeight - 80) panel.scrollIntoView?.({ block: "start" });
-        input("site-name").focus({ preventScroll: true });
+        input("site-hostname").focus({ preventScroll: true });
       });
     }
     async function stage(immediateDisplay = false) {
       const state = options.controller()?.snapshot ?? lastController?.snapshot, editor = currentEditor(), draft = session?.value.draft;
       if (!state || !editor || !draft || !session || submitting || session.conflict || activeReceipt()) return;
       const hosts = explicitDestinationHosts(editor.hostname.trim(), commonWwwCounterpart(editor.hostname) !== null && editor.www, editor.extra);
-      const invalid = !editor.name.trim() || editor.name.trim().length > 100 ? "site-name" : !explicitDestinationHosts(editor.hostname.trim(), false, "") || editor.includeSubdomains && editor.access === "WHITELIST" && !canUseSubdomainScope(editor.hostname) ? "site-hostname" : !hosts ? "site-extra" : !editor.category.trim() || editor.category.trim().length > 64 ? "site-category" : null;
+      const name = editor.name.trim() || (editor.id === null ? hosts?.[0]?.slice(0, 100) ?? "" : "");
+      const invalid = editor.id !== null && !name || name.length > 100 ? "site-name" : !explicitDestinationHosts(editor.hostname.trim(), false, "") || editor.includeSubdomains && editor.access === "WHITELIST" && !canUseSubdomainScope(editor.hostname) ? "site-hostname" : !hosts ? "site-extra" : !editor.category.trim() || editor.category.trim().length > 64 ? "site-category" : null;
       if (invalid !== null || !hosts) {
         const messages = {
           "site-name": "Enter a site name of 1\u2013100 characters.",
-          "site-hostname": "Enter an exact primary hostname, such as example.com. URLs and wildcards are unsupported.",
+          "site-hostname": "Enter a website such as example.com or paste an HTTP(S) link without sign-in details.",
           "site-extra": "Enter valid additional exact hostnames, separated by commas. URLs and wildcards are unsupported.",
           "site-category": "Enter a category of 1\u201364 characters."
         };
@@ -7393,25 +7467,27 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
         renderFeedback(element("site-field-error"), { message, tone: "error" });
         const disclosure = field.closest("details");
         if (disclosure) disclosure.open = true;
+        field.closest("label")?.after?.(element("site-field-error"));
         field.focus();
         return;
       }
       const suggestions = categorySuggestions(preferences.destinations.map((d) => d.category), draft.changes.flatMap((c) => c.after ? [c.after.metadata.category] : []));
       const id = editor.id ?? `host:${hosts[0]}`;
       const after = {
-        metadata: { id, label: editor.name.trim(), category: canonicalCategory(editor.category, suggestions), primaryHostname: hosts[0], hostnames: hosts },
+        metadata: { id, label: name, category: canonicalCategory(editor.category, suggestions), primaryHostname: hosts[0], hostnames: hosts },
         classification: editor.access,
         pinned: input("site-pin").disabled ? false : editor.pinned,
         ...editor.includeSubdomains && editor.access !== "BLACKLIST" ? { includeSubdomains: true } : {}
       };
       const staged = stageDestination(draft, id, after);
+      immediateDisplay = immediateDisplay && staged.changes.every((change) => change.id === id) && !assessDraft(staged, baseline(state)).policyChanged;
       const saving = session.setDraft(staged), published = session.value;
       if (!await saving) {
         if (session.value === published) {
           session.value = { ...session.value, draft: { ...staged, editor } };
           editorControls.remember(editor);
         }
-        notice("Draft could not be verified as saved. Your work is retained in this page; retry saving before closing it or submitting.", session.conflict ? "error" : "uncertain");
+        notice("Your edits could not be saved. Keep this page open and retry.", session.conflict ? "error" : "uncertain");
         options.changed();
         return;
       }
@@ -7427,7 +7503,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
           focusSelection();
         }
       });
-      notice("Draft saved. Review before applying.", "success");
+      notice("");
       if (immediateDisplay) {
         reviewOpen = true;
         await submit();
@@ -7437,13 +7513,13 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       const state = options.controller()?.snapshot;
       if (!state || !session?.loaded || submitting || activeReceipt() || session.conflict) return;
       if (session.value.draft?.editor) {
-        notice("Finish or close your current edit before removing a site.");
+        notice("Review or discard your unfinished edit before removing a site.");
         return;
       }
       const draft = session.value.draft ?? newDestinationDraft(newId(), baseline(state));
       await session.setDraft(stageDestination(draft, id, null));
       options.changed();
-      notice("Removal added to your draft. Review your changes to finish removing this site.");
+      notice("Review the removal to apply it.");
     }
     async function submit() {
       if (submitting || !session?.loaded) return;
@@ -7452,21 +7528,21 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       preferences = readPreferences();
       if (submitting) return;
       if (!state) {
-        notice("Saved state could not be verified during preparation. Your draft remains saved. Recover state, then explicitly retry.", "error");
+        notice("Atlas couldn\u2019t check your saved sites. Recover your rules in Troubleshooting, then review your edits again.", "error");
         return;
       }
       if (!options.canEdit() || !preferencesAvailable || !reviewOpen || !draft || draft.editor || !draft.changes.length || session.unsaved || session.failure || session.conflict || activeReceipt()) {
-        notice("Finish editing and save the draft before submitting. Resolve any storage conflict or pending display save.", "error");
+        notice("Finish saving your edits and resolve any conflicting changes before continuing.", "error");
         return;
       }
       const assessment = validateDraftCandidate(draft, baseline(state), state);
       if (!assessment.candidatePolicy || assessment.stale.length || assessment.conflicts.length) {
-        notice("Review and resolve stale data or draft conflicts before submission.", "error");
+        notice("Review the changes that differ from your saved sites.", "error");
         return;
       }
       const removal = isWhitelistRemoval(state.policy, assessment.candidatePolicy);
       if (assessment.policyChanged && !removal && state.vaultState.pendingProposal || preferences.pending) {
-        notice("A frozen proposal or display save is already pending. Review the existing Vault proposal first.");
+        notice("Finish the waiting change or retry saving its details first.");
         return;
       }
       submitting = true;
@@ -7483,14 +7559,14 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       };
       try {
         if (!await session.set({ ...session.value, receipt })) {
-          notice("Frozen submission intent could not be saved. No policy command was sent; retry local storage first.", "error");
+          notice("Atlas couldn\u2019t save your edits. Retry saving before continuing.", "error");
           return;
         }
         const latest = await verifiedSnapshot();
         preferences = readPreferences();
         if (!latest || !preferencesAvailable || assessDraft(draft, baseline(latest)).stale.length) {
           await session.set({ ...session.value, receipt: { ...receipt, phase: "RESOLVED" } });
-          notice(!latest || !preferencesAvailable ? "Saved state could not be verified during preparation. Your draft remains saved. Recover state, then explicitly retry." : "The baseline changed during submission preparation. No policy command was sent. Review the saved draft against current state.", "error");
+          notice(!latest || !preferencesAvailable ? "Atlas couldn\u2019t check your saved sites. Recover your rules in Troubleshooting, then review your edits again." : "Your saved sites changed in another window. Review the newer values first.", "error");
           return;
         }
         if (!assessment.policyChanged) {
@@ -7513,8 +7589,8 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
           options.vault();
         } else if (response?.result?.type === "REJECTED" || !removal && response?.result?.type === "BLOCKED" && response.result.reason !== "COMMIT_UNKNOWN" && response.result.status !== "RECONCILING" || response?.error === "POLICY_DRAFT_STALE") {
           await session.set({ ...session.value, receipt: { ...receipt, phase: "RESOLVED" } });
-          notice("The batch was not submitted. Your saved draft is preserved; review current state before retrying.", "error");
-        } else notice("Policy submission outcome is uncertain. Frozen intent is saved; check saved authority before another submission. Do not repeat the command.", "uncertain");
+          notice("The change couldn\u2019t be applied. Your edits are saved for review.", "error");
+        } else notice("Atlas couldn\u2019t tell whether the change was saved. Check its status before trying again.", "uncertain");
       } finally {
         submitting = false;
         options.changed();
@@ -7555,7 +7631,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       const state = await verifiedSnapshot();
       const canDiscardIntent = uncertainIntent && state && receiptOutcome(receipt, state) === "UNKNOWN" && !state.vaultState.pendingProposal && state.vaultState.nextProposalId > receipt.expectedProposalId;
       if (receipt.phase !== "APPLYING" && !canDiscardIntent) return;
-      const prompt = uncertainIntent ? "Discard this uncorrelated local batch and its remaining display terms? Its historical outcome cannot be established. Current saved policy and display details remain. No proposal will be sent, confirmed or cancelled." : "Keep current display details and discard this batch\u2019s remaining display edits? Current access rules will remain active.";
+      const prompt = uncertainIntent ? "Discard this uncorrelated local batch and its remaining display terms? Its historical outcome cannot be established. Current saved policy and display details remain. No proposal will be sent, confirmed or cancelled." : "Keep saved site details and discard this batch\u2019s remaining display edits? Current access rules will remain active.";
       if (!window.confirm(prompt)) return;
       submitting = true;
       options.changed();
@@ -7632,7 +7708,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
         destinations = replaceDestinationMetadata(destinations, after, change.id);
       }
       if (!savePreferences({ ...current2, destinations })) {
-        notice(receipt.kind !== "DISPLAY" ? "Policy committed and is active. Display details could not be verified as saved. Retry only display details and pins; do not resubmit policy." : "Display details could not be verified as saved. Frozen values are preserved for explicit retry; exact access rules are unchanged.", lastPresentationSave === "FAILED" ? "error" : "uncertain");
+        notice(receipt.kind !== "DISPLAY" ? "Access changes are active. Retry saving the site details and pins." : "Display details could not be verified as saved. Frozen values are preserved for explicit retry; exact access rules are unchanged.", lastPresentationSave === "FAILED" ? "error" : "uncertain");
         return;
       }
       for (const change of receipt.draft.changes) {
@@ -7644,7 +7720,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
         }
         const result = await options.pin(change.id, after?.pinned ?? false, hosts);
         if (result !== "SAVED") {
-          notice(receipt.kind !== "DISPLAY" ? "Policy committed and is active. Display details saved, but pins could not be verified. Retry only display details and pins." : "Display details saved, but pins could not be verified. Retry the remaining display save; exact access rules are unchanged.", result === "FAILED" ? "error" : "uncertain");
+          notice(receipt.kind !== "DISPLAY" ? "Access changes are active. Site details were saved. Retry saving pins." : "Display details saved, but pins could not be verified. Retry the remaining display save; exact access rules are unchanged.", result === "FAILED" ? "error" : "uncertain");
           return;
         }
       }
@@ -7700,15 +7776,14 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     function renderBatch(state) {
       const draft = session?.value.draft, receipt = session?.value.receipt;
       const frozen = activeReceipt();
-      text("destination-draft-heading", frozen ? "Submitted batch" : draft?.changes.length ? `${draft.changes.length} ${draft.changes.length === 1 ? "change" : "changes"} prepared` : draft?.editor ? "Editing your draft" : "Your draft");
-      text("destination-workspace-kind", !session?.loaded ? loadFailure || session?.loadReason === "INVALID" ? "Local state unavailable" : "Loading local workspace" : frozen ? "Frozen submission" : draft ? "Prepared changes" : receipt?.phase === "DONE" ? "Completed local batch" : receipt ? "Resolved local batch" : "No staged changes");
+      text("destination-draft-heading", frozen ? "Waiting in Vault" : draft?.changes.length ? `${draft.changes.length} ${draft.changes.length === 1 ? "change" : "changes"} prepared` : draft?.editor ? "Unfinished edit" : "Your changes");
       const workspace = session?.loaded && !draft && (!receipt || ["DONE", "KEPT"].includes(receipt.phase)) && !session.unsaved && !session.failure && !session.conflict && !loadFailure ? "empty" : "work";
       setProperty(element("destination-draft-panel").dataset, "quiet", String(!!session?.loaded && !draft && !frozen && !session.unsaved && !session.failure && !session.conflict && !loadFailure));
       if (element("destination-draft-panel").dataset.workspace !== workspace) setProperty(element("destination-draft-panel").dataset, "workspace", workspace);
       const current2 = draft ? state ? baseline(state) : draft.baseline : void 0;
       const assessment = draft && current2 ? state ? validateDraftCandidate(draft, current2, state) : assessDraft(draft, current2) : null;
-      let status = !session?.loaded ? session?.loadReason === "INVALID" ? "Saved local drafts are damaged or incompatible. Submission disabled. Explicitly discard damaged draft data to recover; policy is preserved." : loadFailure ? "Local draft storage unavailable. Saved drafts cannot be verified; submission disabled." : "Loading saved local draft\u2026" : session.conflict ? "Another Atlas window saved a newer draft. Your local work is retained. Explicitly reload the shared draft before continuing." : session.unsaved || session.failure ? "Unsaved local work. Keep this page open and retry saving; recovery is not guaranteed." : draft?.changes.length || draft?.editor ? `Saved locally \xB7 ${draft.changes.length} staged changes. Your active access rules have not changed.` : "No local changes staged.";
-      if (!state && draft) status += " Authoritative state unavailable; draft retained, submission disabled.";
+      let status = !session?.loaded ? session?.loadReason === "INVALID" ? "Atlas couldn\u2019t read your saved edits. Your existing sites are safe." : loadFailure ? "Your saved edits are unavailable. Retry loading them." : "Loading your edits\u2026" : session.conflict ? "Another Atlas window saved a newer draft. Your local work is retained. Explicitly reload the shared draft before continuing." : session.unsaved || session.failure ? "Unsaved local work. Keep this page open and retry saving; recovery is not guaranteed." : "";
+      if (!state && draft) status += " Your saved rules are unavailable. Keep this page open.";
       text("destination-draft-status", status);
       const problem = !!loadFailure || !!session?.failure || !!session?.conflict;
       setProperty(element("draft-problem"), "hidden", !problem);
@@ -7722,7 +7797,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       text("draft-review-count", `${draft?.changes.length ?? 0} ${draft?.changes.length === 1 ? "change" : "changes"} prepared`);
       setProperty(element("resume-destination-editor"), "hidden", !draft?.editor || detailVisible || reviewOpen);
       setProperty(element("discard-destination-summary"), "hidden", !draft || reviewOpen);
-      text("destination-draft-stale", assessment?.stale.length ? `Stale draft: ${assessment.stale.join("; ")}. Review reconciliation before submission.` : "");
+      text("destination-draft-stale", assessment?.stale.length ? `Your saved sites changed. Review the newer values before applying your edits.` : "");
       setProperty(element("destination-draft-stale"), "hidden", !assessment?.stale.length);
       const conflicts = assessment?.conflicts ?? [], key2 = json([draft?.changes, conflicts, reviewOpen, reconciliation]);
       if (key2 !== batchKey) {
@@ -7782,7 +7857,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
         reconcileChildren(element("destination-draft-items"), rows);
         element("destination-draft-conflicts").replaceChildren(...conflicts.map((c) => {
           const p = document.createElement("p");
-          setProperty(p, "textContent", `${c.id ? `${c.id}: ` : ""}${c.message}`);
+          setProperty(p, "textContent", c.message);
           return p;
         }));
         const preview = reconciliation;
@@ -7807,14 +7882,14 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       setProperty(element("reconcile-destination-draft"), "hidden", !assessment?.stale.length);
       setProperty(element("accept-draft-reconciliation"), "disabled", locked || !reconciliation || assessDraft(reconciliation.draft, reconciliation.draft.baseline).conflicts.length > 0 || reconciliation.draft.editor !== null);
       setProperty(element("review-destination-draft"), "disabled", !draft?.changes.length);
-      setProperty(element("review-destination-draft"), "hidden", !draft?.changes.length);
+      setProperty(element("review-destination-draft"), "hidden", !draft?.changes.length || reviewOpen);
       setAttribute(element("review-destination-draft"), "aria-expanded", String(reviewOpen));
       setProperty(element("destination-draft-items"), "hidden", !reviewOpen && !conflicts.length);
       text("review-destination-draft", reviewOpen ? "Close review" : `Review ${draft?.changes.length ?? 0} ${draft?.changes.length === 1 ? "change" : "changes"}`);
       const removal = !!state && !!assessment?.candidatePolicy && isWhitelistRemoval(state.policy, assessment.candidatePolicy);
       setProperty(element("submit-destination-draft"), "disabled", locked || !!session?.unsaved || !!session?.failure || !reviewOpen || !assessment?.candidatePolicy || !!assessment.stale.length || !!draft?.editor || !draft?.changes.length || assessment.policyChanged && !removal && state?.vaultState.pendingProposal != null || preferences.pending !== null);
-      text("submit-destination-draft", removal ? "Remove allowed sites now" : assessment?.policyChanged ? "Send to Vault" : "Save display changes");
-      text("draft-submit-help", activeReceipt() ? "This batch is frozen. Review or cancel it in Vault; resolve pending display saves before editing again." : state?.vaultState.pendingProposal && !removal ? "A proposal is already in Vault. Prepare local work freely; a new policy batch cannot replace it." : session?.unsaved || session?.failure ? "Review is a preview. Save or retry your local draft before submitting." : !state ? "Your saved rules are unavailable. Your draft is kept; restore access before submitting." : draft?.editor ? reviewOpen ? "Showing staged changes. Open editor changes are not included; add or close the editor before submitting." : "Review shows your staged batch. Add or close the editor before submitting." : !reviewOpen && draft?.changes.length ? "Review the complete batch before submitting." : assessment?.stale.length ? "Accept a reviewed reconciliation before submission." : conflicts.length ? "Resolve the conflicts above before submission." : removal ? "This only removes existing allowed-site rules, so no wait is needed. Blocked sites and settings stay unchanged. Any pending Vault proposal will need to be prepared again." : assessment?.policyChanged ? `Wait ${vaultWait(state.configuration.vaultTiming.waitMs, 0).replace(" left", "")} in Vault, then confirm here. Nothing changes until you confirm.` : "Names, categories and pins save without waiting.");
+      text("submit-destination-draft", removal ? "Apply removal" : assessment?.policyChanged ? "Send to Vault" : "Save details");
+      text("draft-submit-help", activeReceipt() ? "Review the waiting change in Vault before editing." : state?.vaultState.pendingProposal && !removal ? "Finish or cancel the change already in Vault first." : session?.unsaved || session?.failure ? "Retry saving your edits before continuing." : !state ? "Your saved rules are unavailable. Open Troubleshooting to recover them." : draft?.editor ? reviewOpen ? "Review or discard your unfinished edit first." : "Review or discard your unfinished edit first." : !reviewOpen && draft?.changes.length ? "Review your changes before applying them." : assessment?.stale.length ? "Review the newer saved changes first." : conflicts.length ? "Resolve the conflicting changes above first." : removal ? "You can apply this removal now." + (state?.vaultState.pendingProposal ? " The change waiting in Vault will need a new review." : "") : assessment?.policyChanged ? `Wait ${vaultWait(state.configuration.vaultTiming.waitMs, 0).replace(" left", "")} in Vault, then confirm here.` : "Names, categories and pins save without waiting.");
       setProperty(element("retry-destination-draft"), "hidden", !loadFailure && !session?.unsaved && !session?.failure);
       setProperty(element("discard-damaged-draft"), "hidden", session?.loadReason !== "INVALID");
       setProperty(element("reload-shared-draft"), "hidden", !session?.conflict);
@@ -7828,13 +7903,13 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       }
       const outcome = receipt && state && !["DONE", "KEPT", "RESOLVED"].includes(receipt.phase) ? receiptOutcome(receipt, state) : null;
       setProperty(element("destination-draft-panel").dataset, "pending", String(receipt?.phase === "PROPOSED" && outcome === "WAITING" && !draft && !session?.unsaved && !session?.failure && !session?.conflict && !loadFailure && !displayFailed && !legacyFailed));
-      text("destination-receipt-status", !receipt ? "" : receipt.phase === "DONE" ? "Applied batch: policy (if changed), display details and pins acknowledged." : receipt.phase === "KEPT" ? "Current saved policy and display details kept; remaining local batch terms were discarded." : receipt.phase === "RESOLVED" ? "Proposal resolved without applying accompanying display details. Restore only as an editable draft." : outcome === "COMMITTED" ? receipt.kind !== "DISPLAY" ? "Policy committed and active. Accompanying display details are pending or need retry." : "Display-only save pending; exact access rules are unchanged." : outcome === "WAITING" ? "Frozen Vault proposal saved. Active policy unchanged; waiting or explicit confirmation still required." : "Frozen submission intent. Check saved authority before retrying; no second policy command will be sent.");
+      text("destination-receipt-status", !receipt ? "" : receipt.phase === "DONE" ? "Changes applied." : receipt.phase === "KEPT" ? "Your saved site details were kept." : receipt.phase === "RESOLVED" ? "The waiting change ended. Restore your edits to review them again." : outcome === "COMMITTED" ? receipt.kind !== "DISPLAY" ? "Access changes are active. Site details still need saving." : "Site details are waiting to be saved." : outcome === "WAITING" ? "Waiting for confirmation in Vault." : "Check the saved change before trying again.");
       setProperty(element("check-draft-submission"), "hidden", !receipt || ["DONE", "KEPT", "RESOLVED"].includes(receipt.phase));
       setProperty(element("retry-site-save"), "hidden", !legacyFailed && !(receipt?.phase === "APPLYING" || displayFailed));
       const uncorrelated = receipt?.phase === "PREPARED" && outcome === "UNKNOWN" && state && !state.vaultState.pendingProposal && state.vaultState.nextProposalId > receipt.expectedProposalId;
       setProperty(element("restore-submitted-draft"), "hidden", receipt?.phase !== "RESOLVED");
       setProperty(element("keep-current-display"), "hidden", receipt?.phase !== "APPLYING" && !uncorrelated);
-      text("keep-current-display", uncorrelated ? "Discard uncorrelated local batch" : "Keep current display details");
+      text("keep-current-display", uncorrelated ? "Discard these local edits" : "Keep saved site details");
       setProperty(element("keep-current-display"), "disabled", submitting || !!session?.unsaved || !!session?.failure || !!session?.conflict);
       setProperty(element("retry-site-save"), "disabled", submitting || displaying !== null || !state || !!session?.failure || !!session?.conflict);
       setProperty(element("check-draft-submission"), "disabled", submitting || !state || !!session?.conflict);
@@ -7876,7 +7951,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       showView("detail");
       const expectedFocus = document.activeElement;
       queueMicrotask(() => {
-        if (detailVisible && !reviewOpen && document.activeElement === expectedFocus && element("site-field-error").hidden) (element("site-draft").hidden ? element("site-detail") : input("site-name")).focus({ preventScroll: true });
+        if (detailVisible && !reviewOpen && document.activeElement === expectedFocus && element("site-field-error").hidden) (element("site-draft").hidden ? element("site-detail") : input("site-hostname")).focus({ preventScroll: true });
       });
     }
     function renderSuggestions(matches2, categories, query, ready) {
@@ -7962,7 +8037,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       const phase = collectionPresentation(controller, all.length, options.attempted?.() === true || controller != null, display != null);
       setProperty(element("sites-section").dataset, "phase", phase.phase);
       setProperty(element("sites-recovery"), "hidden", phase.phase !== "UNAVAILABLE");
-      text("sites-status", phase.phase === "READY" || phase.phase === "EMPTY" ? `Current access rules \xB7 ${all.length} sites` : phase.message);
+      text("sites-status", phase.phase === "READY" || phase.phase === "EMPTY" ? `${all.length} sites` : phase.message);
       setProperty(element("sites-pending"), "hidden", controller?.snapshot?.vaultState.pendingProposal == null);
       const marked = new Set(session?.value.draft?.changes.map((change) => change.id));
       const key2 = json([visible, display?.policy, visible.map((entry) => marked.has(destinationId(entry)))]);
@@ -8008,7 +8083,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       }
       setProperty(element("sites-empty"), "hidden", (directory === null ? categories.length : visible.length) !== 0 || phase.phase === "LOADING" || phase.phase === "UNAVAILABLE");
       const selected2 = all.find((entry) => destinationId(entry) === selection);
-      setProperty(element("sites-back"), "hidden", !selected2 && !session?.value.draft?.editor);
+      setProperty(element("sites-back"), "hidden", !selected2 || !!session?.value.draft?.editor);
       setProperty(element("site-selection-empty"), "hidden", !!selected2 || !!session?.value.draft?.editor);
       setProperty(element("site-detail"), "hidden", !selected2 || !!session?.value.draft?.editor);
       const detail = json([selected2, display?.policy]);
@@ -8080,6 +8155,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       }
     })());
     element("remove-site").addEventListener("click", () => void stageRemoval(selection));
+    input("site-hostname").addEventListener("change", persistEditor);
     element("site-form").addEventListener("submit", (event) => {
       event.preventDefault();
       void stage();
@@ -8090,10 +8166,8 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
         void session.setDraft({ ...session.value.draft, editor: null }).then((saved) => {
           restoreEditor();
           if (saved) {
-            showView("browse");
-            syncDialog();
-            notice("Editor closed. Your draft is kept.");
-            queueMicrotask(focusSelection);
+            closeDetails();
+            notice("");
           }
         });
       }
@@ -8112,22 +8186,23 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       });
     });
     element("sites-back").addEventListener("click", closeDetails);
+    element("keep-site-edit").addEventListener("click", keepEdit);
     dialog.addEventListener("cancel", (event) => {
       event.preventDefault();
-      closeDetails();
+      keepEdit();
     });
     dialog.addEventListener("click", (event) => {
       if (event.target !== dialog) return;
       const r = dialog.getBoundingClientRect();
-      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) closeDetails();
+      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) keepEdit();
     });
     element("continue-destination-editing").addEventListener("click", () => {
       showView(session?.value.draft?.editor || selection ? "detail" : "browse");
-      queueMicrotask(() => session?.value.draft?.editor ? input("site-name").focus() : focusSelection());
+      queueMicrotask(() => session?.value.draft?.editor ? input("site-hostname").focus() : focusSelection());
     });
     element("resume-destination-editor").addEventListener("click", () => {
       showView("detail");
-      input("site-name").focus();
+      input("site-hostname").focus();
     });
     element("discard-destination-summary").addEventListener("click", () => element("discard-destination-draft").click());
     element("submit-destination-draft").addEventListener("click", () => void submit());
@@ -8320,59 +8395,6 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
         showView(value === "review" || value === "detail" ? value : "browse", false);
       }
     };
-  }
-
-  // src/ui/settings-model.ts
-  function createPresetCoverage(hostnames) {
-    const terms = Object.freeze([...hostnames]);
-    let key2, missing = terms;
-    return (policy) => {
-      const nextKey = JSON.stringify(policy);
-      if (nextKey === key2) return missing;
-      key2 = nextKey;
-      missing = Object.freeze(terms.filter((hostname2) => !policy || evaluate({ hostname: hostname2 }, policy).outcome !== "ALLOW"));
-      return missing;
-    };
-  }
-  function seconds(milliseconds) {
-    const digits = String(milliseconds);
-    const whole = digits.length > 3 ? digits.slice(0, -3) : "0";
-    const fraction = digits.slice(-3).padStart(3, "0").replace(/0+$/, "");
-    return fraction === "" ? whole : `${whole}.${fraction}`;
-  }
-  var timingFields = [
-    { id: "access-wait", label: "access request wait", unit: "seconds", value: (config) => seconds(config.accessTiming.waitMs) },
-    { id: "access-window", label: "access request confirmation", unit: "seconds", value: (config) => seconds(config.accessTiming.confirmationWindowMs) },
-    { id: "grant-duration", label: "Temporary access", unit: "seconds", value: (config) => seconds(config.accessTiming.grantDurationMs) },
-    { id: "vault-wait", label: "Vault wait", unit: "seconds", value: (config) => seconds(config.vaultTiming.waitMs) },
-    { id: "vault-window", label: "Vault confirmation", unit: "seconds", value: (config) => seconds(config.vaultTiming.confirmationWindowMs) },
-    { id: "journey-lifetime", label: "Journey lifetime", unit: "seconds", value: (config) => seconds(config.journeyLimits.lifetimeMs) },
-    { id: "journey-hops", label: "Journey limit", unit: "hops", value: (config) => String(config.journeyLimits.maxHops) }
-  ];
-  function settingsCopy(config) {
-    return timingFields.map((field) => `${field.label}: ${field.value(config)} ${field.unit}`).join(" \xB7 ");
-  }
-  function decimalInteger(value, decimalShift) {
-    const parts = value.trim().match(/^\+?(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i);
-    if (parts === null) return NaN;
-    const whole = parts[1] ?? "";
-    const fraction = parts[2] ?? "";
-    if (whole === "" && fraction === "") return NaN;
-    const digits = `${whole}${fraction}`.replace(/^0+/, "");
-    if (digits === "") return 0;
-    const shift = Number(parts[3] ?? "0") + decimalShift - fraction.length;
-    if (!Number.isSafeInteger(shift)) return NaN;
-    if (shift >= 0) return digits.length + shift > 16 ? NaN : Number(digits) * 10 ** shift;
-    const kept = digits.length + shift;
-    return kept > 0 && !/[1-9]/.test(digits.slice(kept)) ? Number(digits.slice(0, kept)) : NaN;
-  }
-  function configurationFromDraft(draft) {
-    const milliseconds = (id) => decimalInteger(draft[id], 3);
-    return readConfiguration({
-      accessTiming: { waitMs: milliseconds("access-wait"), confirmationWindowMs: milliseconds("access-window"), grantDurationMs: milliseconds("grant-duration") },
-      vaultTiming: { waitMs: milliseconds("vault-wait"), confirmationWindowMs: milliseconds("vault-window") },
-      journeyLimits: { lifetimeMs: milliseconds("journey-lifetime"), maxHops: decimalInteger(draft["journey-hops"], 0) }
-    });
   }
 
   // src/ui/refresh-loop.ts
@@ -8682,7 +8704,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     const policy = controller?.snapshot?.policy;
     const proposal = controller?.snapshot?.vaultState.pendingProposal;
     setProperty(element2("settings-pending"), "hidden", proposal == null || page === "vault");
-    const timingPending = proposal?.candidateConfiguration != null;
+    const timingPending = hasSettingsChange(controller);
     setProperty(element2("settings-nav-status"), "hidden", !timingPending);
     setProperty(element2("sites-nav-status"), "hidden", proposal == null || timingPending);
     setAttribute(element2("show-sites"), "aria-label", proposal != null && !timingPending ? "All sites, pending change" : "All sites");
@@ -8725,7 +8747,7 @@ Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : pol
     setProperty(element2("confirm-policy"), "disabled", busy || !ready || review?.phase !== "READY" || now >= review.confirmBy);
     setProperty(element2("cancel-policy"), "disabled", busy || !ready);
     const managed = view?.managed;
-    text2("managed-status", managed?.active ? `Status: active \xB7 ${managed.count.toLocaleString()} domains` : "Managed data is loading or unavailable.");
+    text2("managed-status", managed?.active ? `Active \xB7 ${managed.count.toLocaleString()} domains` : "The built-in block list is unavailable.");
     text2("managed-details", managed ? `Categories: ${managed.categories.join(" + ")}. Last updated: ${managed.lastUpdatedAt === null ? "bundled offline snapshot" : new Date(managed.lastUpdatedAt).toLocaleString()}. Upstream: ${managed.upstreamDate ?? "unknown"}.` : "");
     text2("managed-source", managed ? `Origin: ${managed.origin}
 Update: ${managed.updateStatus}
@@ -8749,9 +8771,9 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       renderTimingEdits();
     }
     setProperty(element2("propose-settings"), "disabled", busy || !ready || proposal != null);
-    text2("vault-impact", !review ? "Saved authority remains active. A verified Core review is required before confirmation." : review.invalidatesAccess ? "Applying these rules ends current temporary access requests, grants and Journeys." : "Existing waits and access keep their original timing. The new settings apply to future activity.");
+    text2("vault-impact", !review ? "Checking your saved changes before confirmation." : review.invalidatesAccess ? "Applying these rules ends current temporary access requests, grants and Journeys." : "Existing waits and access keep their original timing. The new settings apply to future activity.");
     setProperty(element2("recover"), "disabled", busy || ready || status === "UNINITIALIZED" || status === "COMMITTING");
-    text2("recover", view?.startup.status === "FAILED" ? "Retry startup" : "Reload and reconcile state");
+    text2("recover", view?.startup.status === "FAILED" ? "Retry startup" : "Recover saved rules");
     text2("startup-diagnostic", view?.startup.status === "FAILED" ? `Startup: ${view.startup.stage} \xB7 ${view.startup.reason}` : "");
     diagnosticPanel.render(view);
     const interruption = authorityInterruptionCopy(view?.authorityInterruption);
@@ -8861,7 +8883,7 @@ ${interruption}` : "") : startupCopy(view?.startup) || "No verified policy loade
     const tone = review?.phase === "WAITING" ? "wait" : review?.phase === "READY" ? "ready" : review?.phase === "EXPIRED" ? "expired" : "unavailable";
     if (element2("vault-phase").dataset.tone !== tone) setProperty(element2("vault-phase").dataset, "tone", tone);
     text2("vault-phase", review?.phase === "WAITING" ? "Waiting" : review?.phase === "READY" ? "Ready to confirm" : review?.phase === "EXPIRED" ? "Expired" : "");
-    text2("vault-summary", review ? review.phase === "WAITING" ? "You can leave and come back. Nothing changes until you confirm." : review.phase === "READY" ? "Review your changes, then confirm to apply them." : "Nothing changed. Cancel this proposal to start again." : hasProposal ? "Checking your saved changes. Confirmation is unavailable." : "");
+    text2("vault-summary", review ? review.phase === "WAITING" ? "You can leave and come back. Nothing changes until you confirm." : review.phase === "READY" ? "Review your changes, then confirm to apply them." : "The confirmation window ended. Cancel this change to start again." : hasProposal ? "Checking your saved changes. Confirmation is unavailable." : "");
     const key2 = JSON.stringify(review ? [review.proposalId, review.whitelist, review.blacklist, review.whitelistSubdomains, review.currentConfiguration, review.candidateConfiguration] : null);
     if (key2 === reviewKey) return;
     reviewKey = key2;
@@ -9103,9 +9125,10 @@ ${searchInput.value}`;
     for (const field of timingFields) {
       const input2 = element2(field.id), edited = config != null && input2.value !== field.value(config);
       setProperty(input2.dataset, "edited", String(edited));
+      setProperty(element2(`active-${field.id}`), "hidden", !edited);
       if (edited) count++;
     }
-    text2("timing-edited-count", count ? `${count} ${count === 1 ? "edited value" : "edited values"} \xB7 active settings unchanged` : "Active settings remain in effect until confirmation in Vault.");
+    text2("timing-edited-count", count ? `${count} ${count === 1 ? "edited value" : "edited values"} \xB7 active settings unchanged` : "");
   }
   element2("settings-form").addEventListener("input", renderTimingEdits);
   element2("settings-form").addEventListener("submit", (event) => {
@@ -9141,7 +9164,7 @@ ${searchInput.value}`;
   for (const [id, kind] of Object.entries({ "confirm-policy": "CONFIRM_POLICY", "cancel-policy": "CANCEL_POLICY" })) {
     element2(id).addEventListener("click", () => {
       const proposalId = view?.controller?.snapshot?.vaultState.pendingProposal?.id;
-      const settingsChange = view?.controller?.snapshot?.vaultState.pendingProposal?.candidateConfiguration != null;
+      const settingsChange = hasSettingsChange(view?.controller);
       if (proposalId !== void 0) void send({ kind, proposalId }).then((response) => {
         if (response?.result?.type !== "COMMITTED") return;
         vaultCompletion = kind === "CANCEL_POLICY" ? "Change cancelled. Your saved rules are unchanged." : settingsChange ? "Settings updated." : "Access rules updated.";

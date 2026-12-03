@@ -14,7 +14,7 @@ PINS = ['service:webmail.kth.se','service:chatgpt.com','service:github.com','ser
 def main():
     baseline = '--baseline' in sys.argv
     signed_version = sys.argv[sys.argv.index('--signed-baseline')+1] if '--signed-baseline' in sys.argv else '0.2.8'
-    if signed_version not in ('0.2.1', '0.2.2', '0.2.3', '0.2.4', '0.2.5', '0.2.6', '0.2.7', '0.2.8', '0.3.0', '0.3.1', '0.3.2'): raise ValueError('Unsupported frozen signed baseline')
+    if signed_version not in ('0.2.1', '0.2.2', '0.2.3', '0.2.4', '0.2.5', '0.2.6', '0.2.7', '0.2.8', '0.3.0', '0.3.1', '0.3.2', '0.3.3'): raise ValueError('Unsupported frozen signed baseline')
     run = Path(tempfile.mkdtemp(prefix='compact-home-native-', dir=ROOT/'.tools'))
     print('RUN', run, flush=True)
     runtime=run/'runtime'; profile=run/'profile'; profile.mkdir()
@@ -95,6 +95,11 @@ def main():
         return client.script('const [key,done]=arguments,q=indexedDB.open("atlas-home-layout-v1",1);q.onsuccess=()=>{const db=q.result,t=db.transaction("layout","readonly"),r=t.objectStore("layout").get(key);r.onsuccess=()=>done(r.result??null);t.oncomplete=()=>db.close();};',key,asynchronous=True)
     def click(selector):client.script('document.querySelector(arguments[0]).click();',selector)
     try:
+        if '--account-redirects-only' in sys.argv:
+            from firefox_account_redirects import verify
+            start()
+            result['accountRedirects']=verify(client,h,'--expect-account-block' in sys.argv)
+            result['status']='PASS';print('PASS account redirects',flush=True);return
         if '--curated-scopes-only' in sys.argv:
             from firefox_curated_scopes import seed,verify,snapshot,presentation,stored,KEY
             start(True,overlay=False)
@@ -126,6 +131,14 @@ def main():
             result['friendlySites']=verify(client,h,shot,pins,is_baseline)
             result['status']='PASS';print('PASS friendly sites'+(' baseline' if is_baseline else ''),flush=True);return
         start(True);pins(6)
+        if '--compass-scroll-performance' in sys.argv:
+            from firefox_compass_scroll import measure_cost
+            result['compassCost']=measure_cost(client,h,shot)
+            result['status']='PASS';print('PASS compass timing measurement',flush=True);return
+        if '--compass-scroll-only' in sys.argv:
+            from firefox_compass_scroll import verify
+            result['compassScroll']=verify(client,h,shot,pins,'--compass-scroll-baseline' in sys.argv)
+            result['status']='PASS';print('PASS compass scroll measurement',flush=True);return
         if '--hostname-validation-only' in sys.argv:
             from firefox_hostname_validation import verify
             result['hostnameValidation']=verify(client,h,shot)
@@ -151,9 +164,9 @@ def main():
             from firefox_themes import verify
             result['themes']=verify(client,h,shot)
             stop();start()
-            assert client.script('return document.documentElement.dataset.theme;')=='light-test'
-            assert client.script('return window.__firstThemeFrame;')=='light-test'
-            assert client.script('return window.__firstThemeBackground;')=='rgb(244, 241, 233)'
+            assert client.script('return document.documentElement.dataset.theme;')=='parchment'
+            assert client.script('return window.__firstThemeFrame;')=='parchment'
+            assert client.script('return window.__firstThemeBackground;')=='rgb(247, 238, 215)'
             result['themes']['fullRestartPreserved']=True
             result['themes']['firstRestartFrameUsesSavedTheme']=True
             result['status']='PASS';print('PASS themes',flush=True);return

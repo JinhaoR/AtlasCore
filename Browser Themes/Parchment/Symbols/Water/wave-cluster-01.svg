@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="131" height="59" viewBox="0 0 131 59">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g id="crests" stroke="#785737" stroke-width="1.8">
+      <path d="M18 18 Q29 19 37 14 Q43 10 49 9 Q46 12 47 14 Q49 19 60 17 M65 17 q8 0 14 -3"/>
+      <path d="M56 34 C69 35 76 29 82 24 Q86 21 91 21 Q86 25 89 28 Q95 33 103 30 M107 30 q8 0 16 -3"/>
+      <path d="M6 45 Q15 46 22 42 Q28 39 31 34 Q32 40 39 40 M44 40 l6 -1"/>
+    </g>
+    <g id="ripples" stroke="#785737" stroke-width="1.14">
+      <path d="M30 23 q9 -1 14 -6 M51 21 l7 0 M71 39 q8 -1 15 -9 M91 36 q6 2 14 -1 M17 50 q9 -1 13 -5 M39 48 l6 -1"/>
+    </g>
+    <g id="faint" stroke="#AC8964" stroke-width="1">
+      <path d="M15 22 l8 0 M58 38 l7 0 M108 37 l8 -2 M54 49 q9 1 16 -1"/>
+    </g>
+  </g>
+</svg>

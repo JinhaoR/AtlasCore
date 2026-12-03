@@ -58,8 +58,8 @@ export function assessDraft(draft, baseline) {
         for (const host of item.metadata.hostnames) {
             const other = owners.get(host);
             if (other && other !== item.metadata.id) {
-                conflicts.push({ id: item.metadata.id, message: `${host} also belongs to ${other}. Edit or remove the conflicting draft item.` });
-                conflicts.push({ id: other, message: `${host} also belongs to ${item.metadata.id}.` });
+                conflicts.push({ id: item.metadata.id, message: `${host} appears in more than one site. Choose which site should include it.` });
+                conflicts.push({ id: other, message: `${host} appears in more than one site.` });
             }
             owners.set(host, item.metadata.id);
         }
@@ -104,7 +104,7 @@ export function assessDraft(draft, baseline) {
     const candidatePolicy = { whitelist: [...new Set(whitelist)].sort(), blacklist: [...new Set(blacklist)].sort(),
         ...(scopes.length || baseline.policy.whitelistSubdomains !== undefined ? { whitelistSubdomains: [...new Set(scopes)].sort() } : {}) };
     if (evaluate('draft-validation.example', candidatePolicy).reason === 'INVALID_POLICY')
-        conflicts.push({ id: '', message: 'Core rejected the complete candidate policy.' });
+        conflicts.push({ id: '', message: 'These site rules could not be saved together.' });
     // Pins organize only effective Whitelist destinations, including mixed existing exact rules.
     for (const item of draft.changes)
         if (item.after?.pinned && !item.after.metadata.hostnames.some(host => evaluate({ hostname: host }, candidatePolicy).outcome === 'ALLOW'))
@@ -127,7 +127,7 @@ export function validateDraftCandidate(draft, baseline, snapshot) {
         : { kind: 'PROPOSE_POLICY', candidatePolicy: assessment.candidatePolicy };
     const plan = planAtlasOperation(operation, { snapshot, now, configuration: snapshot.configuration });
     return plan.candidateSnapshot ? assessment : { ...assessment, candidatePolicy: null,
-        conflicts: [...assessment.conflicts, { id: '', message: 'Core cannot prepare this candidate against the current snapshot.' }] };
+        conflicts: [...assessment.conflicts, { id: '', message: 'These edits no longer match your saved sites. Review the changes again.' }] };
 }
 export function reconcileDraft(draft, baseline) {
     const conflicts = [];

@@ -1,6 +1,6 @@
 # Reproduce Atlas for Mozilla review
 
-Extract the source ZIP into an empty directory. Use **Node.js 24.12.0, npm 11.6.4**
+Extract the source ZIP into an empty directory. Use **Node.js 24.19.0, npm 11.17.0**
 (the versions used for this release) on Windows, Linux or macOS. Node 24+ is the
 project baseline and exceeds web-ext v10's Node 22+ requirement. No global compiler,
 browser, account, API key or signing credential is needed to rebuild.
@@ -43,14 +43,11 @@ self-referential source-archive hash.
 
 ## Current source and compatibility
 
-This checkout prepares unsigned 0.3.3 with compact site review and Vault in the
-originating section, steady compass feedback, bounded hostname validation and
-clock catch-up recovery. The backward-time guard and fixed deadlines remain.
-Both themes, Greylist & Journeys and Settings → Appearance remain. The runtime inventory
-contains 39 files, including local theme CSS, compass assets and startup code.
-Use the instructions shipped inside a particular release source ZIP to reproduce
-that release. The retained 0.2.8/0.3.0 packages and their embedded instructions
-are unchanged; do not rebuild over them from this development tree.
+Version 0.3.4 bundles the shared Firefox controls and the Parchment and Celestial
+themes. It also includes the Home compass overflow fix and the account redirect
+handling described in [Firefox downloads](../docs/firefox-downloads.md). The
+release receipt lists every packaged runtime file and its hash. To reproduce a
+different version, use the reviewer source supplied with that release.
 
 Release changes are summarized once in [version history](../docs/version-history.md).
 Current contracts cover [policy](../docs/architecture.md),
@@ -66,12 +63,7 @@ The intermittent INTERNAL_ERROR cause remains unresolved.
 Build tools are pinned: TypeScript 6.0.3, esbuild 0.25.12, web-ext 10.7.0 and
 fflate 0.8.3. web-ext and fflate run only during packaging; they are not bundled
 into the extension. The lockfile overrides fx-runner's vulnerable shell-quote with
-1.12.0. Advisory counts can change independently of the locked packages; the current
-release evidence records the observed runtime and development-toolchain audits.
-These are the unchanged locked tools, not newly added runtime
-packages. No automatic audit fix or lockfile upgrade is applied during preparation.
-The release evidence records the observed advisory results; reassess separately
-before changing the toolchain. This pipeline does not use Android tooling.
+1.12.0. The dependency versions are locked in the source archive.
 
 Runtime dependency: tldts/tldts-core 7.4.16 (MIT), bundled locally; its license is
 in `extension/THIRD-PARTY-NOTICES.txt`. Managed feed provenance, pinned digest and
@@ -88,5 +80,3 @@ provided to Mozilla for review, not a public AMO listing.
 
 Development theme source now lives in the repository-root `themes/` tree.
 The source collector includes its live assets and shared fonts; background authoring is separate from the build. Frozen release archives remain self-contained and unchanged.
-The existing 0.3.0 runtime inventory predates themes: a future authorized release
-must introduce a new version-specific inventory before packaging this development tree.

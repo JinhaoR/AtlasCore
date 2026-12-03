@@ -1,0 +1,15 @@
+{
+  "build": {
+    "command": "npm.cmd --prefix extension run build",
+    "status": "PASS",
+    "checks": ["Core TypeScript compilation", "Extension TypeScript compilation", "Extension bundle build"]
+  },
+  "extensionTests": {
+    "command": "npm.cmd --prefix extension run test:built",
+    "status": "PASS",
+    "passed": 702,
+    "failed": 0,
+    "skipped": 0
+  },
+  "scope": "CSS presentation follow-up; native geometry and timing evidence are stored separately. No release packaging or full Core regression rerun."
+}

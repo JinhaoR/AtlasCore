@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="63" height="79" viewBox="0 0 63 79">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g id="crown" stroke="#785737" stroke-width="2.15">
+      <path d="M24 52 Q17 56 14 49 Q7 49 10 40 Q4 36 11 30 Q8 22 16 20 Q14 15 21 14 Q21 7 28 10 Q33 3 38 9 Q47 7 47 16 Q55 17 52 25 Q59 30 53 35 Q58 41 51 45 Q51 53 44 51 Q41 56 36 52"/>
+    </g>
+    <g id="boughs" stroke="#785737" stroke-width="1.7">
+      <path d="M21 39 Q22 46 28 49 Q31 55 29 65 L25 71 M42 35 Q42 43 36 48 L33 57 M34 51 Q32 65 36 70 L40 72"/>
+      <path d="M27 38 Q27 43 31 45 L32 51 M17 34 Q17 39 21 40 M39 28 Q44 28 44 23"/>
+    </g>
+    <g id="leaf-cuts" stroke="#785737" stroke-width="1.14">
+      <path d="M15 27 q1 -5 5 -5 M25 17 q1 -4 5 -4 M33 15 q4 2 6 -1 M47 19 q2 4 -1 7 M50 29 q0 5 -3 6 M49 38 q-1 4 -5 5 M41 44 q0 3 -4 5 M16 44 q0 4 4 4 M26 32 q4 1 6 -4 M35 35 l2 -3 M32 60 l-1 6"/>
+    </g>
+    <g id="faint" stroke="#AC8964" stroke-width="1">
+      <path d="M15 73 q6 0 11 -2 M39 73 l9 1 M18 23 l2 -2 M43 37 l2 -3"/>
+    </g>
+  </g>
+</svg>

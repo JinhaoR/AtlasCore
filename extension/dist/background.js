@@ -4620,9 +4620,6 @@ ${countdown(display.expiresAt, now2)} remaining`;
           if (rootDeparture) await this.abandonUnreleasedDeparture(context, flight);
           return { cancel: true };
         }
-        if (allowed(result) && "expiresAt" in result.decision && this.now() >= result.decision.expiresAt) {
-          result = error("RECHECK_REQUIRED");
-        }
         if (result.type === "ASSESSMENT" && result.decision.outcome !== "ALLOW" && result.decision.outcome !== "DENY" && flight.destination !== null && flight.method === "GET" && flight.download !== null) {
           flight.download.exceptional = true;
           const stage = correlated && flight.download.intent?.phase === "REQUESTING" ? "REDIRECT" : "PREPARE";
@@ -4635,7 +4632,7 @@ ${countdown(display.expiresAt, now2)} remaining`;
         } else if (correlated && flight.download?.intent?.phase === "REQUESTING") {
           if (!await this.advanceDownload(context, flight, "REDIRECT")) flight.download = null;
         }
-        if (allowed(result) && (flight.downloadAuthorityFailed || this.host?.controller.getView().status !== "READY" || result.policyRevision !== this.host.controller.getView().snapshot?.policyRevision)) result = error("RECHECK_REQUIRED");
+        if (allowed(result) && (flight.downloadAuthorityFailed || this.host?.controller.getView().status !== "READY" || "expiresAt" in result.decision && this.now() >= result.decision.expiresAt || result.policyRevision !== this.host.controller.getView().snapshot?.policyRevision)) result = error("RECHECK_REQUIRED");
         if (!this.live(context, generation)) return { cancel: true };
         this.publish(context, result);
         if (allowed(result)) {
@@ -4701,7 +4698,8 @@ ${countdown(display.expiresAt, now2)} remaining`;
       });
       const now2 = this.now();
       if (!this.downloadLive(context, flight) || result?.type !== "DOWNLOAD" || result.outcome === "DENY" || this.host?.controller.getView().status !== "READY" || result.intent.policyRevision !== this.host.controller.getView().snapshot?.policyRevision || !Number.isSafeInteger(now2) || now2 < result.observedAt || now2 >= result.intent.expiresAt) {
-        if (result?.type !== "DOWNLOAD" || result.outcome === "DENY" && result.reason !== "DOWNLOAD_SOURCE_UNAUTHORIZED")
+        const optionalRedirectLimit = stage === "REDIRECT" && !download.exceptional && result?.type === "DOWNLOAD" && result.outcome === "DENY" && result.reason === "DOWNLOAD_REDIRECT_LIMIT";
+        if (result?.type !== "DOWNLOAD" || result.outcome === "DENY" && result.reason !== "DOWNLOAD_SOURCE_UNAUTHORIZED" && !optionalRedirectLimit)
           flight.downloadAuthorityFailed = true;
         download.consumed = true;
         this.trace("DOWNLOAD_BLOCKED", context, result ?? error(this.startupReason()));

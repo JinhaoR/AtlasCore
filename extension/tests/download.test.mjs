@@ -104,6 +104,50 @@ test('explicit and managed Blacklist deny initial destinations and later redirec
   }
 });
 
+test('a scoped page can load after an optional download uses its five redirects', async t => {
+  const f = await fixture(t, true, { policy: {
+    whitelist: ['root.example'], whitelistSubdomains: ['provider.example'], blacklist: [],
+  }});
+  const auth = 'https://auth.provider.example';
+  const { id: tab, result } = await child(f, await root(f), auth + '/start');
+  assert.deepEqual(result, {});
+  assert.deepEqual(await send(f, tab), {});
+  for (let n = 1; n <= 6; n++) {
+    assert.deepEqual(await hop(f, tab, auth + '/step-' + n), {}, 'authorized redirect ' + n);
+    assert.deepEqual(await send(f, tab, false), {});
+  }
+  const events = (await f.firefox.send({ kind: 'GET_DIAGNOSTICS', tabId: tab })).entries;
+  assert.ok(events.some(e => e.reason === 'DOWNLOAD_REDIRECT_LIMIT'));
+  assert.equal(events.at(-1).reason, 'WHITELISTED_SCOPE');
+  assert.deepEqual(await headers(f, tab, 'HTML'), {});
+  assert.deepEqual(f.controller.getView().snapshot.accessState.grants, []);
+});
+
+test('a document grant expiring during the final download check cannot release the redirect', async t => {
+  const f = await fixture(t);
+  const host = 'granted.example';
+  const pending = await f.controller.handle({ kind: 'START_ACCESS', target: { hostname: host } });
+  f.clock.time += configuration.accessTiming.waitMs;
+  await f.controller.handle({ kind: 'CONFIRM_ACCESS', requestId: pending.referenceId });
+  const deadline = f.controller.getView().snapshot.accessState.grants[0].expiresAt;
+  const { id: tab } = await child(f, await root(f), 'https://' + host + '/start');
+  assert.deepEqual(await send(f, tab), {});
+  for (let n = 1; n <= 5; n++) {
+    assert.deepEqual(await hop(f, tab, 'https://' + host + '/step-' + n), {});
+    assert.deepEqual(await send(f, tab, false), {});
+  }
+  // The navigation was allowed, then time advanced while checking the optional file.
+  f.clock.now = () => {
+    const activity = f.controller.getActivity();
+    if (activity.active && activity.operation === 'CHECK_DOWNLOAD') f.clock.time = deadline;
+    return f.clock.time;
+  };
+  assert.deepEqual(await hop(f, tab, 'https://' + host + '/final'), { cancel: true });
+  const events = (await f.firefox.send({ kind: 'GET_DIAGNOSTICS', tabId: tab })).entries;
+  assert.ok(events.some(e => e.reason === 'DOWNLOAD_REDIRECT_LIMIT'));
+  assert.equal(events.at(-1).reason, 'RECHECK_REQUIRED');
+});
+
 test('fixed expiry and redirect exhaustion fail closed without renewal', async t => {
   for(const mode of ['expiry','redirects']) {
     const f=await fixture(t); const target=await child(f,await root(f)); await send(f,target.id);

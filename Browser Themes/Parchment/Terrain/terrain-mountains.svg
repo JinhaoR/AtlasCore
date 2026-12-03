@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="2560" height="1440" viewBox="0 0 2560 1440">
+  <defs>
+    <g id="mountain-ridge-01">
+      <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <g id="mountain-ridge-01-skyline" stroke="#785737" stroke-width="2.35">
+          <path d="M5 75 L18 69 31 53 38 52 50 35 55 37 62 44 M58 50 L69 36 77 32 90 14 96 21 101 34 108 31 111 37 117 41 M111 51 L128 31 136 25 140 29 145 42 155 48 M149 54 L164 39 170 44 174 54 185 59 Q196 72 217 76" />
+        </g>
+        <g id="mountain-ridge-01-ribs" stroke="#785737" stroke-width="1.55">
+          <path d="M50 38 L48 47 40 56 37 63 25 70 M91 18 L87 33 89 38 77 51 73 58 64 66 M93 25 L98 39 105 44 110 54" />
+          <path d="M136 29 L132 42 125 47 120 56 109 63 M136 35 Q138 48 147 54 M164 43 L161 55 154 60 145 69 M170 52 l10 14" />
+        </g>
+        <g id="mountain-ridge-01-cut-hatching" stroke="#785737" stroke-width="1.13">
+          <path d="M53 41 l5 7 M94 29 l7 10 M96 38 l9 11 M100 45 l9 11 M105 53 l6 6 M84 38 l-6 10 M78 49 l-8 11" />
+          <path d="M139 38 l7 10 M140 46 l10 9 M143 53 l8 6 M166 49 l7 9 M168 57 l10 9 M175 66 l9 5" />
+        </g>
+        <g id="mountain-ridge-01-faint" stroke="#AC8964" stroke-width="1.08">
+          <path d="M9 79 q14 -1 22 -7 M42 70 l9 -5 M72 66 l8 -7 M111 71 l8 -6 M150 76 l6 -4 M190 73 q10 6 21 6" />
+        </g>
+      </g>
+    </g>
+    <g id="mountain-tall-02">
+      <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <g id="mountain-tall-02-skyline" stroke="#785737" stroke-width="2.45">
+          <path d="M5 108 Q16 105 24 95 L33 88 36 77 46 68 49 51 54 46 57 27 61 24 64 9 69 7 68 20 75 33 80 36 79 47 91 59 98 63 104 81 113 86 Q120 102 132 106" />
+        </g>
+        <g id="mountain-tall-02-ribs" stroke="#785737" stroke-width="1.75">
+          <path d="M67 12 Q64 26 67 32 L62 41 65 47 61 57 63 62 57 72 Q54 83 45 90 L40 99" />
+          <path d="M66 34 L71 43 70 49 78 57 79 65 88 72 90 81 104 95" />
+          <path d="M58 28 Q57 47 51 62 L49 72 M37 81 L29 98" />
+        </g>
+        <g id="mountain-tall-02-cut-hatching" stroke="#785737" stroke-width="1.2">
+          <path d="M69 29 l5 9 M68 38 l9 12 M71 49 l12 11 M75 57 q5 9 14 14 M80 66 l13 11 M87 76 l12 9 M92 86 l13 8" />
+          <path d="M58 62 l-6 15 M56 73 l-8 14 M49 86 l-9 10 M104 86 l8 8" />
+        </g>
+        <g id="mountain-tall-02-faint" stroke="#AC8964" stroke-width="1.1">
+          <path d="M12 112 l14 -5 M31 105 l6 -4 M71 77 l-4 7 M84 88 l3 8 M107 103 q7 7 18 8" />
+        </g>
+      </g>
+    </g>
+    <g id="mountain-tall-01">
+      <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <g id="mountain-tall-01-skyline" stroke="#785737" stroke-width="2.5">
+          <path d="M5 105 Q16 101 24 88 L33 80 Q39 76 43 65 L50 58 57 42 62 38 Q68 26 74 8 Q77 6 80 17 L86 28 88 39 94 44 101 59 105 61 Q109 75 118 81 L124 92 Q128 99 137 101" />
+        </g>
+        <g id="mountain-tall-01-ribs" stroke="#785737" stroke-width="1.75">
+          <path d="M74 12 L73 28 69 38 71 43 Q67 53 65 62 L54 75 50 85 35 98" />
+          <path d="M73 30 L78 42 77 48 85 58 87 66 Q93 74 97 86 L106 96" />
+          <path d="M62 61 L62 71 54 80 M37 82 L30 92 19 100" />
+        </g>
+        <g id="mountain-tall-01-cut-hatching" stroke="#785737" stroke-width="1.22">
+          <path d="M77 22 l5 10 M75 29 l10 14 M77 39 q4 9 14 16 M80 48 l15 15 M85 56 q3 9 14 14 M90 66 l14 11 M95 75 l14 9 M99 85 l13 7" />
+          <path d="M71 45 l-3 13 M68 59 l-7 16 M62 72 l-4 9" />
+        </g>
+        <g id="mountain-tall-01-faint" stroke="#AC8964" stroke-width="1.08">
+          <path d="M10 108 q12 -1 18 -5 M36 102 q6 -3 10 -8 M66 82 l-7 7 M108 100 q7 5 17 5 M129 106 l7 1" />
+        </g>
+      </g>
+    </g>
+    <g id="mountain-double-peak-01">
+      <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <g id="mountain-double-peak-01-skyline" stroke="#785737" stroke-width="2.45">
+          <path d="M5 102 Q17 97 27 80 L38 70 47 52 56 46 68 20 72 13 79 31 84 37 86 44 94 50" />
+          <path d="M90 59 L98 44 103 42 116 22 121 26 125 39 135 47 141 61 148 68 153 80 Q162 93 181 102" />
+        </g>
+        <g id="mountain-double-peak-01-ribs" stroke="#785737" stroke-width="1.7">
+          <path d="M72 16 L70 36 63 47 64 53 52 68 45 84 34 94 M72 32 L78 42 77 49 85 57 88 67" />
+          <path d="M117 25 L114 41 107 51 108 56 97 71 81 88 76 97 M114 43 L118 54 116 59 131 72 133 81 146 93" />
+          <path d="M51 70 l-7 7 M105 60 l-3 8" />
+        </g>
+        <g id="mountain-double-peak-01-cut-hatching" stroke="#785737" stroke-width="1.16">
+          <path d="M75 28 l5 10 M74 37 l10 12 M78 46 l11 13 M83 57 l5 8 M66 44 l-4 15 M59 59 l-8 13" />
+          <path d="M119 34 l7 10 M118 42 l14 12 M117 48 l18 15 M121 57 l18 14 M129 68 l15 12 M136 80 l16 10" />
+        </g>
+        <g id="mountain-double-peak-01-faint" stroke="#AC8964" stroke-width="1.05">
+          <path d="M12 106 q11 -2 22 -9 M57 91 l7 -5 M73 102 l11 -7 M147 98 q11 6 22 7" />
+        </g>
+      </g>
+    </g>
+    <g id="mountain-round-01">
+      <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <g id="mountain-round-01-skyline" stroke="#785737" stroke-width="2.35">
+          <path d="M6 74 Q19 72 30 58 L38 50 Q43 37 52 35 Q63 15 76 14 Q85 10 91 14 L96 18 Q107 18 112 32 Q117 37 119 48 L128 54 Q132 65 147 71" />
+        </g>
+        <g id="mountain-round-01-ribs" stroke="#785737" stroke-width="1.65">
+          <path d="M87 15 Q79 21 79 29 L71 36 Q70 45 60 51 L50 66" />
+          <path d="M88 18 Q89 31 96 36 Q94 42 103 49 L109 57 M77 31 Q75 45 65 54" />
+          <path d="M43 50 Q38 62 26 68" />
+        </g>
+        <g id="mountain-round-01-cut-hatching" stroke="#785737" stroke-width="1.13">
+          <path d="M92 20 q4 8 10 10 M91 26 q5 9 14 12 M95 35 q5 8 14 10 M99 43 q5 8 14 11 M106 52 l12 8 M112 59 l10 6 M73 45 l-7 13 M62 57 l-6 7" />
+        </g>
+        <g id="mountain-round-01-faint" stroke="#AC8964" stroke-width="1.08">
+          <path d="M10 77 q11 1 23 -5 M40 70 l5 -4 M119 68 q10 6 18 6" />
+        </g>
+      </g>
+    </g>
+    <g id="foothill-01">
+      <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <g id="foothill-01-skyline" stroke="#785737" stroke-width="2.1">
+          <path d="M5 40 Q17 40 27 29 Q33 22 39 23 Q45 14 54 14 Q64 10 71 17 Q76 17 80 23 Q87 26 91 33 L105 40" />
+        </g>
+        <g id="foothill-01-ribs" stroke="#785737" stroke-width="1.45">
+          <path d="M60 16 Q52 20 48 26 L39 33 M64 17 Q66 25 73 26 L78 33 M31 29 l-8 7" />
+        </g>
+        <g id="foothill-01-cut-hatching" stroke="#785737" stroke-width="1.06">
+          <path d="M68 19 l7 5 M69 24 l10 6 M76 29 l7 5 M50 26 l-7 6" />
+        </g>
+        <g id="foothill-01-faint" stroke="#AC8964" stroke-width="1">
+          <path d="M11 44 l14 -3 M85 38 q6 5 15 5" />
+        </g>
+      </g>
+    </g>
+  </defs>
+  <use xlink:href="#mountain-ridge-01" transform="translate(453 127) rotate(0) scale(0.76) translate(-111.5 -44)" />
+  <use xlink:href="#mountain-tall-02" transform="translate(370 202) rotate(0) scale(0.97) translate(-68.5 -60)" />
+  <use xlink:href="#mountain-tall-01" transform="translate(302 275) rotate(0) scale(1.12) translate(-71 -57.5)" />
+  <use xlink:href="#mountain-double-peak-01" transform="translate(232 366) rotate(0) scale(0.88) translate(-93.5 -56.5)" />
+  <use xlink:href="#mountain-round-01" transform="translate(145 429) rotate(0) scale(0.76) translate(-76.5 -42.5)" />
+  <use xlink:href="#foothill-01" transform="translate(86 463) rotate(0) scale(0.83) translate(-55.5 -25.5)" />
+  <use xlink:href="#foothill-01" transform="translate(140 580) rotate(0) scale(0.63) translate(-55.5 -25.5)" />
+  <use xlink:href="#mountain-round-01" transform="translate(2484 390) rotate(0) scale(0.74) translate(-76.5 -42.5)" />
+  <use xlink:href="#mountain-tall-02" transform="translate(2441 461) rotate(0) scale(0.82) translate(-68.5 -60)" />
+  <use xlink:href="#mountain-ridge-01" transform="translate(2364 510) rotate(0) scale(0.7) translate(-111.5 -44)" />
+  <use xlink:href="#foothill-01" transform="translate(2314 562) rotate(0) scale(0.65) translate(-55.5 -25.5)" />
+  <use xlink:href="#mountain-tall-01" transform="translate(2394 630) rotate(0) scale(0.82) translate(-71 -57.5)" />
+  <use xlink:href="#mountain-double-peak-01" transform="translate(2310 685) rotate(0) scale(0.78) translate(-93.5 -56.5)" />
+  <use xlink:href="#mountain-round-01" transform="translate(2263 736) rotate(0) scale(0.67) translate(-76.5 -42.5)" />
+  <use xlink:href="#foothill-01" transform="translate(2322 769) rotate(0) scale(0.62) translate(-55.5 -25.5)" />
+</svg>

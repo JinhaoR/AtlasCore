@@ -35,11 +35,11 @@ export function initializeHomeGreylist(options) {
             actions.className = 'temporary-actions';
             const cancel = document.createElement('button');
             cancel.type = 'button';
-            cancel.className = 'access-cancel';
+            cancel.className = 'access-cancel size-small';
             cancel.textContent = 'Cancel';
             const status = document.createElement('button');
             status.type = 'button';
-            status.className = 'access-signal';
+            status.className = 'access-signal size-small';
             record = { node, item };
             const saved = record;
             status.addEventListener('click', () => saved.item.run?.());
@@ -58,6 +58,7 @@ export function initializeHomeGreylist(options) {
         setProperty(status.dataset, 'tone', item.tone);
         setProperty(status, 'disabled', disabled || !item.run);
         const cancel = record.node.querySelector('.access-cancel');
+        setProperty(cancel, 'textContent', item.id.startsWith('grant:') ? 'End access' : item.id.startsWith('context:') ? 'Dismiss' : 'Cancel request');
         setProperty(cancel, 'hidden', !item.cancel);
         setProperty(cancel, 'disabled', disabled);
         return record.node;

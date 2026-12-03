@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="57" height="84" viewBox="0 0 57 84">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g id="crown" stroke="#785737" stroke-width="2.1">
+      <path d="M28 7 Q27 20 19 27 L25 25 Q22 34 13 39 Q17 40 21 38 Q18 46 9 51 Q13 53 19 51 Q17 57 6 63 Q14 65 24 59"/>
+      <path d="M29 10 Q30 20 36 24 L32 24 Q34 32 43 37 L36 36 Q39 44 48 48 L41 49 Q42 56 52 60 Q45 63 35 58"/>
+    </g>
+    <g id="boughs" stroke="#785737" stroke-width="1.5">
+      <path d="M28 22 l-1 13 M27 34 q-2 8 -8 11 M29 29 q2 8 7 12 M29 41 q3 8 12 12 M28 46 q-2 9 -10 13 M29 53 Q29 67 25 75 M32 57 Q31 69 34 75"/>
+    </g>
+    <g id="needle-cuts" stroke="#785737" stroke-width="1.08">
+      <path d="M33 31 l4 4 M35 41 l6 5 M33 46 l4 4 M36 53 l9 5 M24 48 l-3 4 M25 57 l-5 5"/>
+    </g>
+    <g id="faint" stroke="#AC8964" stroke-width="1">
+      <path d="M15 77 l10 -2 M35 76 l9 1"/>
+    </g>
+  </g>
+</svg>

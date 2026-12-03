@@ -29,7 +29,7 @@
 
   // src/ui/ui-text.ts
   var themeText = {
-    unavailable: "Appearance could not be loaded. The default theme is shown.",
+    unavailable: "Appearance could not be loaded. Celestial is shown.",
     readFailed: "Appearance could not be refreshed. The last verified theme is still shown.",
     failed: "Appearance was not saved. Your selection is kept; retry to apply it.",
     uncertain: "Appearance save could not be verified. Your selection is kept; retry to apply it.",
@@ -37,16 +37,16 @@
   };
 
   // src/ui/theme.ts
-  var themeIds = ["default", "light-test", "celestial", "parchment"];
+  var themeIds = ["parchment", "celestial"];
   var themeKey = "atlas-theme-v1";
   function themeId(value) {
-    return themeIds.find((id) => id === value) ?? "default";
+    return value === "parchment" || value === "light-test" ? "parchment" : "celestial";
   }
   function readTheme(storage) {
     try {
       return { theme: themeId(storage().getItem(themeKey)), available: true };
     } catch {
-      return { theme: "default", available: false };
+      return { theme: "celestial", available: false };
     }
   }
   function saveTheme(storage, value) {
@@ -83,7 +83,9 @@
     function change(event) {
       const target = event.target;
       if (target?.id !== "atlas-theme") return;
-      draft = themeId(target.value);
+      const choice = themeIds.find((id) => id === target.value);
+      if (!choice) return;
+      draft = choice;
       save();
     }
     function click(event) {

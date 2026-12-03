@@ -4,7 +4,19 @@ This is the single release-history file. Feature contracts describe the current
 rules; these notes explain how we got here. Core's package version remains 0.1.0.
 The Firefox identity is always `atlas-development@atlas.invalid`.
 
-## 0.3.3 — signing candidate
+## 0.3.4 — signing candidate
+
+- Add Site works with a hostname or a pasted HTTP(S) link. Name, category, pin
+  and access are visible together. Additional address choices are under Advanced.
+- Shared controls and dialogs use the same sizes in Parchment and Celestial.
+  Site review and Vault stay in All Sites. Settings keeps both theme choices.
+- Keeps the Home compass from changing the document scroll range as it turns.
+- Keeps ordinary authorized navigation separate from the optional download
+  redirect limit during account selection.
+
+[Release verification](evidence/ui-foundation/release-0.3.4.json)
+
+## 0.3.3
 
 - Keeps Add Site, review and Vault together in All Sites; timing changes stay in
   Settings. Saved edits go directly to review.

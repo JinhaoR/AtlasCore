@@ -294,7 +294,7 @@ function renderSettings(controller: AdapterView['controller'] | undefined, ready
   setProperty(element<HTMLButtonElement>('confirm-policy'), 'disabled', busy || !ready || review?.phase !== 'READY' || now >= review.confirmBy);
   setProperty(element<HTMLButtonElement>('cancel-policy'), 'disabled', busy || !ready);
   const managed = view?.managed;
-  text('managed-status', managed?.active ? `Status: active · ${managed.count.toLocaleString()} domains` : 'Managed data is loading or unavailable.');
+  text('managed-status', managed?.active ? `Active · ${managed.count.toLocaleString()} domains` : 'The built-in block list is unavailable.');
   text('managed-details', managed ? `Categories: ${managed.categories.join(' + ')}. Last updated: ${managed.lastUpdatedAt === null ? 'bundled offline snapshot' : new Date(managed.lastUpdatedAt).toLocaleString()}. Upstream: ${managed.upstreamDate ?? 'unknown'}.` : '');
   text('managed-source', managed ? `Origin: ${managed.origin}\nUpdate: ${managed.updateStatus}\nLast attempt: ${managed.lastAttemptAt === null ? 'none' : new Date(managed.lastAttemptAt).toLocaleString()}\nSource: ${managed.sourceUrl}\nVersion: ${managed.upstreamVersion ?? 'unknown'}\nUnsupported names skipped: ${managed.ignoredNames}` : '');
   text('managed-conflicts', managed ? `Allowed sites exceptions in managed data (${managed.conflicts.length}): ${managed.conflicts.join(', ') || 'none'}.` : '');
@@ -309,11 +309,11 @@ function renderSettings(controller: AdapterView['controller'] | undefined, ready
     renderTimingEdits();
   }
   setProperty(element<HTMLButtonElement>('propose-settings'), 'disabled', busy || !ready || proposal != null);
-  text('vault-impact', !review ? 'Saved authority remains active. A verified Core review is required before confirmation.'
+  text('vault-impact', !review ? 'Checking your saved changes before confirmation.'
     : review.invalidatesAccess ? 'Applying these rules ends current temporary access requests, grants and Journeys.'
     : 'Existing waits and access keep their original timing. The new settings apply to future activity.');
   setProperty(element<HTMLButtonElement>('recover'), 'disabled', busy || ready || status === 'UNINITIALIZED' || status === 'COMMITTING');
-  text('recover', view?.startup.status === 'FAILED' ? 'Retry startup' : 'Reload and reconcile state');
+  text('recover', view?.startup.status === 'FAILED' ? 'Retry startup' : 'Recover saved rules');
   text('startup-diagnostic', view?.startup.status === 'FAILED' ? `Startup: ${view.startup.stage} · ${view.startup.reason}` : '');
   diagnosticPanel.render(view);
   const interruption = authorityInterruptionCopy(view?.authorityInterruption);
@@ -415,7 +415,7 @@ function renderReview(review: PolicyReview | null, hasProposal: boolean): void {
   if (element('vault-phase').dataset.tone !== tone) setProperty(element('vault-phase').dataset, 'tone', tone);
   text('vault-phase', review?.phase === 'WAITING' ? 'Waiting' : review?.phase === 'READY' ? 'Ready to confirm' : review?.phase === 'EXPIRED' ? 'Expired' : '');
   text('vault-summary', review ? review.phase === 'WAITING' ? 'You can leave and come back. Nothing changes until you confirm.'
-    : review.phase === 'READY' ? 'Review your changes, then confirm to apply them.' : 'Nothing changed. Cancel this proposal to start again.'
+    : review.phase === 'READY' ? 'Review your changes, then confirm to apply them.' : 'The confirmation window ended. Cancel this change to start again.'
     : hasProposal ? 'Checking your saved changes. Confirmation is unavailable.' : '');
   const key = JSON.stringify(review ? [review.proposalId, review.whitelist, review.blacklist, review.whitelistSubdomains, review.currentConfiguration, review.candidateConfiguration] : null);
   if (key === reviewKey) return;
@@ -572,9 +572,11 @@ function renderTimingEdits(): void {
   let count = 0;
   for (const field of timingFields) {
     const input = element<HTMLInputElement>(field.id), edited = config != null && input.value !== field.value(config);
-    setProperty(input.dataset, 'edited', String(edited)); if (edited) count++;
+    setProperty(input.dataset, 'edited', String(edited));
+    setProperty(element(`active-${field.id}`), 'hidden', !edited);
+    if (edited) count++;
   }
-  text('timing-edited-count', count ? `${count} ${count === 1 ? 'edited value' : 'edited values'} · active settings unchanged` : 'Active settings remain in effect until confirmation in Vault.');
+  text('timing-edited-count', count ? `${count} ${count === 1 ? 'edited value' : 'edited values'} · active settings unchanged` : '');
 }
 element('settings-form').addEventListener('input', renderTimingEdits);
 element('settings-form').addEventListener('submit', (event) => {

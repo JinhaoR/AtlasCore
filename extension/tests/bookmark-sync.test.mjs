@@ -45,8 +45,8 @@ async function setup(t,{pins=['host:example.org'],permission=true,required=false
 }
 test('site search prefill distinguishes a name from an exact URL without guessing',()=>{
   assert.deepEqual(siteSearchPrefill(' Zotero '),{name:'Zotero',hostname:''});
-  assert.deepEqual(siteSearchPrefill('https://example.org/path?q=1'),{name:'https://example.org/path?q=1',hostname:'example.org'});
-  assert.equal(siteSearchPrefill('user:pass@example.org').hostname,'');
+  assert.deepEqual(siteSearchPrefill('https://example.org/path?q=1'),{name:'',hostname:'example.org'});
+  assert.deepEqual(siteSearchPrefill('user:pass@example.org'),{name:'',hostname:''});
   assert.equal(siteSearchPrefill('example.org').hostname,'example.org');
 });
 test('popup request allowlist excludes authority commands and malformed context',()=>{

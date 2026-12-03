@@ -17,7 +17,7 @@ def verify(c,h,shot,baseline=False):
           document.querySelector('#pending-access-list').innerHTML=Array.from({length:count},(_,i)=>`<li class="temporary-row"><div class="temporary-copy"><strong class="temporary-name">Research ${i+1}</strong><span class="temporary-scope">sample.localhost</span></div><div class="temporary-actions"><button class="access-cancel">Cancel</button><button class="access-signal" data-tone="${tone}">${tone} &middot; 12:30</button></div></li>`).join('');''',count,tone)
     results={}
     assert js('return !document.querySelector("#workspace #temporary-section") && !!document.querySelector("#access-section #temporary-section");')
-    for theme in ['default','light-test','celestial','parchment']:
+    for theme in ['celestial','parchment']:
         js('const e=document.querySelector("#atlas-theme");e.value=arguments[0];e.dispatchEvent(new Event("change",{bubbles:true}));',theme)
         c.call('WebDriver:SetWindowRect',width=1752,height=1202);time.sleep(.2)
         samples=[]

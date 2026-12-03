@@ -33,9 +33,8 @@ await copyFile('../themes/ARTWORK.md', `${themeOutput}/ARTWORK.md`);
 await copyFile('../themes/shared/fonts.css', `${outdir}/ui/fonts.css`);
 await cp('../themes/shared/fonts', `${outdir}/ui/fonts`, { recursive: true });
 for (const id of themeIds) {
-  const shared = id === 'default' || id === 'light-test';
-  await copyFile(shared ? `../themes/shared/${id}.css` : `../themes/${id}/theme.css`, `${themeOutput}/${id}.css`);
-  if (!shared) await cp(`../themes/${id}/assets`, `${themeOutput}/${id}`, { recursive: true });
+  await copyFile(`../themes/${id}/theme.css`, `${themeOutput}/${id}.css`);
+  await cp(`../themes/${id}/assets`, `${themeOutput}/${id}`, { recursive: true });
 }
 const html = await readFile('src/ui/assets/index.html', 'utf8');
 const escape = value => value.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

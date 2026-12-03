@@ -1,7 +1,16 @@
 import { normalizeTarget } from '@atlas/core';
-/** Search is an editable suggestion, never a policy decision or guessed domain. */
+
+/** Only the hostname may leave the address input and enter a saved edit. */
+export function editorHostname(value: string): string {
+  const text = value.trim();
+  if (/[:/?#@\\]/.test(text)) return normalizeTarget(text)?.hostname ?? '';
+  return text.length <= 253 ? text : '';
+}
+
 export function siteSearchPrefill(query: string): { name: string; hostname: string } {
-  const name = query.trim().slice(0, 100);
-  const target = /^(https?:\/\/|[^\s/]+\.[^\s/]+)/i.test(query.trim()) ? normalizeTarget(query.trim()) : null;
-  return { name, hostname: target?.hostname ?? '' };
+  const text = query.trim();
+  const address = /[:/?#@\\]/.test(text) || /^[^\s/]+\.[^\s/]+/.test(text);
+  if (!address) return { name: text.slice(0, 100), hostname: '' };
+  const hostname = normalizeTarget(text)?.hostname ?? '';
+  return { name: '', hostname };
 }

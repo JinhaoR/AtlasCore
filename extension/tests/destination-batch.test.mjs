@@ -149,7 +149,7 @@ test('stale UI draft requires explicit reconciliation review before submission',
   const policy = f.controller.getView().snapshot.policy;
   await f.firefox.send({ kind: 'PROPOSE_POLICY', candidatePolicy: { ...policy, whitelist: [...policy.whitelist, 'elsewhere.example'] } });
   const p = f.controller.getView().snapshot.vaultState.pendingProposal; f.clock.time = p.readyAt; await f.firefox.send({ kind: 'CONFIRM_POLICY', proposalId: p.id });
-  f.sites.render(true); await f.flush(); await f.submit(); assert.equal(f.proposals(), 0); assert.match(f.el('destination-draft-stale').textContent, /policy changed/i);
+  f.sites.render(true); await f.flush(); await f.submit(); assert.equal(f.proposals(), 0); assert.match(f.el('destination-draft-stale').textContent, /saved sites changed/i);
   f.el('reconcile-destination-draft').fire('click'); await f.flush(); assert.equal(f.sites.session().value.draft.baseline.policyRevision, 0);
   f.el('accept-draft-reconciliation').fire('click'); await f.flush(); assert.equal(f.sites.session().value.draft.baseline.policyRevision, 1);
   await f.submit(); assert.equal(f.proposals(), 1); assert.ok(f.controller.getView().snapshot.vaultState.pendingProposal.candidatePolicy.whitelist.includes('elsewhere.example'));
@@ -296,7 +296,7 @@ test('actual staged editor updates an addition and removal cancels it without a 
 test('an invalid candidate conflict is shown beside items and cannot submit', async t => {
   const f = await sitesFixture(t); await add(f, 'one.example'); f.el('add-site').fire('click'); f.el('site-name').value = 'Two';
   f.el('site-hostname').value = 'two.example'; f.el('site-extra').value = 'one.example'; await f.stage(); await f.submit();
-  assert.equal(f.proposals(), 0); assert.match(f.el('destination-draft-conflicts').children[0].textContent, /also belongs/);
+  assert.equal(f.proposals(), 0); assert.match(f.el('destination-draft-conflicts').children[0].textContent, /appears in more than one site/);
   assert.equal(f.el('submit-destination-draft').disabled, true); await f.flush();
 });
 test('mixed-display failure after commit survives restart without automatic retry or stale metadata activation', async t => {
