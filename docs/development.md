@@ -4,7 +4,8 @@ Use Node 24, the locked dependencies and the existing two packages. No new test
 framework is needed. `extension/dist` and `packages/core/dist` are generated and
 tracked; do not edit them by hand. Never use a signed release directory as output.
 
-See the [repository ownership and cleanup audit](repository-cleanup.md).
+See the [developer guide](README.md) for repository ownership and the
+[image gallery](screenshots/README.md) for screenshots and artwork.
 Theme source lives at repository root; the build preserves Firefox runtime URLs.
 
 ## Find the change
@@ -78,7 +79,7 @@ archive/hash checks or required native release tests.
 
 ## Native work and measurement
 
-Current native theme and Add Site checks use the retained signed 0.2.8:
+Run the relevant native checks against a development build in a disposable profile.
 
 ```text
 python extension/scripts/firefox_compact_home.py --theme-prototypes-only
@@ -86,8 +87,15 @@ python extension/scripts/firefox_compact_home.py --site-checkbox-only
 python extension/scripts/firefox_compact_home.py --hostname-validation-only --signed-baseline 0.3.1
 python extension/scripts/firefox-e2e.py --clock-recovery-only --addon-dir extension/dist
 python extension/scripts/firefox-e2e.py --site-workflow-only --addon-dir extension/dist
+python extension/scripts/firefox-e2e.py --settings-only --addon-dir extension/dist
 python extension/scripts/firefox-e2e.py --release-upgrade-only --release-baseline-version 0.2.8 --addon-dir extension/dist
 ```
+
+The Settings scenario uses retained signed 0.3.4 beneath the development overlay
+so Firefox keeps the extension origin across a full process restart. It captures
+all seven pages in both themes and exercises timing confirmation, bookmark
+reconnection, named shortcuts, bundled-site recovery and diagnostic export.
+The [screenshot gallery](screenshots/README.md#settings) contains the reviewed captures.
 
 The hostname-validation scenario copies compiled Core modules into its disposable
 add-on only. It combines synthetic 1,596-Journey/8-request/49-grant storage with
@@ -102,7 +110,10 @@ old latch. Core fake-time tests cover restart checkpoints, fixed terms and fault
 during catch-up; the native clock probe does not identify the user's OS trigger.
 
 The site-workflow scenario uses the real Add Site/review/Vault controls and real
-waiting period in an isolated profile. It checks both themes, narrow/zoomed layout,
+waiting period in an isolated profile. Add three sites to one batch, open another
+site between additions, reload with both a staged batch and an unfinished edit,
+then review and explicitly confirm. The scenario also checks category icons,
+context-menu keyboard focus, both themes, narrow/zoomed layout,
 idle node identity/geometry, history/reload, explicit confirmation, cancellation
 and the separate Settings origin. `--site-workflow-baseline` records the prior
 directory-to-Settings workflow against a preserved runtime. No private user data
@@ -124,7 +135,7 @@ coverage is in `curated-scopes.test.mjs`; see [the contract](curated-subdomains.
 0.2.2` checks the current rendering polish in a disposable Firefox profile.
 `--polish-baseline` reads `.tools/ui-polish/checkpoint.zip`. It instruments only its
 copied runtime: first-frame rectangles, render work, retained DOM, countdown
-transitions and reload routes. See [results](evidence/ui-polish/README.md).
+transitions and reload routes. See [results](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/ui-polish/README.md).
 
 `--startup-layout-only --addon-dir <runtime>` exercises the
 [0.2.1 repair](startup-layout-0.2.1.md). The harness copies that runtime into its

@@ -4,8 +4,10 @@ import { defaultCategoryIcon } from './category-icons.js';
 
 /** Local drag evidence only. Ordering still requires acknowledged layout persistence. */
 export function initializeHomeShortcuts(primary: HTMLElement, select: (key: string) => void,
-  reorder: (key: string, target: string) => void | Promise<void> = () => {}, controls = 'sites-list') {
+  reorder: (key: string, target: string) => void | Promise<void> = () => {}, controls = 'sites-list',
+  wrap?: (button: HTMLButtonElement, key: string, label: string) => HTMLElement) {
   const buttons = new Map<string, HTMLButtonElement>();
+  const tiles = new Map<string, HTMLElement>();
   let keys: string[] = [], suppressClick = false, movable = false;
   let ghost: HTMLElement | null = null;
   let settling = false;
@@ -16,7 +18,8 @@ export function initializeHomeShortcuts(primary: HTMLElement, select: (key: stri
     const previous = drag; drag = null;
     if (previous?.source.hasPointerCapture?.(previous.id)) previous.source.releasePointerCapture(previous.id);
     ghost?.remove(); ghost = null;
-    for (const button of buttons.values()) { setAttribute(button, 'data-dragging', null); if (reset) button.style.removeProperty('transform'); }
+    for (const button of buttons.values()) setAttribute(button, 'data-dragging', null);
+    if (reset) for (const tile of tiles.values()) tile.style.removeProperty('transform');
   }
   primary.addEventListener('pointermove', event => {
     if (!drag || event.pointerId !== drag.id || !movable) return;
@@ -36,7 +39,7 @@ export function initializeHomeShortcuts(primary: HTMLElement, select: (key: stri
     else if (event.clientY > bounds.bottom - 28) primary.scrollTop += 12;
     // Slot geometry comes from layout offsets, never animated/transformed cards.
     // The original DOM order and pointer capture stay intact until the save.
-    const slots = keys.map(key => { const b = buttons.get(key)!; return { key, x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight }; });
+    const slots = keys.map(key => { const b = tiles.get(key)!; return { key, x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight }; });
     const origin = primary.getBoundingClientRect();
     const x = event.clientX - origin.left + primary.scrollLeft, y = event.clientY - origin.top + primary.scrollTop;
     const inside = event.clientX >= bounds.left && event.clientX <= bounds.right && event.clientY >= bounds.top && event.clientY <= bounds.bottom;
@@ -46,7 +49,7 @@ export function initializeHomeShortcuts(primary: HTMLElement, select: (key: stri
     order.splice(from, 1); order.splice(to, 0, drag.key);
     for (const [index, key] of order.entries()) {
       const old = slots.find(s => s.key === key)!, next = slots[index]!;
-      buttons.get(key)!.style.transform = `translate(${next.x-old.x}px, ${next.y-old.y}px)`;
+      tiles.get(key)!.style.transform = `translate(${next.x-old.x}px, ${next.y-old.y}px)`;
     }
   });
   primary.addEventListener('pointerup', event => {
@@ -57,11 +60,11 @@ export function initializeHomeShortcuts(primary: HTMLElement, select: (key: stri
     settling = true; clearDrag(false);
     void Promise.resolve(reorder(key, target)).finally(() => {
       settling = false;
-      for (const button of buttons.values()) { button.style.transition = 'none'; button.style.removeProperty('transform'); }
+      for (const button of tiles.values()) { button.style.transition = 'none'; button.style.removeProperty('transform'); }
       render(...latest);
       // Commit layout and transform removal together, without animating back to zero.
       void primary.offsetWidth;
-      for (const button of buttons.values()) button.style.removeProperty('transition');
+      for (const button of tiles.values()) button.style.removeProperty('transition');
     });
   });
   primary.addEventListener('pointercancel', () => clearDrag());
@@ -102,6 +105,8 @@ export function initializeHomeShortcuts(primary: HTMLElement, select: (key: stri
           const target = keys[keys.indexOf(key) + offset]; if (target) reorder(key, target);
         });
         buttons.set(key, button);
+        const tile = wrap?.(button, key, label) ?? button;
+        tile.dataset.categoryKey = key; tiles.set(key, tile);
       }
       setAttribute(button.querySelector('use')!, 'href', `#icon-${group.dataset.icon ?? defaultCategoryIcon(label)}`);
       setProperty(button.querySelector('span')!, 'textContent', label);
@@ -112,16 +117,16 @@ export function initializeHomeShortcuts(primary: HTMLElement, select: (key: stri
       }
       setAttribute(button, 'data-reorderable', String(movable));
       setProperty(button, 'title', `${label} · Drag to reorder, or use Alt + arrow keys`);
-      setAttribute(button, 'aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight');
+      setAttribute(button, 'aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight' + (wrap ? ' Shift+F10' : ''));
       setAttribute(button, 'aria-label', `${key === selected ? 'Close' : 'Explore'} ${label} category`);
       setAttribute(button, 'aria-expanded', String(key === selected));
       setAttribute(button, 'aria-controls', controls);
       setAttribute(button, 'aria-pressed', String(key === selected));
-      return button;
+      return tiles.get(key)!;
     });
     if (!drag?.active) reconcileChildren(primary, nodes);
-    if (focused?.isConnected && nodes.includes(focused as HTMLButtonElement) && document.activeElement === document.body) focused.focus({ preventScroll: true });
-    for (const [key] of buttons) if (!keys.includes(key)) buttons.delete(key);
+    if (focused?.isConnected && primary.contains(focused) && document.activeElement === document.body) focused.focus({ preventScroll: true });
+    for (const [key] of buttons) if (!keys.includes(key)) { buttons.delete(key); tiles.delete(key); }
   }
   return render;
 }

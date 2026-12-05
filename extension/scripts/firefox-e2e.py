@@ -123,6 +123,7 @@ def main():
     parser.add_argument("--storage-reliability-only", action="store_true", help="Exercise real IndexedDB abort recovery and conservative storage failures in a disposable profile")
     parser.add_argument("--clock-recovery-only", action="store_true", help="Exercise clock rollback and catch-up with the real timer in a disposable profile")
     parser.add_argument("--site-workflow-only", action="store_true", help="Exercise Add Site, compact review and Vault in an isolated profile")
+    parser.add_argument("--settings-only", action="store_true", help="Exercise Settings, capture both themes and verify saved values after restarting Firefox")
     parser.add_argument("--site-workflow-baseline", action="store_true", help="Record the prior Add Site and Vault navigation")
     parser.add_argument("--clock-recovery-baseline", action="store_true", help="With --clock-recovery-only, reproduce the old permanent clock latch")
     parser.add_argument("--storage-baseline", action="store_true", help="Record the preserved release's sticky storage failure without expecting automatic recovery")
@@ -341,6 +342,11 @@ def main():
         "toolkit.telemetry.reportingpolicy.firstRun": False,
         "extensions.webextensions.uuids": json.dumps({ADDON_ID: UUID}),
     }
+    if arguments.settings_only:
+        downloads = run / 'downloads'
+        downloads.mkdir()
+        preferences.update({'browser.download.folderList': 2, 'browser.download.dir': str(downloads),
+                            'browser.download.useDownloadDir': True})
     if arguments.subdomain_scope_only:
         # Reserved fixture domains resolve to loopback in this disposable profile
         # only. Do not change DNS or permissions in a user's Firefox installation.
@@ -370,10 +376,13 @@ def main():
             assert session['capabilities']['acceptInsecureCerts'], 'synthetic HTTPS fixture capability'
         version = session["capabilities"]["browserVersion"]
         client.call("WebDriver:SetWindowRect", width=1280, height=1100)
-        if arguments.destination_batch_only or arguments.home_organization_only or arguments.curated_upgrade_only or arguments.whitelist_removal_only or arguments.release_upgrade_only or arguments.startup_layout_only:
+        needs_restart = arguments.destination_batch_only or arguments.home_organization_only or arguments.curated_upgrade_only or arguments.whitelist_removal_only or arguments.release_upgrade_only or arguments.startup_layout_only or arguments.settings_only
+        if needs_restart:
             # A permanent signed baseline preserves the same origin across full process
             # restarts. Development overlays run only in this disposable profile.
-            if arguments.startup_layout_only:
+            if arguments.settings_only:
+                baseline_version = '0.3.4'
+            elif arguments.startup_layout_only:
                 baseline_version = '0.2.0'
             elif arguments.release_upgrade_only:
                 baseline_version = arguments.release_baseline_version
@@ -581,7 +590,7 @@ def main():
             (run / 'result.json').write_text(json.dumps({'firefox': version, **result}, indent=2), encoding='utf-8')
             print(f'Artifacts: {run}', flush=True)
             return
-        if arguments.destination_batch_only or arguments.home_organization_only or arguments.curated_upgrade_only or arguments.whitelist_removal_only or arguments.release_upgrade_only or arguments.startup_layout_only:
+        if needs_restart:
             def restart_batch_browser(overlay=True):
                 nonlocal process, client, ui_handle
                 client.call('Marionette:Quit', flags=['eForceQuit'])
@@ -604,7 +613,10 @@ def main():
                 wait_for(lambda: client.script('return location.href.split(/#/,1)[0]===arguments[0] && document.readyState==="complete";', UI_URL), 'restarted development UI')
                 ui_handle = handle
                 return client, handle
-            if arguments.startup_layout_only:
+            if arguments.settings_only:
+                from firefox_settings import run_settings
+                result = run_settings(client, wait_for, run, restart_batch_browser, port, configure_policy)
+            elif arguments.startup_layout_only:
                 from firefox_startup_layout import run_startup_layout
                 result = run_startup_layout(client, ui_handle, UI_URL, port, wait_for, run, restart_batch_browser, arguments.startup_layout_baseline)
             elif arguments.release_upgrade_only:

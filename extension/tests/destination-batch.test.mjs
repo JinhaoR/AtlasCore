@@ -164,7 +164,7 @@ test('one complete mixed batch commits through one unchanged Vault wait and cann
   const f = await sitesFixture(t), initial = structuredClone(f.controller.getView().snapshot);
   for (const host of ['one.example', 'two.example', 'three.example']) await add(f, host);
   for (const host of ['four.example', 'five.example']) await add(f, host, 'BLACKLIST');
-  f.el('sites-list').children.find(n => n.dataset.destinationId === 'host:blocked.example').fire('click'); f.el('remove-site').fire('click'); await f.flush();
+  f.el('sites-list').children.find(n => n.dataset.destinationId === 'host:blocked.example').children[1].click(); f.el('remove-site').fire('click'); await f.flush();
   f.edit(); f.el('site-name').value = 'Renamed root'; f.el('site-category').value = 'Books'; f.el('site-pin').checked = true; await f.stage();
   assert.deepEqual(f.controller.getView().snapshot, initial); assert.equal(f.proposals(), 0); await f.submit(); assert.equal(f.proposals(), 1);
   const pending = f.controller.getView().snapshot.vaultState.pendingProposal;
@@ -337,7 +337,7 @@ test('removing an explicit Blacklist rule never removes the separate managed den
   const { compileManagedBlacklist } = await import('@atlas/core');
   const managed = compileManagedBlacklist(['blocked.example']);
   const f = await sitesFixture(t, { managedBlacklist: () => managed });
-  f.el('sites-list').children.find(n => n.dataset.destinationId === 'host:blocked.example').fire('click'); f.el('remove-site').fire('click'); await f.flush(); await f.submit(); await f.confirm();
+  f.el('sites-list').children.find(n => n.dataset.destinationId === 'host:blocked.example').children[1].click(); f.el('remove-site').fire('click'); await f.flush(); await f.submit(); await f.confirm();
   assert.equal(f.controller.getView().snapshot.policy.blacklist.includes('blocked.example'), false);
   const opened = await f.firefox.send({ kind: 'OPEN_DESTINATION', url: 'https://blocked.example/' });
   assert.equal((await f.firefox.visit(opened.tabId, 'https://blocked.example/')).cancel, true);

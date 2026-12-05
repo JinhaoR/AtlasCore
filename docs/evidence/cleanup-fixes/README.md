@@ -1,6 +1,6 @@
 # Cleanup and Add Site checks
 
-Current scope and removal rationale: [cleanup report](../../repository-cleanup.md).
+Current scope and removal rationale: [cleanup report](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/repository-cleanup.md).
 All native runs used Firefox 160.0, isolated profiles and synthetic data.
 
 | Check | Result |
@@ -15,10 +15,10 @@ All native runs used Firefox 160.0, isolated profiles and synthetic data.
 
 Inspected final screenshots:
 
-- [Parchment Home](parchment-home.png)
-- [Celestial Home](celestial-home.png)
-- [Plain All Sites](parchment-categories.png)
-- [GitHub Pages scope explanation](add-site.png)
+- [Parchment Home](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/cleanup-fixes/parchment-home.png)
+- [Celestial Home](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/cleanup-fixes/celestial-home.png)
+- [Plain All Sites](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/cleanup-fixes/parchment-categories.png)
+- [GitHub Pages scope explanation](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/cleanup-fixes/add-site.png)
 
 The initial native reproduction confirmed that `github.io` is intentionally
 ineligible while a registered tenant hostname accepts the real pointer click.

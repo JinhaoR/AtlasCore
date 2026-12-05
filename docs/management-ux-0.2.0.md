@@ -123,24 +123,7 @@ are included. The native Firefox window minimum was 500 pixels at 100% zoom;
 200% zoom additionally exercised 250 CSS-pixel layouts. This is not a claim of a
 360-pixel native outer window.
 
-- [Directory](evidence/management-ux-0.2.0/directory.png),
-  [editor](evidence/management-ux-0.2.0/edit.png),
-  [narrow editor](evidence/management-ux-0.2.0/narrow-edit.png).
-- [Complete review](evidence/management-ux-0.2.0/review.png),
-  [visible save failure](evidence/management-ux-0.2.0/save-failure.png).
-- [Vault waiting](evidence/management-ux-0.2.0/vault-waiting.png),
-  [ready](evidence/management-ux-0.2.0/vault-ready.png),
-  [completed](evidence/management-ux-0.2.0/vault-completed.png).
-- [Edited Settings](evidence/management-ux-0.2.0/settings-edited.png),
-  [unavailable-state diagnostics](evidence/management-ux-0.2.0/visual-diagnostics.png).
-- [Home](evidence/management-ux-0.2.0/visual-home.png),
-  [category workspace](evidence/management-ux-0.2.0/visual-category.png),
-  [additional pins](evidence/management-ux-0.2.0/visual-home-more-pins.png).
-
-For comparison, the preserved checkpoint renders the earlier
-[directory](evidence/management-ux-0.2.0/before-directory.png),
-[Settings](evidence/management-ux-0.2.0/before-settings.png) and
-[Vault](evidence/management-ux-0.2.0/before-vault.png).
+[Archived Firefox screenshots](https://github.com/JinhaoR/AtlasCore/tree/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/management-ux-0.2.0).
 
 The matched six-pin Home → Directory → Home check (12 samples, next animation
 frame) recorded a 9 ms median in both the checkpoint and redesigned UI. Both

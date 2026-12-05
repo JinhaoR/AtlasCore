@@ -55,11 +55,10 @@
       const message = state?.enabled ? labels[state.issue] : "Connect your Firefox toolbar and Atlas pins.";
       setProperty(el("bookmark-sync-status"), "textContent", message);
       setProperty(el("bookmark-sync-warning"), "hidden", true);
-      for (const id of ["settings-connect-bookmarks"]) {
-        const connected = state?.enabled && state.scope === "toolbar";
-        setProperty(el(id), "textContent", connected && state.issue !== "NONE" ? "Bookmarks need attention" : connected ? "Firefox bookmarks" : "Connect Firefox bookmarks");
-        setProperty(el(id), "title", connected ? "Manage bookmark connection" : "Sync toolbar bookmarks and Atlas pins. Unpinning deletes the synchronized toolbar bookmarks; folders are untouched.");
-      }
+      const connected = state?.enabled && state.scope === "toolbar";
+      const connection = el("settings-connect-bookmarks");
+      setProperty(connection, "textContent", connected && state.issue !== "NONE" ? "Bookmarks need attention" : connected ? "Manage bookmark connection" : "Connect Firefox bookmarks");
+      setProperty(connection, "title", connected ? "Manage bookmark connection" : "Sync toolbar bookmarks and Atlas pins. Unpinning deletes the synchronized toolbar bookmarks; folders are untouched.");
       setProperty(el("grant-bookmark-permission"), "hidden", !!state?.enabled && state.scope === "toolbar" && state.issue !== "PERMISSION" && state.issue !== "ROOT_MISSING");
       setProperty(el("sync-ongoing-warnings"), "textContent", state?.warnings.join(" ") ?? "");
       setProperty(el("bookmark-sync-warning-text"), "textContent", state?.issue === "NONE" && state.warnings.length ? "Some Firefox entries are not included in Atlas shortcuts." : message);
@@ -114,7 +113,8 @@
       trigger?.focus({ preventScroll: true });
     }
     function connect() {
-      const permission = browser.permissions.request({ permissions: ["bookmarks"] });
+      const bookmarks = { permissions: ["bookmarks"] };
+      const permission = browser.runtime.getManifest().permissions?.includes("bookmarks") ? browser.permissions.contains(bookmarks) : browser.permissions.request(bookmarks);
       void action(async () => {
         if (!await permission) {
           open();
@@ -4085,8 +4085,9 @@
 
   // src/ui/home-shortcuts.ts
   function initializeHomeShortcuts(primary, select, reorder = () => {
-  }, controls = "sites-list") {
+  }, controls = "sites-list", wrap) {
     const buttons = /* @__PURE__ */ new Map();
+    const tiles = /* @__PURE__ */ new Map();
     let keys = [], suppressClick = false, movable = false;
     let ghost = null;
     let settling = false;
@@ -4099,10 +4100,8 @@
       if (previous?.source.hasPointerCapture?.(previous.id)) previous.source.releasePointerCapture(previous.id);
       ghost?.remove();
       ghost = null;
-      for (const button of buttons.values()) {
-        setAttribute(button, "data-dragging", null);
-        if (reset) button.style.removeProperty("transform");
-      }
+      for (const button of buttons.values()) setAttribute(button, "data-dragging", null);
+      if (reset) for (const tile of tiles.values()) tile.style.removeProperty("transform");
     }
     primary.addEventListener("pointermove", (event) => {
       if (!drag || event.pointerId !== drag.id || !movable) return;
@@ -4131,7 +4130,7 @@
       if (event.clientY < bounds.top + 28) primary.scrollTop -= 12;
       else if (event.clientY > bounds.bottom - 28) primary.scrollTop += 12;
       const slots = keys.map((key2) => {
-        const b = buttons.get(key2);
+        const b = tiles.get(key2);
         return { key: key2, x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight };
       });
       const origin = primary.getBoundingClientRect();
@@ -4145,7 +4144,7 @@
       order.splice(to, 0, drag.key);
       for (const [index, key2] of order.entries()) {
         const old = slots.find((s) => s.key === key2), next = slots[index];
-        buttons.get(key2).style.transform = `translate(${next.x - old.x}px, ${next.y - old.y}px)`;
+        tiles.get(key2).style.transform = `translate(${next.x - old.x}px, ${next.y - old.y}px)`;
       }
     });
     primary.addEventListener("pointerup", (event) => {
@@ -4159,13 +4158,13 @@
       clearDrag(false);
       void Promise.resolve(reorder(key2, target)).finally(() => {
         settling = false;
-        for (const button of buttons.values()) {
+        for (const button of tiles.values()) {
           button.style.transition = "none";
           button.style.removeProperty("transform");
         }
         render2(...latest);
         void primary.offsetWidth;
-        for (const button of buttons.values()) button.style.removeProperty("transition");
+        for (const button of tiles.values()) button.style.removeProperty("transition");
       });
     });
     primary.addEventListener("pointercancel", () => clearDrag());
@@ -4222,6 +4221,9 @@
             if (target) reorder(key2, target);
           });
           buttons.set(key2, button);
+          const tile = wrap?.(button, key2, label) ?? button;
+          tile.dataset.categoryKey = key2;
+          tiles.set(key2, tile);
         }
         setAttribute(button.querySelector("use"), "href", `#icon-${group.dataset.icon ?? defaultCategoryIcon(label)}`);
         setProperty(button.querySelector("span"), "textContent", label);
@@ -4236,16 +4238,19 @@
         }
         setAttribute(button, "data-reorderable", String(movable));
         setProperty(button, "title", `${label} \xB7 Drag to reorder, or use Alt + arrow keys`);
-        setAttribute(button, "aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight");
+        setAttribute(button, "aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight" + (wrap ? " Shift+F10" : ""));
         setAttribute(button, "aria-label", `${key2 === selected2 ? "Close" : "Explore"} ${label} category`);
         setAttribute(button, "aria-expanded", String(key2 === selected2));
         setAttribute(button, "aria-controls", controls);
         setAttribute(button, "aria-pressed", String(key2 === selected2));
-        return button;
+        return tiles.get(key2);
       });
       if (!drag?.active) reconcileChildren(primary, nodes);
-      if (focused?.isConnected && nodes.includes(focused) && document.activeElement === document.body) focused.focus({ preventScroll: true });
-      for (const [key2] of buttons) if (!keys.includes(key2)) buttons.delete(key2);
+      if (focused?.isConnected && primary.contains(focused) && document.activeElement === document.body) focused.focus({ preventScroll: true });
+      for (const [key2] of buttons) if (!keys.includes(key2)) {
+        buttons.delete(key2);
+        tiles.delete(key2);
+      }
     }
     return render2;
   }
@@ -4357,7 +4362,7 @@
     "selectASiteToInspectIts": "Choose a site to open it, pin it to Home, or make changes.",
     "currentSite": "CURRENT SITE",
     "editSite": "Edit site",
-    "stageRemoval": "Remove site\u2026",
+    "stageRemoval": "Remove site",
     "addASite": "Add a site",
     "display": "Display",
     "name": "Name",
@@ -4383,18 +4388,16 @@
     "restoreAsEditableDraft": "Restore for editing",
     "keepCurrentDisplayDetails": "Keep current display details",
     "timingFriction": "Waiting times",
-    "homeCategories": "Pins & category icons",
+    "bookmarksAndShortcuts": "Bookmarks & shortcuts",
     "vault": "Vault",
     "managedBlocking": "Built-in block list",
     "diagnostics": "Diagnostics",
-    "aFrozenChangeIsWaitingIn": "A change is waiting in Vault.",
-    "reviewProposal": "View change",
     "text": "\u2192",
     "protected": "Protected",
     "changesWaitUnderYourCurrentVault": "New times apply after you confirm in Vault. Existing waits keep their deadlines.",
     "temporaryAccess": "Temporary access",
     "waitingPeriod": "Waiting period",
-    "seconds": "seconds",
+    "startWaitingPeriod": "Start waiting period",
     "confirmationWindow": "Confirmation window",
     "accessDuration": "Access duration",
     "vaultProtection": "Vault protection",
@@ -4403,15 +4406,14 @@
     "maximumHops": "Maximum hops",
     "connectYourToolbarBookmarksAndAtlas": "Firefox toolbar bookmarks and folders appear on your compass. Folder contents stay managed in Firefox.",
     "connectFirefoxBookmarks": "Connect Firefox bookmarks",
-    "advancedPinEditing": "Advanced pin editing",
-    "editAtlasShortcuts": "Edit Atlas shortcuts",
+    "namedShortcuts": "Named shortcuts",
+    "editAtlasShortcuts": "Edit named shortcuts",
     "categories2": "Categories",
     "noCategoriesAreAvailableYet": "No categories are available yet.",
     "retryCategoryOrder": "Retry category order",
     "loadSavedLayout": "Load saved layout",
     "retryCategoryIcons": "Retry category icons",
     "loadSavedIcons": "Load saved icons",
-    "stevenblack": "StevenBlack",
     "loadingTheBundledBlockingList": "Loading the bundled blocking list\u2026",
     "sourceAndUpdateDetails": "Source and update details",
     "temporaryAccessAndJourneyCannotOverride": "Temporary access and Journey cannot override this list. An exact allowed-site entry overrides a managed entry. Additional subdomains remain subject to managed blocking; your own blocked-site rules always win.",
@@ -4419,11 +4421,8 @@
     "reloadKeepsYourSavedPolicyRecovery": "If Atlas cannot load your sites, recover your saved rules here.",
     "reloadAndReconcileState": "Recover saved rules",
     "bundledSiteCollection": "Bundled site collection",
-    "curatedUpdatesRetainYourSavedSites": "Curated updates retain your saved sites and manual Blocked sites.",
-    "addCuratedSites": "Add curated sites",
-    "navigationDiagnostics": "Navigation diagnostics",
-    "localLast200Events": "Local \xB7 last 200 events",
-    "navigationHostnamesClearOnRestartSanitized": "Navigation hostnames clear on restart. Sanitized runtime faults from the latest incident remain available after restart. Exports include visited hostnames; review them before sharing.",
+    "addCuratedSites": "Review missing sites",
+    "navigationHostnamesClearOnRestartSanitized": "The last 200 navigation events are kept on this device. Hostnames clear on restart. The latest fault report can survive a restart. Exports include visited hostnames.",
     "scope": "Scope",
     "selectedTab": "Selected tab",
     "allTabs": "All tabs",
@@ -5464,8 +5463,6 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
     runtimeDiagnostic.id = "runtime-diagnostic";
     runtimeDiagnostic.className = "note";
     element3("diagnostics").append(runtimeDiagnostic);
-    element3("diagnostics").append(element3("startup-diagnostic"));
-    element3("diagnostics").append(element3("action-diagnostic"));
     function refresh() {
       if (disposed2 || document.hidden || !options.visible() || !element3("diagnostics").open) {
         ++diagnosticEpoch;
@@ -5992,7 +5989,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
   var same6 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   function initializeHomeOrganization(changed, repository = () => openHomeLayoutRepository()) {
     let session = null, catalog = [], verified = false;
-    let failed = false, opening = false, disposed2 = false, rowsKey = "";
+    let failed = false, opening = false, disposed2 = false;
     let storage = null;
     let ordering = null, orderFailed = false;
     async function openOrder() {
@@ -6043,7 +6040,6 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
         if (!disposed2) changed();
       }
     }
-    let deferredFocus = null;
     async function open() {
       if (opening || disposed2) return;
       opening = true;
@@ -6090,56 +6086,6 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       setProperty(el4("category-order-message"), "textContent", ordering?.conflict ? "Another window saved a newer order. Your change is retained; load the saved order to reconcile." : "Category order could not be saved or verified. Your change is retained; retry.");
       setProperty(el4("retry-category-order"), "hidden", !!ordering?.conflict);
       setProperty(el4("reload-category-order"), "hidden", !ordering?.conflict);
-      const focus = document.activeElement;
-      const focusCategory = focus?.closest("[data-layout-category]")?.dataset.layoutCategory;
-      const focusAction = focus?.dataset.layoutAction;
-      const working = session?.requested() ?? layout(), available = new Map(catalog.map((c) => [c.key, c]));
-      const categories = working.categories.filter((c) => available.has(c.key));
-      const iconChoices = icons?.draft ?? icons?.saved?.value;
-      const key2 = JSON.stringify([categories, iconChoices]);
-      if (key2 !== rowsKey) {
-        rowsKey = key2;
-        const list = el4("home-layout-list"), focus2 = document.activeElement;
-        const category = focus2?.closest("[data-layout-category]")?.dataset.layoutCategory;
-        const action = focus2?.dataset.layoutAction;
-        const existing = new Map([...list.children].map((n) => [n.dataset.layoutCategory, n]));
-        const rows = categories.map((c) => {
-          const row = existing.get(c.key) ?? document.createElement("li");
-          setProperty(row.dataset, "layoutCategory", c.key);
-          if (!row.children.length) {
-            const label = document.createElement("span");
-            label.className = "layout-category-name";
-            const choice = document.createElement("button");
-            choice.type = "button";
-            choice.className = "category-icon-choice";
-            choice.dataset.layoutAction = "ICON";
-            choice.setAttribute("aria-haspopup", "dialog");
-            choice.append(icon("category"));
-            choice.addEventListener("click", () => pickIcon(choice, row.dataset.layoutCategory, choice.dataset.icon ?? ""));
-            row.append(choice, label);
-          }
-          setProperty(row.querySelector(".layout-category-name"), "textContent", c.label);
-          const chosenIcon = iconChoices?.entries.find((e) => e.key === c.key)?.icon;
-          setAttribute(row.querySelector("use"), "href", `#icon-${chosenIcon ?? defaultCategoryIcon(c.label)}`);
-          const picker = row.querySelector(".category-icon-choice");
-          setProperty(picker.dataset, "icon", chosenIcon ?? "");
-          setAttribute(picker, "aria-label", `Choose icon for ${c.label}`);
-          setProperty(picker, "title", `Choose icon for ${c.label}`);
-          return row;
-        });
-        list.replaceChildren(...rows);
-        if (category && action) rows.find((r) => r.dataset.layoutCategory === category)?.querySelector(`[data-layout-action="${action}"]`)?.focus({ preventScroll: true });
-      }
-      const locked = !session?.saved || session.busy || session.conflict || session.failure === "UNAVAILABLE";
-      if (locked && session?.busy || icons?.busy) {
-        if (focusCategory && focusAction) deferredFocus = { category: focusCategory, action: focusAction };
-      }
-      for (const row of el4("home-layout-list").children) {
-        const category = available.get(row.dataset.layoutCategory);
-        setProperty(row.querySelector(".category-icon-choice"), "disabled", !icons?.saved || icons.busy || icons.conflict || icons.failure === "UNAVAILABLE");
-        setProperty(row, "title", `${category?.count ?? 0} allowed sites${category?.count === 0 ? " \xB7 no Home row while empty" : ""}`);
-        for (const input2 of row.querySelectorAll("input")) setProperty(input2, "disabled", locked);
-      }
       const draft = session?.draft != null;
       const unavailable = failed || session?.failure === "UNAVAILABLE";
       const message = session?.conflict ? "Another Atlas page saved a newer layout. Your arrangement is retained here. Load the saved layout before making further changes." : unavailable ? "Home preferences could not be verified. Saved policy is unaffected. Retry loading preferences." : session?.failure ? "Your arrangement is not verified as saved. It is retained in this page; retry before closing the page. Home still uses the acknowledged layout." : session?.busy ? session.draft ? "Saving Home layout\u2026" : "Loading Home preferences\u2026" : draft ? "Your arrangement is awaiting a verified save. Home still uses the acknowledged layout." : session?.saved ? "Category order saved. Hidden categories remain in All sites and search; pins are unchanged." : "Loading Home preferences\u2026";
@@ -6150,22 +6096,11 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       setProperty(el4("retry-home-layout"), "disabled", opening || session?.busy === true || session?.conflict === true);
       setProperty(el4("load-saved-home-layout"), "hidden", !session?.conflict);
       setProperty(el4("load-saved-home-layout"), "disabled", session?.busy === true);
-      setProperty(el4("home-layout-empty"), "hidden", categories.length > 0);
       const iconMessage = icons?.conflict ? "Another Atlas page saved newer icons. Your choices are retained here. Load saved icons to reconcile." : iconOpenFailed || icons?.failure === "UNAVAILABLE" ? "Category icons could not be loaded. Retry; saved order and access rules are unchanged." : icons?.failure ? "Icon changes are not verified as saved. Your choices are retained here; retry before closing." : icons?.busy ? "Saving category icon\u2026" : icons?.saved ? "Icons save automatically. Automatic uses the category name." : "Loading category icons\u2026";
       renderFeedback(el4("category-icon-status"), { message: icons?.conflict || icons?.failure || iconOpenFailed ? iconMessage : "", tone: iconOpenFailed || icons?.failure || icons?.conflict ? "error" : "status" });
       setProperty(el4("retry-category-icons"), "hidden", !iconOpenFailed && !icons?.failure);
       setProperty(el4("retry-category-icons"), "disabled", iconsOpening || icons?.busy === true || icons?.conflict === true);
       setProperty(el4("load-saved-category-icons"), "hidden", !icons?.conflict);
-      if (!locked && !icons?.busy) {
-        if (document.activeElement === document.body || document.activeElement === el4("home-settings")) {
-          if (deferredFocus && !el4("home-settings").closest("[hidden]")) {
-            const row = [...el4("home-layout-list").children].find((n) => n.dataset.layoutCategory === deferredFocus.category);
-            const target = row?.querySelector(`[data-layout-action="${deferredFocus.action}"]`);
-            (target?.disabled ? row?.querySelector("input") : target)?.focus({ preventScroll: true });
-          }
-        }
-        deferredFocus = null;
-      }
     }
     el4("retry-home-layout").addEventListener("click", () => {
       void (async () => {
@@ -6201,7 +6136,13 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     });
     window.addEventListener("pagehide", () => ordering?.repository.close());
     const initialized = Promise.all([open(), openIcons(), openOrder()]);
+    const canChooseIcon = () => !!icons?.saved && !icons.busy && !icons.conflict && icons.failure !== "UNAVAILABLE";
+    function chooseIcon(button, key2) {
+      if (canChooseIcon()) pickIcon(button, key2, (icons?.draft ?? icons?.saved?.value)?.entries.find((entry) => entry.key === key2)?.icon ?? "");
+    }
     return {
+      canChooseIcon,
+      chooseIcon,
       observe,
       layout,
       render: render2,
@@ -6435,6 +6376,73 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       await pause();
     }
     return null;
+  }
+
+  // src/ui/directory-actions.ts
+  function directoryActions(panel) {
+    let trigger = null;
+    const actions = () => [...panel.querySelectorAll("button:not([hidden]):not(:disabled)")];
+    function close(restore = false) {
+      if (panel.matches(":popover-open")) panel.hidePopover();
+      if (restore && trigger?.isConnected) trigger.focus({ preventScroll: true });
+    }
+    panel.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" || event.key === "Tab") {
+        if (event.key === "Escape") event.preventDefault();
+        close(true);
+      } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+        event.preventDefault();
+        const items = actions(), index = items.indexOf(document.activeElement);
+        const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+        items[next]?.focus();
+      }
+    });
+    panel.addEventListener("click", (event) => {
+      if (event.target.closest("button")) close(true);
+    }, true);
+    function item(primary, label, prepare) {
+      const wrapper = document.createElement("div"), more = document.createElement("button");
+      wrapper.className = "directory-item";
+      more.type = "button";
+      more.className = "directory-more secondary compact";
+      more.textContent = "\u22EF";
+      more.setAttribute("aria-label", "Actions for " + label);
+      more.setAttribute("aria-haspopup", "menu");
+      more.setAttribute("aria-controls", panel.id);
+      more.setAttribute("aria-expanded", "false");
+      primary.setAttribute("aria-keyshortcuts", [primary.getAttribute("aria-keyshortcuts"), "Shift+F10"].filter(Boolean).join(" "));
+      function open(source) {
+        close();
+        trigger = source;
+        prepare(source);
+        panel.showPopover({ source });
+        const rect = source.getBoundingClientRect(), box = panel.getBoundingClientRect();
+        panel.style.left = Math.max(0, Math.min(window.innerWidth - box.width, rect.right - box.width)) + "px";
+        panel.style.top = Math.max(0, Math.min(window.innerHeight - box.height, rect.bottom)) + "px";
+        (actions()[0] ?? panel).focus({ preventScroll: true });
+      }
+      more.addEventListener("click", () => open(more));
+      wrapper.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        open(more.contains(event.target) ? more : primary);
+      });
+      wrapper.addEventListener("keydown", (event) => {
+        if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") {
+          event.preventDefault();
+          event.stopPropagation();
+          open(event.target === more ? more : primary);
+        }
+      });
+      wrapper.append(primary, more);
+      return wrapper;
+    }
+    let expanded = null;
+    panel.addEventListener("toggle", () => {
+      if (expanded) setAttribute(expanded, "aria-expanded", "false");
+      expanded = panel.matches(":popover-open") ? trigger?.parentElement?.querySelector(".directory-more") ?? null : null;
+      if (expanded) setAttribute(expanded, "aria-expanded", "true");
+    });
+    return { item, close };
   }
 
   // src/ui/search-prefill.ts
@@ -7152,38 +7160,54 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     const fraction = digits.slice(-3).padStart(3, "0").replace(/0+$/, "");
     return fraction === "" ? whole : `${whole}.${fraction}`;
   }
+  var durationUnits = { seconds: 1e3, minutes: 6e4, hours: 36e5, days: 864e5 };
   var timingFields = [
-    { id: "access-wait", label: "access request wait", unit: "seconds", value: (config) => seconds(config.accessTiming.waitMs) },
-    { id: "access-window", label: "access request confirmation", unit: "seconds", value: (config) => seconds(config.accessTiming.confirmationWindowMs) },
-    { id: "grant-duration", label: "Temporary access", unit: "seconds", value: (config) => seconds(config.accessTiming.grantDurationMs) },
-    { id: "vault-wait", label: "Vault wait", unit: "seconds", value: (config) => seconds(config.vaultTiming.waitMs) },
-    { id: "vault-window", label: "Vault confirmation", unit: "seconds", value: (config) => seconds(config.vaultTiming.confirmationWindowMs) },
-    { id: "journey-lifetime", label: "Journey lifetime", unit: "seconds", value: (config) => seconds(config.journeyLimits.lifetimeMs) },
-    { id: "journey-hops", label: "Journey limit", unit: "hops", value: (config) => String(config.journeyLimits.maxHops) }
+    { id: "access-wait", label: "Temporary access wait", value: (config) => config.accessTiming.waitMs },
+    { id: "access-window", label: "Temporary access confirmation", value: (config) => config.accessTiming.confirmationWindowMs },
+    { id: "grant-duration", label: "Access duration", value: (config) => config.accessTiming.grantDurationMs },
+    { id: "vault-wait", label: "Vault wait", value: (config) => config.vaultTiming.waitMs },
+    { id: "vault-window", label: "Vault confirmation", value: (config) => config.vaultTiming.confirmationWindowMs },
+    { id: "journey-lifetime", label: "Journey lifetime", value: (config) => config.journeyLimits.lifetimeMs },
+    { id: "journey-hops", label: "Maximum hops", value: (config) => config.journeyLimits.maxHops }
   ];
+  function timingDisplay(field, config) {
+    const value = field.value(config);
+    if (field.id === "journey-hops") return { amount: String(value), unit: "hops" };
+    for (const unit of ["days", "hours", "minutes"]) {
+      if (value % durationUnits[unit] === 0) return { amount: String(value / durationUnits[unit]), unit };
+    }
+    return { amount: seconds(value), unit: "seconds" };
+  }
+  function timingLabel(field, config) {
+    const { amount, unit } = timingDisplay(field, config);
+    return `${amount} ${amount === "1" ? unit.slice(0, -1) : unit}`;
+  }
   function settingsCopy(config) {
-    return timingFields.map((field) => `${field.label}: ${field.value(config)} ${field.unit}`).join(" \xB7 ");
+    return timingFields.map((field) => `${field.label}: ${timingLabel(field, config)}`).join(" \xB7 ");
   }
-  function decimalInteger(value, decimalShift) {
+  function timingValue(value, unit) {
     const parts = value.trim().match(/^\+?(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i);
-    if (parts === null) return NaN;
-    const whole = parts[1] ?? "";
+    if (!parts) return NaN;
     const fraction = parts[2] ?? "";
-    if (whole === "" && fraction === "") return NaN;
-    const digits = `${whole}${fraction}`.replace(/^0+/, "");
-    if (digits === "") return 0;
-    const shift = Number(parts[3] ?? "0") + decimalShift - fraction.length;
-    if (!Number.isSafeInteger(shift)) return NaN;
-    if (shift >= 0) return digits.length + shift > 16 ? NaN : Number(digits) * 10 ** shift;
-    const kept = digits.length + shift;
-    return kept > 0 && !/[1-9]/.test(digits.slice(kept)) ? Number(digits.slice(0, kept)) : NaN;
+    const digits = (parts[1] ?? "") + fraction;
+    if (!digits || unit !== "hops" && !Object.hasOwn(durationUnits, unit)) return NaN;
+    const nonzero = digits.replace(/^0+/, "");
+    if (!nonzero) return 0;
+    const significant = nonzero.replace(/0+$/, "");
+    const shift = Number(parts[3] ?? 0) - fraction.length + nonzero.length - significant.length;
+    if (shift < -10 || shift > 15 || significant.length + shift > 16) return NaN;
+    const product = String(BigInt(significant) * BigInt(unit === "hops" ? 1 : durationUnits[unit]));
+    const point = product.length + shift;
+    if (point <= 0 || point > 16 || /[1-9]/.test(product.slice(point))) return NaN;
+    const result = Number(product.slice(0, point).padEnd(point, "0"));
+    return Number.isSafeInteger(result) ? result : NaN;
   }
-  function configurationFromDraft(draft) {
-    const milliseconds = (id) => decimalInteger(draft[id], 3);
+  function configurationFromDraft(draft, units = {}) {
+    const milliseconds = (id) => timingValue(draft[id], units[id] ?? "seconds");
     return readConfiguration({
       accessTiming: { waitMs: milliseconds("access-wait"), confirmationWindowMs: milliseconds("access-window"), grantDurationMs: milliseconds("grant-duration") },
       vaultTiming: { waitMs: milliseconds("vault-wait"), confirmationWindowMs: milliseconds("vault-window") },
-      journeyLimits: { lifetimeMs: milliseconds("journey-lifetime"), maxHops: decimalInteger(draft["journey-hops"], 0) }
+      journeyLimits: { lifetimeMs: milliseconds("journey-lifetime"), maxHops: timingValue(draft["journey-hops"], "hops") }
     });
   }
 
@@ -7224,6 +7248,8 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     preferences = readPreferences();
     let loadFailure = false, submitting = false, displayFailed = false, legacyFailed = false, disposed2 = false;
     let pinSaving = false;
+    let stagingValue = null;
+    const savingForm = () => stagingValue !== null && stagingValue === session?.value;
     let refreshing = null;
     let displaying = null;
     let entriesKey = "", savedEntries = [];
@@ -7231,7 +7257,10 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     let lastPresentationSave = "SAVED";
     const position = options.position ?? emptySitesPosition();
     let selection = typeof options.initialSelection === "string" ? options.initialSelection : position.selection, listKey = "", detailKey = "", batchKey = "";
-    let detailVisible = options.initialView === void 0 ? !!position.selection : options.initialView === "detail";
+    let detailVisible = options.initialView === "detail";
+    let infoOnly = false, returnToReview = false;
+    const actions = directoryActions(element("directory-actions"));
+    let iconTarget = null;
     const draftRows = /* @__PURE__ */ new Map();
     const siteRows = /* @__PURE__ */ new Map();
     let restoredList = false;
@@ -7239,40 +7268,62 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     const categoryNodes = /* @__PURE__ */ new Map();
     const dialog = element("sites-editor");
     function chooseDirectory(value, record = true) {
+      if (directory === directoryView(value) && !searchFocused) return;
       directory = directoryView(value);
       searchFocused = false;
       element("sites-list").scrollTop = 0;
       if (record) options.directoryChanged?.();
       options.changed();
     }
+    function chooseCategory(key2) {
+      const next = "category:" + key2;
+      chooseDirectory(next);
+      queueMicrotask(() => {
+        if (directory === next && !element("sites-section").hidden) element("sites-directory-title").focus({ preventScroll: true });
+      });
+    }
     let dialogOpener = null;
     function syncDialog() {
-      const open = detailVisible && !!(selection || session?.value.draft?.editor) && !reviewOpen && !element("sites-section").hidden && !element("sites-workspace").hidden;
-      setAttribute(dialog, "aria-labelledby", session?.value.draft?.editor ? "site-draft-title" : "site-detail-title");
+      const open = detailVisible && !!(selection || session?.value.draft?.editor || savingForm()) && !reviewOpen && !element("sites-section").hidden && !element("sites-workspace").hidden;
+      setAttribute(dialog, "aria-labelledby", !infoOnly && (session?.value.draft?.editor || savingForm()) ? "site-draft-title" : "site-detail-title");
       if (open && !dialog.open) {
         dialogOpener = document.activeElement;
         dialog.showModal?.();
       }
       if (!open && dialog.open) dialog.close();
     }
-    function keepEdit() {
-      if (!session?.value.draft?.editor || !session.unsaved && !session.failure && !session.conflict) {
+    async function keepEdit() {
+      if (savingForm()) return;
+      if (infoOnly || !session?.value.draft?.editor) {
         closeDetails();
         return;
       }
-      void session.idle().then(() => {
-        if (disposed2 || !detailVisible) return;
-        if (session?.unsaved || session?.failure || session?.conflict) {
-          closeDetails();
-          notice("Your edits are still in this window. Keep it open until you resolve the saving problem.", "uncertain");
-        } else closeDetails();
-      });
+      await session.idle();
+      if (disposed2 || !detailVisible) return;
+      if (session.unsaved || session.failure || session.conflict) {
+        closeDetails();
+        notice("Your edits are in this window. Keep it open and resolve the saving problem.", "uncertain");
+        return;
+      }
+      if (!meaningfulEditor() && !await clearIdleEditor()) return;
+      closeDetails();
+    }
+    async function clearIdleEditor() {
+      const draft = session?.value.draft;
+      if (!session || !draft?.editor || meaningfulEditor()) return false;
+      const save = session.setDraft(draft.changes.length ? { ...draft, editor: null } : null);
+      const published = session.value;
+      if (!await save || published !== session.value) return false;
+      restoreEditor();
+      return true;
     }
     function closeDetails() {
       const opener = dialogOpener;
-      showView("browse");
+      showView(returnToReview ? "review" : "browse");
+      returnToReview = false;
       syncDialog();
       queueMicrotask(() => {
+        if (element("sites-section").hidden || element("sites-workspace").hidden) return;
         if (opener?.isConnected && opener !== document.body && opener.getClientRects().length) opener.focus({ preventScroll: true });
         else focusSelection();
       });
@@ -7314,7 +7365,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       }
       session = new DestinationWorkspaceSession(repository, options.changed);
       loadFailure = !await session.load();
-      if (session.value.draft?.editor && options.initialView === void 0) detailVisible = true;
+      if (detailVisible && !session.value.draft?.editor) infoOnly = true;
       restoreEditor();
       options.changed();
     }).catch(() => {
@@ -7408,6 +7459,13 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
         ...item?.includeSubdomains ? { includeSubdomains: true } : {}
       };
     }
+    function meaningfulEditor() {
+      const draft = session?.value.draft, editor = draft?.editor;
+      if (!draft || !editor) return false;
+      const initial = initialEditor(draft, editor.id ?? void 0);
+      const category = editor.category.trim() || (!editor.id ? initial.category : "");
+      return editor.name.trim() !== initial.name || editor.hostname.trim() !== initial.hostname || category !== initial.category || editor.extra.trim() !== initial.extra || editor.access !== initial.access || editor.www !== initial.www || editor.pinned !== initial.pinned || !!editor.includeSubdomains !== !!initial.includeSubdomains;
+    }
     function begin(id) {
       const state = options.controller()?.snapshot;
       if (!state || !options.canEdit() || !session?.loaded || submitting || activeReceipt() || session.conflict) return;
@@ -7422,8 +7480,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
           revealEditor();
           return;
         }
-        const current2 = currentEditor() ?? draft.editor, initial2 = initialEditor(draft, draft.editor.id ?? void 0);
-        if (json(current2) !== json(initial2)) {
+        if (meaningfulEditor()) {
           notice("Review or discard your unfinished edit before editing another site.");
           revealEditor();
           return;
@@ -7439,6 +7496,9 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       notice("");
     }
     function revealEditor() {
+      if (!detailVisible) returnToReview = reviewOpen;
+      infoOnly = false;
+      setProperty(element("site-draft"), "hidden", false);
       showView("detail");
       const expectedFocus = document.activeElement;
       queueMicrotask(() => {
@@ -7482,7 +7542,10 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       const staged = stageDestination(draft, id, after);
       immediateDisplay = immediateDisplay && staged.changes.every((change) => change.id === id) && !assessDraft(staged, baseline(state)).policyChanged;
       const saving = session.setDraft(staged), published = session.value;
-      if (!await saving) {
+      stagingValue = published;
+      const saved = await saving;
+      if (stagingValue === published) stagingValue = null;
+      if (!saved) {
         if (session.value === published) {
           session.value = { ...session.value, draft: { ...staged, editor } };
           editorControls.remember(editor);
@@ -7491,18 +7554,9 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
         options.changed();
         return;
       }
+      if (published !== session.value) return;
       restoreEditor();
-      showView(immediateDisplay ? "browse" : "review");
-      syncDialog();
-      queueMicrotask(() => {
-        if (!element("sites-section").hidden && !element("sites-workspace").hidden) {
-          if (!immediateDisplay) {
-            element("main-content").scrollTop = 0;
-            window.scrollTo?.({ top: 0, behavior: "instant" });
-          }
-          focusSelection();
-        }
-      });
+      closeDetails();
       notice("");
       if (immediateDisplay) {
         reviewOpen = true;
@@ -7513,13 +7567,16 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       const state = options.controller()?.snapshot;
       if (!state || !session?.loaded || submitting || activeReceipt() || session.conflict) return;
       if (session.value.draft?.editor) {
-        notice("Review or discard your unfinished edit before removing a site.");
-        return;
+        if (meaningfulEditor()) {
+          revealEditor();
+          notice("Finish or discard this edit before removing a site.");
+          return;
+        }
+        if (!await clearIdleEditor()) return;
       }
       const draft = session.value.draft ?? newDestinationDraft(newId(), baseline(state));
-      await session.setDraft(stageDestination(draft, id, null));
-      options.changed();
-      notice("Review the removal to apply it.");
+      const saved = await session.setDraft(stageDestination(draft, id, null));
+      notice(saved ? "" : "The removal could not be saved. Keep this page open and retry.", saved ? "status" : "uncertain");
     }
     async function submit() {
       if (submitting || !session?.loaded) return;
@@ -7776,13 +7833,12 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     function renderBatch(state) {
       const draft = session?.value.draft, receipt = session?.value.receipt;
       const frozen = activeReceipt();
-      text("destination-draft-heading", frozen ? "Waiting in Vault" : draft?.changes.length ? `${draft.changes.length} ${draft.changes.length === 1 ? "change" : "changes"} prepared` : draft?.editor ? "Unfinished edit" : "Your changes");
       const workspace = session?.loaded && !draft && (!receipt || ["DONE", "KEPT"].includes(receipt.phase)) && !session.unsaved && !session.failure && !session.conflict && !loadFailure ? "empty" : "work";
       setProperty(element("destination-draft-panel").dataset, "quiet", String(!!session?.loaded && !draft && !frozen && !session.unsaved && !session.failure && !session.conflict && !loadFailure));
       if (element("destination-draft-panel").dataset.workspace !== workspace) setProperty(element("destination-draft-panel").dataset, "workspace", workspace);
       const current2 = draft ? state ? baseline(state) : draft.baseline : void 0;
       const assessment = draft && current2 ? state ? validateDraftCandidate(draft, current2, state) : assessDraft(draft, current2) : null;
-      let status = !session?.loaded ? session?.loadReason === "INVALID" ? "Atlas couldn\u2019t read your saved edits. Your existing sites are safe." : loadFailure ? "Your saved edits are unavailable. Retry loading them." : "Loading your edits\u2026" : session.conflict ? "Another Atlas window saved a newer draft. Your local work is retained. Explicitly reload the shared draft before continuing." : session.unsaved || session.failure ? "Unsaved local work. Keep this page open and retry saving; recovery is not guaranteed." : "";
+      let status = !session?.loaded ? session?.loadReason === "INVALID" ? "Atlas couldn\u2019t read your saved edits. Your existing sites are safe." : loadFailure ? "Your saved edits are unavailable. Retry loading them." : "Loading your edits\u2026" : session.conflict ? "Another Atlas window saved a newer draft. Your local work is retained. Explicitly reload the shared draft before continuing." : session.failure ? "Unsaved local work. Keep this page open and retry saving; recovery is not guaranteed." : "";
       if (!state && draft) status += " Your saved rules are unavailable. Keep this page open.";
       text("destination-draft-status", status);
       const problem = !!loadFailure || !!session?.failure || !!session?.conflict;
@@ -7795,8 +7851,10 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       setProperty(element("sites-section").dataset, "view", reviewOpen ? "review" : detailVisible ? "detail" : "browse");
       syncDialog();
       text("draft-review-count", `${draft?.changes.length ?? 0} ${draft?.changes.length === 1 ? "change" : "changes"} prepared`);
-      setProperty(element("resume-destination-editor"), "hidden", !draft?.editor || detailVisible || reviewOpen);
-      setProperty(element("discard-destination-summary"), "hidden", !draft || reviewOpen);
+      const unfinished = meaningfulEditor();
+      setProperty(element("resume-destination-editor"), "hidden", !unfinished || detailVisible || reviewOpen);
+      setProperty(element("resume-reviewed-edit"), "hidden", !unfinished || !reviewOpen);
+      setProperty(element("cancel-site-draft"), "hidden", !unfinished);
       text("destination-draft-stale", assessment?.stale.length ? `Your saved sites changed. Review the newer values before applying your edits.` : "");
       setProperty(element("destination-draft-stale"), "hidden", !assessment?.stale.length);
       const conflicts = assessment?.conflicts ?? [], key2 = json([draft?.changes, conflicts, reviewOpen, reconciliation]);
@@ -7810,8 +7868,8 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
             const node = document.createElement("li");
             node.className = "draft-item";
             node.dataset.destinationId = change.id;
-            const content = document.createElement("div"), actions = document.createElement("div");
-            actions.className = "actions";
+            const content = document.createElement("div"), actions2 = document.createElement("div");
+            actions2.className = "actions";
             const edit = document.createElement("button");
             edit.type = "button";
             edit.className = "secondary compact";
@@ -7831,8 +7889,8 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
             removeRule.className = "text-button";
             removeRule.dataset.draftAction = "REMOVE_RULE";
             removeRule.addEventListener("click", () => void stageRemoval(change.id));
-            actions.append(edit, remove, removeRule);
-            node.append(content, actions);
+            actions2.append(edit, remove, removeRule);
+            node.append(content, actions2);
             row = { node, content, edit, removeRule, key: "" };
             draftRows.set(change.id, row);
           }
@@ -7885,17 +7943,17 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       setProperty(element("review-destination-draft"), "hidden", !draft?.changes.length || reviewOpen);
       setAttribute(element("review-destination-draft"), "aria-expanded", String(reviewOpen));
       setProperty(element("destination-draft-items"), "hidden", !reviewOpen && !conflicts.length);
-      text("review-destination-draft", reviewOpen ? "Close review" : `Review ${draft?.changes.length ?? 0} ${draft?.changes.length === 1 ? "change" : "changes"}`);
+      text("review-destination-draft", `${draft?.changes.length ?? 0} ${draft?.changes.length === 1 ? "change" : "changes"} to review`);
       const removal = !!state && !!assessment?.candidatePolicy && isWhitelistRemoval(state.policy, assessment.candidatePolicy);
       setProperty(element("submit-destination-draft"), "disabled", locked || !!session?.unsaved || !!session?.failure || !reviewOpen || !assessment?.candidatePolicy || !!assessment.stale.length || !!draft?.editor || !draft?.changes.length || assessment.policyChanged && !removal && state?.vaultState.pendingProposal != null || preferences.pending !== null);
       text("submit-destination-draft", removal ? "Apply removal" : assessment?.policyChanged ? "Send to Vault" : "Save details");
-      text("draft-submit-help", activeReceipt() ? "Review the waiting change in Vault before editing." : state?.vaultState.pendingProposal && !removal ? "Finish or cancel the change already in Vault first." : session?.unsaved || session?.failure ? "Retry saving your edits before continuing." : !state ? "Your saved rules are unavailable. Open Troubleshooting to recover them." : draft?.editor ? reviewOpen ? "Review or discard your unfinished edit first." : "Review or discard your unfinished edit first." : !reviewOpen && draft?.changes.length ? "Review your changes before applying them." : assessment?.stale.length ? "Review the newer saved changes first." : conflicts.length ? "Resolve the conflicting changes above first." : removal ? "You can apply this removal now." + (state?.vaultState.pendingProposal ? " The change waiting in Vault will need a new review." : "") : assessment?.policyChanged ? `Wait ${vaultWait(state.configuration.vaultTiming.waitMs, 0).replace(" left", "")} in Vault, then confirm here.` : "Names, categories and pins save without waiting.");
+      text("draft-submit-help", activeReceipt() ? "Review the waiting change in Vault before editing." : state?.vaultState.pendingProposal && !removal ? "Finish or cancel the change already in Vault first." : session?.unsaved || session?.failure ? "Retry saving your edits before continuing." : !state ? "Your saved rules are unavailable. Open Troubleshooting to recover them." : draft?.editor ? "Finish or discard your unfinished edit first." : !reviewOpen && draft?.changes.length ? "Review your changes before applying them." : assessment?.stale.length ? "Review the newer saved changes first." : conflicts.length ? "Resolve the conflicting changes above first." : removal ? "You can apply this removal now." + (state?.vaultState.pendingProposal ? " The change waiting in Vault will need a new review." : "") : assessment?.policyChanged ? `Wait ${vaultWait(state.configuration.vaultTiming.waitMs, 0).replace(" left", "")} in Vault, then confirm here.` : "Names, categories and pins save without waiting.");
       setProperty(element("retry-destination-draft"), "hidden", !loadFailure && !session?.unsaved && !session?.failure);
       setProperty(element("discard-damaged-draft"), "hidden", session?.loadReason !== "INVALID");
       setProperty(element("reload-shared-draft"), "hidden", !session?.conflict);
       setProperty(element("discard-destination-draft"), "disabled", submitting || !draft || !!activeReceipt());
-      setProperty(element("discard-destination-summary"), "disabled", submitting || !draft || !!activeReceipt());
       setProperty(element("destination-receipt"), "hidden", !receipt || ["DONE", "KEPT"].includes(receipt.phase));
+      setProperty(element("destination-draft-panel"), "hidden", !reviewOpen && !assessment?.stale.length && !conflicts.length && !displayFailed && !legacyFailed && !reconciliation && !status.trim() && (!receipt || ["DONE", "KEPT"].includes(receipt.phase)));
       const receiptPanel = element("destination-receipt");
       if (receipt && receiptPanel.dataset.phase !== receipt.phase) {
         setProperty(receiptPanel.dataset, "phase", receipt.phase);
@@ -7929,7 +7987,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       if (disposed2 || !session?.loaded || submitting) return Promise.resolve();
       refreshing = session.refresh().then(async () => {
         if (disposed2) return;
-        restoreEditor();
+        if (!savingForm()) restoreEditor();
         const receipt = activeReceipt(), current2 = snapshot();
         if (receipt && current2 && !session.unsaved && !session.failure && !session.conflict) {
           const outcome = receiptOutcome(receipt, current2);
@@ -7944,14 +8002,28 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     function inspect(id) {
       const tone = element("site-save-feedback").dataset.tone;
       if (tone !== "error" && tone !== "uncertain") notice("");
+      infoOnly = true;
+      returnToReview = false;
       selection = id;
       detailKey = "";
-      searchFocused = false;
       remember();
       showView("detail");
       const expectedFocus = document.activeElement;
       queueMicrotask(() => {
         if (detailVisible && !reviewOpen && document.activeElement === expectedFocus && element("site-field-error").hidden) (element("site-draft").hidden ? element("site-detail") : input("site-hostname")).focus({ preventScroll: true });
+      });
+    }
+    function siteItem(button, id, label) {
+      return actions.item(button, label, () => {
+        iconTarget = null;
+        selection = id;
+        render2(options.canEdit());
+      });
+    }
+    function categoryItem(button, key2, label) {
+      return actions.item(button, label, (source) => {
+        iconTarget = { key: key2, source };
+        render2(options.canEdit());
       });
     }
     function renderSuggestions(matches2, categories, query, ready) {
@@ -7961,20 +8033,21 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       if (key2 !== suggestionKey) {
         suggestionKey = key2;
         const nodes = [];
-        const button = (label, action) => {
+        const button = (label, action, wrap) => {
           const node = document.createElement("button");
           node.type = "button";
           node.textContent = label;
           node.addEventListener("click", action);
           node.disabled = !ready;
-          nodes.push(node);
+          node.className = "directory-result";
+          nodes.push(wrap ? wrap(node) : node);
         };
         for (const category of matchingCategories) button(`${category.label} \xB7 ${category.count} sites`, () => {
           input("sites-search").value = "";
-          chooseDirectory(`category:${category.key}`);
+          chooseCategory(category.key);
           remember();
-        });
-        for (const entry of matches2.slice(0, 12)) button(`${entry.label} \xB7 ${entry.hostname}`, () => inspect(destinationId(entry)));
+        }, (node) => categoryItem(node, category.key, category.label));
+        for (const entry of matches2.slice(0, 12)) button(`${entry.label} \xB7 ${entry.hostname}`, () => openSite(destinationId(entry)), (node) => siteItem(node, destinationId(entry), entry.label));
         if (matches2.length) button(`View all ${matches2.length} results`, () => chooseDirectory("all"));
         else {
           const message = document.createElement("p");
@@ -8031,7 +8104,8 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       setProperty(element("sites-categories"), "hidden", directory !== null);
       setProperty(element("sites-category-order-label"), "hidden", directory !== null);
       setProperty(element("sites-list"), "hidden", directory === null);
-      setProperty(element("sites-categories-back"), "hidden", directory === null);
+      setAttribute(element("sites-categories-back"), "aria-pressed", String(directory === null));
+      setAttribute(element("sites-show-all"), "aria-pressed", String(directory === "all"));
       text("sites-directory-title", directory?.startsWith("category:") ? categories.find((c) => c.key === directory.slice(9))?.label ?? "Category" : directory === "all" ? "All sites" : "Categories");
       renderSuggestions(matches2, categories, query, ready);
       const phase = collectionPresentation(controller, all.length, options.attempted?.() === true || controller != null, display != null);
@@ -8059,8 +8133,10 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
             const mark = options.siteMark?.(entry.hostname);
             if (mark) node.append(mark);
             node.append(name, category, badge);
-            node.addEventListener("click", () => inspect(id));
-            row = { node, name, category, badge, mark };
+            node.addEventListener("click", () => openSite(id));
+            const wrapper = siteItem(node, id, entry.label);
+            wrapper.dataset.destinationId = id;
+            row = { wrapper, node, name, category, badge, mark };
             siteRows.set(id, row);
           }
           setProperty(row.name, "textContent", entry.label);
@@ -8069,7 +8145,8 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
           const kind = classification2(entry);
           setProperty(row.badge, "textContent", `${kind === "WHITELIST" ? "Allowed" : kind === "BLACKLIST" ? "Blocked" : "Mixed rules"}${marked.has(id) ? " \xB7 Draft" : ""}`);
           setProperty(row.node, "title", entry.hostnames.join(", "));
-          return row.node;
+          setAttribute(row.wrapper.children[1], "aria-label", "Actions for " + entry.label);
+          return row.wrapper;
         });
         const liveIds = new Set(all.map(destinationId));
         for (const id of siteRows.keys()) if (!liveIds.has(id)) siteRows.delete(id);
@@ -8083,9 +8160,11 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       }
       setProperty(element("sites-empty"), "hidden", (directory === null ? categories.length : visible.length) !== 0 || phase.phase === "LOADING" || phase.phase === "UNAVAILABLE");
       const selected2 = all.find((entry) => destinationId(entry) === selection);
-      setProperty(element("sites-back"), "hidden", !selected2 || !!session?.value.draft?.editor);
-      setProperty(element("site-selection-empty"), "hidden", !!selected2 || !!session?.value.draft?.editor);
-      setProperty(element("site-detail"), "hidden", !selected2 || !!session?.value.draft?.editor);
+      const editing = (!!session?.value.draft?.editor || savingForm()) && !infoOnly;
+      setProperty(element("site-draft"), "hidden", !editing);
+      setProperty(element("sites-back"), "hidden", !selected2 || editing);
+      setProperty(element("site-selection-empty"), "hidden", !!selected2 || editing);
+      setProperty(element("site-detail"), "hidden", !selected2 || editing);
       const detail = json([selected2, display?.policy]);
       if (selected2 && detail !== detailKey) {
         detailKey = detail;
@@ -8111,14 +8190,19 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
         }));
       }
       text("pin-site", selected2 && pinnedDestinations([selected2], options.pins()).length ? uiText.unpinFromHome : uiText.pinToHome);
-      setProperty(element("open-site"), "disabled", !ready || !selected2);
+      for (const id of ["edit-site", "pin-site", "site-info-action", "remove-site"]) setProperty(element(id), "hidden", iconTarget !== null);
+      setProperty(element("category-icon-action"), "hidden", !iconTarget);
+      setProperty(element("category-icon-action"), "disabled", !options.canChooseIcon?.());
       setProperty(element("pin-site"), "disabled", !ready || !selected2 || pinSaving);
       const locked = !ready || submitting || !session?.loaded || !!session?.conflict || !!activeReceipt();
-      for (const id of ["add-site", "edit-site", "remove-site", "propose-site", "save-site-display"]) setProperty(element(id), "disabled", locked);
-      setProperty(element("cancel-site-draft"), "disabled", submitting || !!activeReceipt());
-      const editorLocked = submitting || !!activeReceipt() || !!session?.conflict;
+      for (const id of ["add-site", "propose-site", "save-site-display"]) setProperty(element(id), "disabled", locked);
+      for (const id of ["edit-site", "remove-site"]) setProperty(element(id), "disabled", locked || !selected2);
+      setProperty(element("site-info-action"), "disabled", !selected2);
+      setProperty(element("keep-site-edit"), "disabled", savingForm());
+      setProperty(element("cancel-site-draft"), "disabled", savingForm() || submitting || !!activeReceipt());
+      const editorLocked = savingForm() || submitting || !!activeReceipt() || !!session?.conflict;
       editorControls.lock(editorLocked);
-      for (const row of element("sites-list").querySelectorAll(".site-row")) setAttribute(row, "aria-pressed", String(row.dataset.destinationId === selection));
+      for (const row of element("sites-list").querySelectorAll(".site-row")) setProperty(row, "disabled", !ready);
       const suggestions = categorySuggestions([...all.map((e) => e.category), ...preferences.destinations.map((e) => e.category)], session?.value.draft?.changes.flatMap((c) => c.after ? [c.after.metadata.category] : []) ?? []);
       const categoryOptions = element("site-categories"), categoriesKey = json(suggestions);
       if (categoryOptions.dataset.categories !== categoriesKey) {
@@ -8133,11 +8217,15 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     }
     element("add-site").addEventListener("click", () => begin());
     element("edit-site").addEventListener("click", () => begin(selection));
-    element("open-site").addEventListener("click", () => {
-      if (disposed2 || !options.canEdit() || !snapshot()) return;
-      const selected2 = entries2().find((entry) => destinationId(entry) === selection);
-      if (selected2) void options.propose({ kind: "OPEN_DESTINATION", url: `https://${selected2.hostname}/` });
+    element("site-info-action").addEventListener("click", () => inspect(selection));
+    element("category-icon-action").addEventListener("click", () => {
+      if (iconTarget) options.chooseIcon?.(iconTarget.source, iconTarget.key);
     });
+    function openSite(id) {
+      if (disposed2 || !options.canEdit() || !snapshot()) return;
+      const selected2 = entries2().find((entry) => destinationId(entry) === id);
+      if (selected2) void options.propose({ kind: "OPEN_DESTINATION", url: `https://${selected2.hostname}/` });
+    }
     element("pin-site").addEventListener("click", () => void (async () => {
       if (disposed2 || pinSaving || !options.canEdit() || !snapshot()) return;
       const selected2 = entries2().find((entry) => destinationId(entry) === selection);
@@ -8173,8 +8261,9 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       }
     });
     for (const id of ["site-name", "site-hostname", "site-category", "site-access", "site-www", "site-extra", "site-pin", "site-subdomains"]) element(id).addEventListener("input", persistEditor);
-    element("review-destination-draft").addEventListener("click", () => {
-      showView(reviewOpen ? session?.value.draft?.editor || selection ? "detail" : "browse" : "review");
+    element("review-destination-draft").addEventListener("click", async () => {
+      if (session?.value.draft?.editor && !meaningfulEditor() && !await clearIdleEditor()) return;
+      showView("review");
       notice("");
       queueMicrotask(() => {
         if (reviewOpen) {
@@ -8197,14 +8286,10 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) keepEdit();
     });
     element("continue-destination-editing").addEventListener("click", () => {
-      showView(session?.value.draft?.editor || selection ? "detail" : "browse");
-      queueMicrotask(() => session?.value.draft?.editor ? input("site-hostname").focus() : focusSelection());
+      showView("browse");
+      queueMicrotask(() => element("review-destination-draft").focus({ preventScroll: true }));
     });
-    element("resume-destination-editor").addEventListener("click", () => {
-      showView("detail");
-      input("site-hostname").focus();
-    });
-    element("discard-destination-summary").addEventListener("click", () => element("discard-destination-draft").click());
+    for (const id of ["resume-destination-editor", "resume-reviewed-edit"]) element(id).addEventListener("click", revealEditor);
     element("submit-destination-draft").addEventListener("click", () => void submit());
     element("discard-destination-draft").addEventListener("click", () => {
       if (!session || activeReceipt() || submitting || !window.confirm(uiText.discardDraftQuestion)) return;
@@ -8326,7 +8411,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
         return;
       }
       if (panel.hidden || !["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) return;
-      const buttons = [...panel.querySelectorAll("button:not(:disabled)")];
+      const buttons = [...panel.querySelectorAll(".directory-result:not(:disabled)")];
       if (!buttons.length) return;
       if (event.key === "Enter" && document.activeElement === input("sites-search")) {
         event.preventDefault();
@@ -8343,7 +8428,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     element("sites-search-results").addEventListener("keydown", searchKey2);
     window.addEventListener("pointerdown", (event) => {
       const target = event.target;
-      if (target !== input("sites-search") && !element("sites-search-results").contains(target)) {
+      if (!element("directory-actions").contains(target) && target !== input("sites-search") && !element("sites-search-results").contains(target)) {
         searchFocused = false;
         element("sites-search-results").hidden = true;
         setAttribute(input("sites-search"), "aria-expanded", "false");
@@ -8363,6 +8448,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       siteRows.clear();
     });
     return {
+      categoryItem,
       render: render2,
       refresh,
       metadata: () => preferences.destinations,
@@ -8378,11 +8464,12 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       navigation: navigation2,
       focusSelection,
       directory: () => directory,
-      chooseCategory: (key2) => chooseDirectory(`category:${key2}`),
+      chooseCategory,
       restoreDirectory: (value) => {
         directory = directoryView(value);
       },
       leave() {
+        actions.close();
         searchFocused = false;
         if (dialog.open) dialog.close();
       },
@@ -8549,8 +8636,10 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       if (response?.view) view = response.view;
       policyReview = matchingReview(view?.controller, policyReview);
       policyReviewError = "";
-      const result = actionFeedback(command.kind, response);
-      renderFeedback(element2("feedback"), result);
+      const kind = command.kind;
+      const result = actionFeedback(kind, response);
+      const vaultStatusVisible = section === "settings" && response?.result?.type === "COMMITTED" && (kind === "PROPOSE_SETTINGS" || page === "vault" && ["PROPOSE_CURATED_DEFAULTS", "CONFIRM_POLICY", "CANCEL_POLICY"].includes(kind));
+      renderFeedback(element2("feedback"), vaultStatusVisible ? { ...result, message: "" } : result);
       text2("action-diagnostic", result.detail ? `Last action: ${result.detail}` : "");
       return response;
     } catch {
@@ -8597,6 +8686,8 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       if (page === "sites") history.pushState(historyData(), "", "#sites");
     },
     categoryIcon: (key2, label) => homeOrganization.icon(key2, label),
+    chooseIcon: (source, key2) => homeOrganization.chooseIcon(source, key2),
+    canChooseIcon: () => homeOrganization.canChooseIcon(),
     categoryOrder: () => homeOrganization.orderKeys(),
     categoryOrderMode: () => homeOrganization.orderMode(),
     renderCategories: (groups) => renderDirectoryCategories(groups, null, homeOrganization.canMove()),
@@ -8641,7 +8732,8 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     element2("sites-categories"),
     (key2) => sites.chooseCategory(key2),
     (key2, target) => homeOrganization.reorder(key2, target, [...element2("sites-categories").children].map((n) => n.dataset.categoryKey)),
-    "sites-list"
+    "sites-list",
+    sites.categoryItem
   );
   var restoredPage = false;
   function render() {
@@ -8703,7 +8795,6 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     const status = controller?.status;
     const policy = controller?.snapshot?.policy;
     const proposal = controller?.snapshot?.vaultState.pendingProposal;
-    setProperty(element2("settings-pending"), "hidden", proposal == null || page === "vault");
     const timingPending = hasSettingsChange(controller);
     setProperty(element2("settings-nav-status"), "hidden", !timingPending);
     setProperty(element2("sites-nav-status"), "hidden", proposal == null || timingPending);
@@ -8716,9 +8807,10 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     text2("vault-empty", hasCommittedCollection(controller) ? vaultCompletion || "No changes are waiting." : "Your saved changes are unavailable. Use Recovery in Settings before continuing.");
     const showCoverage = page === "settings" && settingsNavigation.value() === "recovery-section";
     const missingDefaults = showCoverage ? presetCoverage(policy) : null;
-    setProperty(element2("preset-update"), "hidden", false);
-    if (missingDefaults) text2("preset-update-status", policy ? missingDefaults.length > 0 ? `${missingDefaults.length} curated hostnames are missing from your saved Allowed sites.` : "Your saved Allowed sites includes all current curated hostnames." : "Saved policy is unavailable. Curated coverage cannot be verified.");
-    setProperty(element2("propose-defaults"), "hidden", !policy || missingDefaults === null || missingDefaults.length === 0);
+    const missingCount = policy ? missingDefaults?.length ?? 0 : 0;
+    setProperty(element2("curated-settings"), "hidden", missingCount === 0);
+    if (missingCount) text2("preset-update-status", `${missingCount} bundled ${missingCount === 1 ? "address is" : "addresses are"} missing from your allowed sites. Your saved sites and blocks are kept.`);
+    setProperty(element2("propose-defaults"), "hidden", missingCount === 0);
     setProperty(element2("propose-defaults"), "disabled", busy || !ready || proposal != null);
     setProperty(element2("vault-panel"), "hidden", proposal == null);
     const vaultReturn = element2("return-to-sites"), vaultActions = element2(proposal ? "vault-protection-actions" : "vault-empty-actions");
@@ -8726,6 +8818,12 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     if (vaultReturn.parentElement !== vaultActions) vaultActions.append(vaultReturn);
     setProperty(element2("vault-empty-actions"), "hidden", proposal != null);
     const review = matchingReview(controller, policyReview);
+    const vaultStatus = ready && review?.phase === "READY" && now < review.confirmBy ? "Ready to confirm" : review?.phase === "WAITING" ? "Waiting in Vault" : "View Vault change";
+    text2("sites-review-pending", vaultStatus);
+    text2("settings-pending", vaultStatus);
+    setProperty(element2("settings-pending"), "hidden", proposal == null);
+    setProperty(element2("settings-vault-label"), "hidden", proposal != null);
+    setAttribute(element2("show-vault"), "aria-label", proposal ? `Vault, ${vaultStatus}` : "Vault");
     renderReview(review, proposal != null);
     text2("vault-review", review ? `Proposal ${review.proposalId} \xB7 policy revision ${review.basePolicyRevision}
 Allowed sites additions: ${review.whitelist.added.join(", ") || "(none)"}
@@ -8748,7 +8846,7 @@ Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : pol
     setProperty(element2("cancel-policy"), "disabled", busy || !ready);
     const managed = view?.managed;
     text2("managed-status", managed?.active ? `Active \xB7 ${managed.count.toLocaleString()} domains` : "The built-in block list is unavailable.");
-    text2("managed-details", managed ? `Categories: ${managed.categories.join(" + ")}. Last updated: ${managed.lastUpdatedAt === null ? "bundled offline snapshot" : new Date(managed.lastUpdatedAt).toLocaleString()}. Upstream: ${managed.upstreamDate ?? "unknown"}.` : "");
+    text2("managed-details", managed ? `StevenBlack \xB7 Categories: ${managed.categories.join(" + ")}. Last updated: ${managed.lastUpdatedAt === null ? "bundled offline snapshot" : new Date(managed.lastUpdatedAt).toLocaleString()}. Upstream: ${managed.upstreamDate ?? "unknown"}.` : "");
     text2("managed-source", managed ? `Origin: ${managed.origin}
 Update: ${managed.updateStatus}
 Last attempt: ${managed.lastAttemptAt === null ? "none" : new Date(managed.lastAttemptAt).toLocaleString()}
@@ -8761,14 +8859,14 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       const configKey = JSON.stringify(activeConfiguration);
       if (configKey !== settingsKey) {
         settingsKey = configKey;
-        timingFields.forEach((field) => {
-          setProperty(element2(field.id), "value", field.value(activeConfiguration));
-        });
+        for (const field of timingFields) {
+          const { amount, unit } = timingDisplay(field, activeConfiguration);
+          setProperty(element2(field.id), "value", amount);
+          if (unit !== "hops") setProperty(element2(`${field.id}-unit`), "value", unit);
+          text2(`active-${field.id}`, `Current: ${timingLabel(field, activeConfiguration)}`);
+        }
+        renderTimingEdits();
       }
-      timingFields.forEach((field) => {
-        text2(`active-${field.id}`, `Active: ${field.value(activeConfiguration)} ${field.unit}`);
-      });
-      renderTimingEdits();
     }
     setProperty(element2("propose-settings"), "disabled", busy || !ready || proposal != null);
     text2("vault-impact", !review ? "Checking your saved changes before confirmation." : review.invalidatesAccess ? "Applying these rules ends current temporary access requests, grants and Journeys." : "Existing waits and access keep their original timing. The new settings apply to future activity.");
@@ -8907,7 +9005,7 @@ ${interruption}` : "") : startupCopy(view?.startup) || "No verified policy loade
       const proposed = field.value(review.candidateConfiguration);
       if (current2 === proposed) return [];
       const row = document.createElement("tr");
-      for (const cell of [field.label, `${current2} ${field.unit}`, `${proposed} ${field.unit}`]) {
+      for (const cell of [field.label, timingLabel(field, review.currentConfiguration), timingLabel(field, review.candidateConfiguration)]) {
         const td = document.createElement("td");
         setProperty(td, "textContent", cell);
         row.append(td);
@@ -9101,9 +9199,6 @@ ${searchInput.value}`;
     event.preventDefault();
     navigate2("home");
   });
-  element2("review-pending").addEventListener("click", () => {
-    navigate2("vault");
-  });
   element2("retry-destinations").addEventListener("click", () => {
     void poll();
   });
@@ -9119,24 +9214,45 @@ ${searchInput.value}`;
     navigate2("home");
     searchInput.focus();
   });
+  for (const field of timingFields) {
+    if (field.id !== "journey-hops") {
+      const select = element2(`${field.id}-unit`);
+      for (const unit of Object.keys(durationUnits)) select.add(new Option(unit, unit));
+    }
+  }
+  function timingUnit(id) {
+    return element2(`${id}-unit`).value;
+  }
   function renderTimingEdits() {
     const config = view?.controller?.snapshot?.configuration;
     let count = 0;
     for (const field of timingFields) {
-      const input2 = element2(field.id), edited = config != null && input2.value !== field.value(config);
+      const input2 = element2(field.id);
+      if (field.id !== "journey-hops") {
+        for (const option of element2(`${field.id}-unit`).options) {
+          setProperty(option, "label", Number(input2.value) === 1 ? option.value.slice(0, -1) : option.value);
+        }
+      }
+      const value = timingValue(input2.value, field.id === "journey-hops" ? "hops" : timingUnit(field.id));
+      const edited = config != null && value !== field.value(config);
+      const invalid = edited && !(value > 0);
+      setAttribute(input2, "aria-invalid", invalid ? "true" : null);
+      input2.setCustomValidity(invalid ? field.id === "journey-hops" ? "Enter a positive whole number of hops." : "Enter a positive duration that is exact to a millisecond." : "");
       setProperty(input2.dataset, "edited", String(edited));
       setProperty(element2(`active-${field.id}`), "hidden", !edited);
       if (edited) count++;
     }
-    text2("timing-edited-count", count ? `${count} ${count === 1 ? "edited value" : "edited values"} \xB7 active settings unchanged` : "");
+    text2("timing-edited-count", count ? `${count} ${count === 1 ? "edited value" : "edited values"}` : "");
   }
   element2("settings-form").addEventListener("input", renderTimingEdits);
   element2("settings-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const draft = Object.fromEntries(timingFields.map((field) => [field.id, element2(field.id).value]));
-    const candidateConfiguration = configurationFromDraft(draft);
+    const units = {};
+    for (const field of timingFields) if (field.id !== "journey-hops") units[field.id] = timingUnit(field.id);
+    const candidateConfiguration = configurationFromDraft(draft, units);
     if (candidateConfiguration === null) {
-      feedback("Use positive values in whole milliseconds and a whole hop limit.", "error");
+      feedback("Enter a positive duration for each field and a whole number of hops. Durations must be exact to a millisecond.", "error");
       return;
     }
     void send({ kind: "PROPOSE_SETTINGS", candidateConfiguration }).then((response) => {

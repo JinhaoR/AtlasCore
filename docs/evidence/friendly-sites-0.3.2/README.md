@@ -21,8 +21,8 @@ unknown. See [baseline observations](baseline.json).
 - Wait for draft-discard acknowledgement before reporting success. Pin saves
   retain the existing address rows instead of reconstructing them.
 
-[Site-dialog preview](site-details.png) · [Empty compass](empty-compass.png) ·
-[One saved pin](pinned-compass.png)
+[Site-dialog preview](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/friendly-sites-0.3.2/site-details.png) · [Empty compass](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/friendly-sites-0.3.2/empty-compass.png) ·
+[One saved pin](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/friendly-sites-0.3.2/pinned-compass.png)
 
 ## Candidate
 

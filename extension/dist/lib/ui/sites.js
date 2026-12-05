@@ -1,3 +1,4 @@
+import { directoryActions } from './directory-actions.js';
 import { reconcileChildren, setAttribute, setProperty } from './dom.js';
 import { editorHostname, siteSearchPrefill } from './search-prefill.js';
 import { evaluate, evaluateMany, isWhitelistRemoval } from '@atlas/core';
@@ -33,6 +34,8 @@ export function initializeSites(options) {
     preferences = readPreferences();
     let loadFailure = false, submitting = false, displayFailed = false, legacyFailed = false, disposed = false;
     let pinSaving = false;
+    let stagingValue = null;
+    const savingForm = () => stagingValue !== null && stagingValue === session?.value;
     let refreshing = null;
     let displaying = null;
     let entriesKey = '', savedEntries = [];
@@ -42,7 +45,10 @@ export function initializeSites(options) {
     let lastPresentationSave = 'SAVED';
     const position = options.position ?? emptySitesPosition();
     let selection = typeof options.initialSelection === 'string' ? options.initialSelection : position.selection, listKey = '', detailKey = '', batchKey = '';
-    let detailVisible = options.initialView === undefined ? !!position.selection : options.initialView === 'detail';
+    let detailVisible = options.initialView === 'detail';
+    let infoOnly = false, returnToReview = false;
+    const actions = directoryActions(element('directory-actions'));
+    let iconTarget = null;
     const draftRows = new Map();
     const siteRows = new Map();
     let restoredList = false;
@@ -50,6 +56,8 @@ export function initializeSites(options) {
     const categoryNodes = new Map();
     const dialog = element('sites-editor');
     function chooseDirectory(value, record = true) {
+        if (directory === directoryView(value) && !searchFocused)
+            return;
         directory = directoryView(value);
         searchFocused = false;
         element('sites-list').scrollTop = 0;
@@ -57,10 +65,18 @@ export function initializeSites(options) {
             options.directoryChanged?.();
         options.changed();
     }
+    function chooseCategory(key) {
+        const next = 'category:' + key;
+        chooseDirectory(next);
+        queueMicrotask(() => {
+            if (directory === next && !element('sites-section').hidden)
+                element('sites-directory-title').focus({ preventScroll: true });
+        });
+    }
     let dialogOpener = null;
     function syncDialog() {
-        const open = detailVisible && !!(selection || session?.value.draft?.editor) && !reviewOpen && !element('sites-section').hidden && !element('sites-workspace').hidden;
-        setAttribute(dialog, 'aria-labelledby', session?.value.draft?.editor ? 'site-draft-title' : 'site-detail-title');
+        const open = detailVisible && !!(selection || session?.value.draft?.editor || savingForm()) && !reviewOpen && !element('sites-section').hidden && !element('sites-workspace').hidden;
+        setAttribute(dialog, 'aria-labelledby', !infoOnly && (session?.value.draft?.editor || savingForm()) ? 'site-draft-title' : 'site-detail-title');
         if (open && !dialog.open) {
             dialogOpener = document.activeElement;
             dialog.showModal?.();
@@ -68,27 +84,44 @@ export function initializeSites(options) {
         if (!open && dialog.open)
             dialog.close();
     }
-    function keepEdit() {
-        if (!session?.value.draft?.editor || !session.unsaved && !session.failure && !session.conflict) {
+    async function keepEdit() {
+        if (savingForm())
+            return;
+        if (infoOnly || !session?.value.draft?.editor) {
             closeDetails();
             return;
         }
-        void session.idle().then(() => {
-            if (disposed || !detailVisible)
-                return;
-            if (session?.unsaved || session?.failure || session?.conflict) {
-                closeDetails();
-                notice('Your edits are still in this window. Keep it open until you resolve the saving problem.', 'uncertain');
-            }
-            else
-                closeDetails();
-        });
+        await session.idle();
+        if (disposed || !detailVisible)
+            return;
+        if (session.unsaved || session.failure || session.conflict) {
+            closeDetails();
+            notice('Your edits are in this window. Keep it open and resolve the saving problem.', 'uncertain');
+            return;
+        }
+        if (!meaningfulEditor() && !await clearIdleEditor())
+            return;
+        closeDetails();
+    }
+    async function clearIdleEditor() {
+        const draft = session?.value.draft;
+        if (!session || !draft?.editor || meaningfulEditor())
+            return false;
+        const save = session.setDraft(draft.changes.length ? { ...draft, editor: null } : null);
+        const published = session.value;
+        if (!await save || published !== session.value)
+            return false;
+        restoreEditor();
+        return true;
     }
     function closeDetails() {
         const opener = dialogOpener;
-        showView('browse');
+        showView(returnToReview ? 'review' : 'browse');
+        returnToReview = false;
         syncDialog();
         queueMicrotask(() => {
+            if (element('sites-section').hidden || element('sites-workspace').hidden)
+                return;
             if (opener?.isConnected && opener !== document.body && opener.getClientRects().length)
                 opener.focus({ preventScroll: true });
             else
@@ -129,8 +162,8 @@ export function initializeSites(options) {
         }
         session = new DestinationWorkspaceSession(repository, options.changed);
         loadFailure = !await session.load();
-        if (session.value.draft?.editor && options.initialView === undefined)
-            detailVisible = true;
+        if (detailVisible && !session.value.draft?.editor)
+            infoOnly = true;
         restoreEditor();
         options.changed();
     }).catch(() => { loadFailure = true; options.changed(); });
@@ -221,6 +254,16 @@ export function initializeSites(options) {
             extra: item?.metadata.hostnames.filter(h => h !== item.metadata.primaryHostname && h !== counterpart).join(', ') ?? '', pinned: item?.pinned ?? false,
             ...(item?.includeSubdomains ? { includeSubdomains: true } : {}) };
     }
+    function meaningfulEditor() {
+        const draft = session?.value.draft, editor = draft?.editor;
+        if (!draft || !editor)
+            return false;
+        const initial = initialEditor(draft, editor.id ?? undefined);
+        const category = editor.category.trim() || (!editor.id ? initial.category : '');
+        return editor.name.trim() !== initial.name || editor.hostname.trim() !== initial.hostname
+            || category !== initial.category || editor.extra.trim() !== initial.extra || editor.access !== initial.access
+            || editor.www !== initial.www || editor.pinned !== initial.pinned || !!editor.includeSubdomains !== !!initial.includeSubdomains;
+    }
     function begin(id) {
         const state = options.controller()?.snapshot;
         if (!state || !options.canEdit() || !session?.loaded || submitting || activeReceipt() || session.conflict)
@@ -236,8 +279,7 @@ export function initializeSites(options) {
                 revealEditor();
                 return;
             }
-            const current = currentEditor() ?? draft.editor, initial = initialEditor(draft, draft.editor.id ?? undefined);
-            if (json(current) !== json(initial)) {
+            if (meaningfulEditor()) {
                 notice('Review or discard your unfinished edit before editing another site.');
                 revealEditor();
                 return;
@@ -253,6 +295,10 @@ export function initializeSites(options) {
         notice('');
     }
     function revealEditor() {
+        if (!detailVisible)
+            returnToReview = reviewOpen;
+        infoOnly = false;
+        setProperty(element('site-draft'), 'hidden', false);
         showView('detail');
         const expectedFocus = document.activeElement;
         queueMicrotask(() => {
@@ -303,7 +349,11 @@ export function initializeSites(options) {
         immediateDisplay = immediateDisplay && staged.changes.every(change => change.id === id)
             && !assessDraft(staged, baseline(state)).policyChanged;
         const saving = session.setDraft(staged), published = session.value;
-        if (!await saving) {
+        stagingValue = published;
+        const saved = await saving;
+        if (stagingValue === published)
+            stagingValue = null;
+        if (!saved) {
             // A pending save can finish after the user opens/types into another
             // editor. Restore the failed editor only if no newer work replaced it.
             if (session.value === published) {
@@ -314,18 +364,10 @@ export function initializeSites(options) {
             options.changed();
             return;
         }
+        if (published !== session.value)
+            return;
         restoreEditor();
-        showView(immediateDisplay ? 'browse' : 'review');
-        syncDialog();
-        queueMicrotask(() => {
-            if (!element('sites-section').hidden && !element('sites-workspace').hidden) {
-                if (!immediateDisplay) {
-                    element('main-content').scrollTop = 0;
-                    window.scrollTo?.({ top: 0, behavior: 'instant' });
-                }
-                focusSelection();
-            }
-        });
+        closeDetails();
         notice('');
         if (immediateDisplay) {
             reviewOpen = true;
@@ -337,13 +379,17 @@ export function initializeSites(options) {
         if (!state || !session?.loaded || submitting || activeReceipt() || session.conflict)
             return;
         if (session.value.draft?.editor) {
-            notice('Review or discard your unfinished edit before removing a site.');
-            return;
+            if (meaningfulEditor()) {
+                revealEditor();
+                notice('Finish or discard this edit before removing a site.');
+                return;
+            }
+            if (!await clearIdleEditor())
+                return;
         }
         const draft = session.value.draft ?? newDestinationDraft(newId(), baseline(state));
-        await session.setDraft(stageDestination(draft, id, null));
-        options.changed();
-        notice('Review the removal to apply it.');
+        const saved = await session.setDraft(stageDestination(draft, id, null));
+        notice(saved ? '' : 'The removal could not be saved. Keep this page open and retry.', saved ? 'status' : 'uncertain');
     }
     async function submit() {
         if (submitting || !session?.loaded)
@@ -627,7 +673,6 @@ export function initializeSites(options) {
     function renderBatch(state) {
         const draft = session?.value.draft, receipt = session?.value.receipt;
         const frozen = activeReceipt();
-        text('destination-draft-heading', frozen ? 'Waiting in Vault' : draft?.changes.length ? `${draft.changes.length} ${draft.changes.length === 1 ? 'change' : 'changes'} prepared` : draft?.editor ? 'Unfinished edit' : 'Your changes');
         // Empty is a verified local presentation state, never a substitute for authority.
         const workspace = session?.loaded && !draft && (!receipt || ['DONE', 'KEPT'].includes(receipt.phase))
             && !session.unsaved && !session.failure && !session.conflict && !loadFailure ? 'empty' : 'work';
@@ -641,7 +686,7 @@ export function initializeSites(options) {
         let status = !session?.loaded ? session?.loadReason === 'INVALID' ? 'Atlas couldn’t read your saved edits. Your existing sites are safe.'
             : loadFailure ? 'Your saved edits are unavailable. Retry loading them.' : 'Loading your edits…'
             : session.conflict ? 'Another Atlas window saved a newer draft. Your local work is retained. Explicitly reload the shared draft before continuing.'
-                : session.unsaved || session.failure ? 'Unsaved local work. Keep this page open and retry saving; recovery is not guaranteed.'
+                : session.failure ? 'Unsaved local work. Keep this page open and retry saving; recovery is not guaranteed.'
                     : '';
         if (!state && draft)
             status += ' Your saved rules are unavailable. Keep this page open.';
@@ -657,8 +702,10 @@ export function initializeSites(options) {
         setProperty(element('sites-section').dataset, 'view', reviewOpen ? 'review' : detailVisible ? 'detail' : 'browse');
         syncDialog();
         text('draft-review-count', `${draft?.changes.length ?? 0} ${draft?.changes.length === 1 ? 'change' : 'changes'} prepared`);
-        setProperty(element('resume-destination-editor'), 'hidden', !draft?.editor || detailVisible || reviewOpen);
-        setProperty(element('discard-destination-summary'), 'hidden', !draft || reviewOpen);
+        const unfinished = meaningfulEditor();
+        setProperty(element('resume-destination-editor'), 'hidden', !unfinished || detailVisible || reviewOpen);
+        setProperty(element('resume-reviewed-edit'), 'hidden', !unfinished || !reviewOpen);
+        setProperty(element('cancel-site-draft'), 'hidden', !unfinished);
         text('destination-draft-stale', assessment?.stale.length ? `Your saved sites changed. Review the newer values before applying your edits.` : '');
         setProperty(element('destination-draft-stale'), 'hidden', !assessment?.stale.length);
         const conflicts = assessment?.conflicts ?? [], key = json([draft?.changes, conflicts, reviewOpen, reconciliation]);
@@ -737,7 +784,7 @@ export function initializeSites(options) {
         setProperty(element('review-destination-draft'), 'hidden', !draft?.changes.length || reviewOpen);
         setAttribute(element('review-destination-draft'), 'aria-expanded', String(reviewOpen));
         setProperty(element('destination-draft-items'), 'hidden', !reviewOpen && !conflicts.length);
-        text('review-destination-draft', reviewOpen ? 'Close review' : `Review ${draft?.changes.length ?? 0} ${draft?.changes.length === 1 ? 'change' : 'changes'}`);
+        text('review-destination-draft', `${draft?.changes.length ?? 0} ${draft?.changes.length === 1 ? 'change' : 'changes'} to review`);
         const removal = !!state && !!assessment?.candidatePolicy && isWhitelistRemoval(state.policy, assessment.candidatePolicy);
         setProperty(element('submit-destination-draft'), 'disabled', locked || !!session?.unsaved || !!session?.failure || !reviewOpen || !assessment?.candidatePolicy
             || !!assessment.stale.length || !!draft?.editor || !draft?.changes.length || assessment.policyChanged && !removal && state?.vaultState.pendingProposal != null || preferences.pending !== null);
@@ -746,7 +793,7 @@ export function initializeSites(options) {
             : state?.vaultState.pendingProposal && !removal ? 'Finish or cancel the change already in Vault first.'
                 : session?.unsaved || session?.failure ? 'Retry saving your edits before continuing.'
                     : !state ? 'Your saved rules are unavailable. Open Troubleshooting to recover them.'
-                        : draft?.editor ? reviewOpen ? 'Review or discard your unfinished edit first.' : 'Review or discard your unfinished edit first.' : !reviewOpen && draft?.changes.length ? 'Review your changes before applying them.'
+                        : draft?.editor ? 'Finish or discard your unfinished edit first.' : !reviewOpen && draft?.changes.length ? 'Review your changes before applying them.'
                             : assessment?.stale.length ? 'Review the newer saved changes first.' : conflicts.length ? 'Resolve the conflicting changes above first.'
                                 : removal ? 'You can apply this removal now.' + (state?.vaultState.pendingProposal ? ' The change waiting in Vault will need a new review.' : '')
                                     : assessment?.policyChanged ? `Wait ${vaultWait(state.configuration.vaultTiming.waitMs, 0).replace(' left', '')} in Vault, then confirm here.` : 'Names, categories and pins save without waiting.');
@@ -754,8 +801,9 @@ export function initializeSites(options) {
         setProperty(element('discard-damaged-draft'), 'hidden', session?.loadReason !== 'INVALID');
         setProperty(element('reload-shared-draft'), 'hidden', !session?.conflict);
         setProperty(element('discard-destination-draft'), 'disabled', submitting || !draft || !!activeReceipt());
-        setProperty(element('discard-destination-summary'), 'disabled', submitting || !draft || !!activeReceipt());
         setProperty(element('destination-receipt'), 'hidden', !receipt || ['DONE', 'KEPT'].includes(receipt.phase));
+        setProperty(element('destination-draft-panel'), 'hidden', !reviewOpen && !assessment?.stale.length && !conflicts.length
+            && !displayFailed && !legacyFailed && !reconciliation && !status.trim() && (!receipt || ['DONE', 'KEPT'].includes(receipt.phase)));
         const receiptPanel = element('destination-receipt');
         if (receipt && receiptPanel.dataset.phase !== receipt.phase) {
             setProperty(receiptPanel.dataset, 'phase', receipt.phase);
@@ -802,7 +850,8 @@ export function initializeSites(options) {
         refreshing = session.refresh().then(async () => {
             if (disposed)
                 return;
-            restoreEditor();
+            if (!savingForm())
+                restoreEditor();
             const receipt = activeReceipt(), current = snapshot();
             if (receipt && current && !session.unsaved && !session.failure && !session.conflict) {
                 const outcome = receiptOutcome(receipt, current);
@@ -818,15 +867,29 @@ export function initializeSites(options) {
         const tone = element('site-save-feedback').dataset.tone;
         if (tone !== 'error' && tone !== 'uncertain')
             notice('');
+        infoOnly = true;
+        returnToReview = false;
         selection = id;
         detailKey = '';
-        searchFocused = false;
         remember();
         showView('detail');
         const expectedFocus = document.activeElement;
         queueMicrotask(() => {
             if (detailVisible && !reviewOpen && document.activeElement === expectedFocus && element('site-field-error').hidden)
                 (element('site-draft').hidden ? element('site-detail') : input('site-hostname')).focus({ preventScroll: true });
+        });
+    }
+    function siteItem(button, id, label) {
+        return actions.item(button, label, () => {
+            iconTarget = null;
+            selection = id;
+            render(options.canEdit());
+        });
+    }
+    function categoryItem(button, key, label) {
+        return actions.item(button, label, source => {
+            iconTarget = { key, source };
+            render(options.canEdit());
         });
     }
     function renderSuggestions(matches, categories, query, ready) {
@@ -836,18 +899,19 @@ export function initializeSites(options) {
         if (key !== suggestionKey) {
             suggestionKey = key;
             const nodes = [];
-            const button = (label, action) => {
+            const button = (label, action, wrap) => {
                 const node = document.createElement('button');
                 node.type = 'button';
                 node.textContent = label;
                 node.addEventListener('click', action);
                 node.disabled = !ready;
-                nodes.push(node);
+                node.className = 'directory-result';
+                nodes.push(wrap ? wrap(node) : node);
             };
             for (const category of matchingCategories)
-                button(`${category.label} · ${category.count} sites`, () => { input('sites-search').value = ''; chooseDirectory(`category:${category.key}`); remember(); });
+                button(`${category.label} · ${category.count} sites`, () => { input('sites-search').value = ''; chooseCategory(category.key); remember(); }, node => categoryItem(node, category.key, category.label));
             for (const entry of matches.slice(0, 12))
-                button(`${entry.label} · ${entry.hostname}`, () => inspect(destinationId(entry)));
+                button(`${entry.label} · ${entry.hostname}`, () => openSite(destinationId(entry)), node => siteItem(node, destinationId(entry), entry.label));
             if (matches.length)
                 button(`View all ${matches.length} results`, () => chooseDirectory('all'));
             else {
@@ -904,7 +968,8 @@ export function initializeSites(options) {
         setProperty(element('sites-categories'), 'hidden', directory !== null);
         setProperty(element('sites-category-order-label'), 'hidden', directory !== null);
         setProperty(element('sites-list'), 'hidden', directory === null);
-        setProperty(element('sites-categories-back'), 'hidden', directory === null);
+        setAttribute(element('sites-categories-back'), 'aria-pressed', String(directory === null));
+        setAttribute(element('sites-show-all'), 'aria-pressed', String(directory === 'all'));
         text('sites-directory-title', directory?.startsWith('category:') ? categories.find(c => c.key === directory.slice(9))?.label ?? 'Category' : directory === 'all' ? 'All sites' : 'Categories');
         renderSuggestions(matches, categories, query, ready);
         const phase = collectionPresentation(controller, all.length, options.attempted?.() === true || controller != null, display != null);
@@ -933,8 +998,10 @@ export function initializeSites(options) {
                     if (mark)
                         node.append(mark);
                     node.append(name, category, badge);
-                    node.addEventListener('click', () => inspect(id));
-                    row = { node, name, category, badge, mark };
+                    node.addEventListener('click', () => openSite(id));
+                    const wrapper = siteItem(node, id, entry.label);
+                    wrapper.dataset.destinationId = id;
+                    row = { wrapper, node, name, category, badge, mark };
                     siteRows.set(id, row);
                 }
                 setProperty(row.name, 'textContent', entry.label);
@@ -944,7 +1011,8 @@ export function initializeSites(options) {
                 const kind = classification(entry);
                 setProperty(row.badge, 'textContent', `${kind === 'WHITELIST' ? 'Allowed' : kind === 'BLACKLIST' ? 'Blocked' : 'Mixed rules'}${marked.has(id) ? ' · Draft' : ''}`);
                 setProperty(row.node, 'title', entry.hostnames.join(', '));
-                return row.node;
+                setAttribute(row.wrapper.children[1], 'aria-label', 'Actions for ' + entry.label);
+                return row.wrapper;
             });
             const liveIds = new Set(all.map(destinationId));
             for (const id of siteRows.keys())
@@ -961,9 +1029,11 @@ export function initializeSites(options) {
         }
         setProperty(element('sites-empty'), 'hidden', (directory === null ? categories.length : visible.length) !== 0 || phase.phase === 'LOADING' || phase.phase === 'UNAVAILABLE');
         const selected = all.find(entry => destinationId(entry) === selection);
-        setProperty(element('sites-back'), 'hidden', !selected || !!session?.value.draft?.editor);
-        setProperty(element('site-selection-empty'), 'hidden', !!selected || !!session?.value.draft?.editor);
-        setProperty(element('site-detail'), 'hidden', !selected || !!session?.value.draft?.editor);
+        const editing = (!!session?.value.draft?.editor || savingForm()) && !infoOnly;
+        setProperty(element('site-draft'), 'hidden', !editing);
+        setProperty(element('sites-back'), 'hidden', !selected || editing);
+        setProperty(element('site-selection-empty'), 'hidden', !!selected || editing);
+        setProperty(element('site-detail'), 'hidden', !selected || editing);
         const detail = json([selected, display?.policy]);
         if (selected && detail !== detailKey) {
             detailKey = detail;
@@ -989,16 +1059,23 @@ export function initializeSites(options) {
             }));
         }
         text('pin-site', selected && pinnedDestinations([selected], options.pins()).length ? uiText.unpinFromHome : uiText.pinToHome);
-        setProperty(element('open-site'), 'disabled', !ready || !selected);
+        for (const id of ['edit-site', 'pin-site', 'site-info-action', 'remove-site'])
+            setProperty(element(id), 'hidden', iconTarget !== null);
+        setProperty(element('category-icon-action'), 'hidden', !iconTarget);
+        setProperty(element('category-icon-action'), 'disabled', !options.canChooseIcon?.());
         setProperty(element('pin-site'), 'disabled', !ready || !selected || pinSaving);
         const locked = !ready || submitting || !session?.loaded || !!session?.conflict || !!activeReceipt();
-        for (const id of ['add-site', 'edit-site', 'remove-site', 'propose-site', 'save-site-display'])
+        for (const id of ['add-site', 'propose-site', 'save-site-display'])
             setProperty(element(id), 'disabled', locked);
-        setProperty(element('cancel-site-draft'), 'disabled', submitting || !!activeReceipt());
-        const editorLocked = submitting || !!activeReceipt() || !!session?.conflict;
+        for (const id of ['edit-site', 'remove-site'])
+            setProperty(element(id), 'disabled', locked || !selected);
+        setProperty(element('site-info-action'), 'disabled', !selected);
+        setProperty(element('keep-site-edit'), 'disabled', savingForm());
+        setProperty(element('cancel-site-draft'), 'disabled', savingForm() || submitting || !!activeReceipt());
+        const editorLocked = savingForm() || submitting || !!activeReceipt() || !!session?.conflict;
         editorControls.lock(editorLocked);
         for (const row of element('sites-list').querySelectorAll('.site-row'))
-            setAttribute(row, 'aria-pressed', String(row.dataset.destinationId === selection));
+            setProperty(row, 'disabled', !ready);
         const suggestions = categorySuggestions([...all.map(e => e.category), ...preferences.destinations.map(e => e.category)], session?.value.draft?.changes.flatMap(c => c.after ? [c.after.metadata.category] : []) ?? []);
         const categoryOptions = element('site-categories'), categoriesKey = json(suggestions);
         if (categoryOptions.dataset.categories !== categoriesKey) {
@@ -1009,15 +1086,18 @@ export function initializeSites(options) {
     }
     element('add-site').addEventListener('click', () => begin());
     element('edit-site').addEventListener('click', () => begin(selection));
-    element('open-site').addEventListener('click', () => {
+    element('site-info-action').addEventListener('click', () => inspect(selection));
+    element('category-icon-action').addEventListener('click', () => { if (iconTarget)
+        options.chooseIcon?.(iconTarget.source, iconTarget.key); });
+    function openSite(id) {
         if (disposed || !options.canEdit() || !snapshot())
             return;
-        const selected = entries().find(entry => destinationId(entry) === selection);
+        const selected = entries().find(entry => destinationId(entry) === id);
         // A directory entry is a destination, never permission. Use the same
         // command/gate as search and Home, including blocked and temporary sites.
         if (selected)
             void options.propose({ kind: 'OPEN_DESTINATION', url: `https://${selected.hostname}/` });
-    });
+    }
     element('pin-site').addEventListener('click', () => void (async () => {
         if (disposed || pinSaving || !options.canEdit() || !snapshot())
             return;
@@ -1055,8 +1135,10 @@ export function initializeSites(options) {
     });
     for (const id of ['site-name', 'site-hostname', 'site-category', 'site-access', 'site-www', 'site-extra', 'site-pin', 'site-subdomains'])
         element(id).addEventListener('input', persistEditor);
-    element('review-destination-draft').addEventListener('click', () => {
-        showView(reviewOpen ? session?.value.draft?.editor || selection ? 'detail' : 'browse' : 'review');
+    element('review-destination-draft').addEventListener('click', async () => {
+        if (session?.value.draft?.editor && !meaningfulEditor() && !await clearIdleEditor())
+            return;
+        showView('review');
         notice('');
         queueMicrotask(() => { if (reviewOpen) {
             element('draft-review-title').focus({ preventScroll: true });
@@ -1077,9 +1159,12 @@ export function initializeSites(options) {
         if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom)
             keepEdit();
     });
-    element('continue-destination-editing').addEventListener('click', () => { showView(session?.value.draft?.editor || selection ? 'detail' : 'browse'); queueMicrotask(() => session?.value.draft?.editor ? input('site-hostname').focus() : focusSelection()); });
-    element('resume-destination-editor').addEventListener('click', () => { showView('detail'); input('site-hostname').focus(); });
-    element('discard-destination-summary').addEventListener('click', () => element('discard-destination-draft').click());
+    element('continue-destination-editing').addEventListener('click', () => {
+        showView('browse');
+        queueMicrotask(() => element('review-destination-draft').focus({ preventScroll: true }));
+    });
+    for (const id of ['resume-destination-editor', 'resume-reviewed-edit'])
+        element(id).addEventListener('click', revealEditor);
     element('submit-destination-draft').addEventListener('click', () => void submit());
     element('discard-destination-draft').addEventListener('click', () => {
         if (!session || activeReceipt() || submitting || !window.confirm(uiText.discardDraftQuestion))
@@ -1199,7 +1284,7 @@ export function initializeSites(options) {
         }
         if (panel.hidden || !['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key))
             return;
-        const buttons = [...panel.querySelectorAll('button:not(:disabled)')];
+        const buttons = [...panel.querySelectorAll('.directory-result:not(:disabled)')];
         if (!buttons.length)
             return;
         if (event.key === 'Enter' && document.activeElement === input('sites-search')) {
@@ -1217,7 +1302,7 @@ export function initializeSites(options) {
     element('sites-search-results').addEventListener('keydown', searchKey);
     window.addEventListener('pointerdown', event => {
         const target = event.target;
-        if (target !== input('sites-search') && !element('sites-search-results').contains(target)) {
+        if (!element('directory-actions').contains(target) && target !== input('sites-search') && !element('sites-search-results').contains(target)) {
             searchFocused = false;
             element('sites-search-results').hidden = true;
             setAttribute(input('sites-search'), 'aria-expanded', 'false');
@@ -1239,10 +1324,10 @@ export function initializeSites(options) {
         draftRows.clear();
         siteRows.clear();
     });
-    return { render, refresh, metadata: () => preferences.destinations, initialized, idle: async () => { await initialized; await refreshing; await displaying; await session?.idle(); }, session: () => session, renderFrozenReview, navigation, focusSelection,
-        directory: () => directory, chooseCategory: (key) => chooseDirectory(`category:${key}`),
+    return { categoryItem, render, refresh, metadata: () => preferences.destinations, initialized, idle: async () => { await initialized; await refreshing; await displaying; await session?.idle(); }, session: () => session, renderFrozenReview, navigation, focusSelection,
+        directory: () => directory, chooseCategory,
         restoreDirectory: (value) => { directory = directoryView(value); },
-        leave() { searchFocused = false; if (dialog.open)
+        leave() { actions.close(); searchFocused = false; if (dialog.open)
             dialog.close(); },
         view: () => reviewOpen ? 'review' : detailVisible ? 'detail' : 'browse',
         restoreView(value, id) { if (typeof id === 'string') {

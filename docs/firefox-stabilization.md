@@ -143,7 +143,6 @@ Strict redirect correlation proves a chain, not that a provider is necessary or 
 - `docs/firefox-adapter.md`
 - `docs/firefox-real-sites.md`
 - `docs/firefox-stabilization.md`
-- `docs/first-steps.md`
 - `docs/foundation.md`
 - `extension/README.md`
 

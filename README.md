@@ -34,4 +34,4 @@ Mozilla-signed `.xpi` supplied by the project maintainer.
 This project is developed mostly with Codex. I provide the direction, test it
 in daily use, and shape the philosophy and design of the application.
 
-Working on the code? Start with the [developer guide](docs/README.md).
+Browse the [screenshots and Parchment artwork](docs/screenshots/README.md). For code and build commands, start with the [developer guide](docs/README.md).

@@ -43,8 +43,8 @@ hostname-only diagnostic log. Raw browser exceptions stay private.
   Core source files** remain byte-identical to the checkpoint. No version,
   identity, permission, persistence, installed profile or enterprise policy change.
 
-Screenshots: [failure and retry](navigation-failed.png),
-[ordinary Greylist after retry](retry-greylist.png).
+Screenshots: [failure and retry](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/navigation-failure/navigation-failed.png),
+[ordinary Greylist after retry](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/navigation-failure/retry-greylist.png).
 
 Run after the development build:
 

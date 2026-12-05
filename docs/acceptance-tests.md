@@ -20,7 +20,7 @@ message and disables actions. Check normal, short, narrow and 125–200% zoomed
 Firefox windows without horizontal overflow. Existing policy, configuration,
 access terms, pin order, bookmarks and layout remain unchanged.
 
-See [evidence and fixture limitations](evidence/home-motion/README.md). Native
+See [evidence and fixture limitations](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/home-motion/README.md). Native
 status/launch replies in this focused layout fixture are injected only into the
 test control page; they do not establish new authorization behavior.
 
@@ -43,7 +43,7 @@ the HTTP retry, Core decisions and explicit wait/confirmation are real.
 
 ## Everyday interaction refinement
 
-[Evidence](evidence/ux-toolbar-refinement/README.md) covers cursor-following
+[Evidence](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/ux-toolbar-refinement/README.md) covers cursor-following
 category drag/insertion before save, cancellation, ring dragging with bounded
 friction, reduced motion, icon-picker keyboard focus, Vault inside Settings and
 quiet empty drafts. Check native zoom and internal scrolling without horizontal
@@ -466,11 +466,11 @@ five-column maximum. Five/fifteen/thirty categories and long labels/scopes are
 included. Sampled operational text is at least 13px and 5.18:1 contrast; compact
 targets are at least 24×24px; sampled enabled control boundaries exceed 3:1.
 Keyboard focus, inline error associations, retained work and reduced motion pass.
-[Final visual evidence](evidence/milestone-d/after/result.json).
+[Final visual evidence](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/milestone-d/after/result.json).
 
 Retained native A/B/C, coherence, destination, Journey/authentication, Journey retry,
 navigation and download suites pass 99 groups/scenarios using disposable profiles.
-[Regression summary](evidence/milestone-d/regressions.json) records each suite.
+[Regression summary](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/milestone-d/regressions.json) records each suite.
 Core authorization, adapter gating, draft/Vault semantics, storage schemas,
 Milestone C organization and all access deadlines remain unchanged. There is no
 extension ID/version change, installed-profile or enterprise-policy access,
@@ -586,8 +586,8 @@ ID advancement is explicitly discarded after verified Recovery, with no repeated
 policy command or confirmation. Existing narrow Home/Sites and Journey renewal guards
 remain passing.
 
-[Local draft preview](evidence/atlas-draft-milestone-b.png) and
-[frozen review preview](evidence/atlas-vault-review-milestone-b.png) contain synthetic
+[Local draft preview](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-draft-milestone-b.png) and
+[frozen review preview](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-vault-review-milestone-b.png) contain synthetic
 destinations. No failing or skipped automated tests remain. These scenarios do not
 establish physical power-loss durability, full assistive-technology coverage or
 authenticated remote-site compatibility. Unsaved work remains at risk if storage
@@ -618,8 +618,8 @@ rendered verified list. Page-local write-failure injection is isolated from othe
 Atlas pages, with cross-page recovery separately covered by automated handler tests.
 There are no remaining failed or skipped tests in these final runs.
 
-Inspected previews: [unavailable Home](evidence/atlas-ui-unavailable-milestone-a.png)
-and [preserved failed draft](evidence/atlas-ui-draft-milestone-a.png). These use fixture
+Inspected previews: [unavailable Home](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-ui-unavailable-milestone-a.png)
+and [preserved failed draft](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-ui-draft-milestone-a.png). These use fixture
 data. Initial Home failure is tested by the pure presentation model; native Home
 failure occurs after a verified load. Physical disk failure, complete screen-reader
 testing and authenticated remote website completion remain unverified.
@@ -908,7 +908,7 @@ The [reproduction and recovery report](firefox-journey-recovery.md) records the 
 
 ## Journey lifecycle polishing evidence (D22)
 
-The subsequent [D23 coherence review](code-review.md) adds internal-page source retirement, blocked-open cleanup and exact settings presentation tests. Its totals are **185 Core and 119 extension tests**. Native cleanup, Journey and productization scenarios pass on final extension 0.1.3; historical milestone counts below retain their original dates.
+The subsequent [D23 coherence review](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/code-review.md) adds internal-page source retirement, blocked-open cleanup and exact settings presentation tests. Its totals are **185 Core and 119 extension tests**. Native cleanup, Journey and productization scenarios pass on final extension 0.1.3; historical milestone counts below retain their original dates.
 
 The [D24 interface cleanup](ui-design.md#firefox-interface-cleanup-d24) adds native presentation checks for minimized navigation, keyboard activation, saved layout, unavailable preference storage, Settings disclosures and focus after pin/Vault actions. Extension 0.1.4 retains **119 passing extension tests** and unchanged Core rules; current browser evidence is recorded in the UI document.
 
@@ -994,7 +994,7 @@ Seven `extension/tests/access-aliases.test.mjs` tests exercise the real controll
 Native Firefox 157.0 ran `firefox-greylist-alias.py` separately from each Amazon entry hostname in fresh profiles. The real UI listed both exact hosts before Start, required the cooldown, and needed one explicit Confirm click to display `www.amazon.se` with `ACTIVE_GRANT`. Each run retained one fixed-expiry grant, consumed its pending request, rejected premature/duplicate confirmation, preserved policy and created no Journey. The apex run also observed the actual HTTP redirect. [Sanitized evidence](evidence/firefox-greylist-alias-d26.json) records the observations. This is a public navigation authorization check; no shopping, credentials or authenticated flow was tested. Undeclared alias pairs still require separate explicit scopes, and older saved records never widen on reload.
 ## Development: category declutter and explicit end of access
 
-See [native evidence](evidence/home-declutter/README.md). Open a populated category:
+See [native evidence](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/home-declutter/README.md). Open a populated category:
 all sites are present, the result region scrolls, and no Show all/fewer control or
 layout-preference write occurs. Select a new local icon, reload, and verify picker
 keyboard access at 125–200% zoom. During wheel motion, hover alone cannot open a
@@ -1019,8 +1019,8 @@ challenge scripts/frames remain resources; top-level denial still applies.
   strip. Waiting cancels; readiness alone grants nothing; Allow explicitly commits;
   End terminates only the identified grant. Unavailable/expired state cannot act.
 - Single-column categories preserve preferences; one-row access overflow scrolls.
-  Native screenshots, keyboard/zoom checks and matched motion measurements live
-  in `docs/evidence/home-simplification`. Headless timing is not a GPU smoothness claim.
+  The [archived Home checks](https://github.com/JinhaoR/AtlasCore/tree/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/home-simplification)
+  include keyboard and zoom results and headless motion measurements.
 
 ## Bundled visual themes (development)
 
@@ -1034,4 +1034,4 @@ challenge scripts/frames remain resources; top-level denial still applies.
 - Switching retains search, dirty editor/caret and pin nodes without fetching
   icons, issuing background commands or adding a refresh loop.
 - Local fonts/licences, tested text/focus contrast, narrow windows and zoom remain
-  verified. See [contract](themes.md) and [evidence](repository-cleanup.md#themes).
+  verified. See [contract](themes.md) and [evidence](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/repository-cleanup.md#themes).

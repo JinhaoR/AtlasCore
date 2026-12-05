@@ -7,7 +7,7 @@ import { readDestinationWorkspace } from '../dist/lib/ui/draft-storage.js';
 
 async function remove(f, id = original.id) {
   f.sites.render(true);
-  f.el('sites-list').children.find(row => row.dataset.destinationId === id).fire('click');
+  f.el('sites-list').children.find(row => row.dataset.destinationId === id).children[1].click();
   f.el('remove-site').fire('click'); await f.flush(); f.sites.render(true);
 }
 async function add(f, host = 'new.example') {

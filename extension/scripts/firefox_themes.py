@@ -14,9 +14,13 @@ def capture(c,h,shot,prefix):
     result['categories']=sample('#sites-categories button');shot(prefix+'-categories')
     click('#sites-categories button');wait('return !!document.querySelector(".site-row");','site rows')
     result['sites']=sample('.site-row');shot(prefix+'-sites')
-    click('.site-row');wait('return document.querySelector("#sites-editor").open;','site dialog')
+    if c.script("return !!document.getElementById('directory-actions');"):
+        click('.site-row + .directory-more');click('#site-info-action')
+    else:
+        click('.site-row')
+    wait('return document.querySelector("#sites-editor").open;','site dialog')
     result['dialog']=sample('#sites-editor, #sites-editor button');shot(prefix+'-dialog')
-    c.script('document.querySelector("#sites-editor").close();')
+    click('#sites-back')
     click('#show-settings');click('[data-settings-panel="timing-settings"]');time.sleep(.3)
     result['settings']=sample('#timing-settings input, #timing-settings button');shot(prefix+'-settings')
     click('[data-settings-panel="appearance-settings"]');time.sleep(.2)
@@ -52,8 +56,13 @@ def verify(c,h,shot):
     choose('celestial');choose('parchment')
     assert js('return document.querySelector("#destination-search").value==="github" && window.__resultBefore===document.querySelector("#search-results button");')
     shot('parchment-search')
-    click('#show-sites');click('.site-row');wait('return document.querySelector("#sites-editor").open;','editor')
+    click('#show-sites')
+    if js("return !!document.getElementById('directory-actions');"):
+        click('.site-row + .directory-more')
+    else:
+        click('.site-row')
     click('#edit-site')
+    wait('return document.querySelector("#sites-editor").open;','editor')
     js('const e=document.querySelector("#site-name");e.value="Theme preserved edit";e.dispatchEvent(new Event("input",{bubbles:true}));e.focus();e.setSelectionRange(4,8);window.__fieldBefore=e;')
     choose('celestial');choose('parchment')
     assert js('const e=document.querySelector("#site-name");return e===window.__fieldBefore && e.value==="Theme preserved edit" && e.selectionStart===4 && e.selectionEnd===8 && document.activeElement===e;')

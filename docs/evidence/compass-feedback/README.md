@@ -67,6 +67,6 @@ python extension/scripts/firefox_compact_home.py --greylist-controls-only --sign
 python extension/scripts/firefox_compact_home.py --simplify-only --signed-baseline 0.3.1
 ```
 
-Screenshots during an active drag: [Celestial](celestial-held-compass.png) and
-[Parchment](parchment-held-compass.png). The existing decorative compass rings are
+Screenshots during an active drag: [Celestial](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/compass-feedback/celestial-held-compass.png) and
+[Parchment](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/compass-feedback/parchment-held-compass.png). The existing decorative compass rings are
 preserved; only the transient drag outline was removed.

@@ -324,6 +324,7 @@ def run_productization(client, ui_handle, ui_url, port, wait_for, artifacts=None
     wait_for(lambda: client.script('return document.getElementById("vault-wait").value === "30";'), 'active settings in form')
     client.script('''
       document.getElementById('vault-wait').value = '2'; document.getElementById('access-wait').value = '2';
+      for (const id of ['grant-duration','journey-lifetime']) document.getElementById(id+'-unit').value='seconds';
       document.getElementById('grant-duration').value = '20'; document.getElementById('journey-lifetime').value = '2';
       document.getElementById('journey-hops').value = '2'; document.getElementById('settings-form').requestSubmit();
     ''')
@@ -343,7 +344,7 @@ def run_productization(client, ui_handle, ui_url, port, wait_for, artifacts=None
     assert snapshot()['vaultState']['pendingProposal'] == pending
     wait_for(no_live_badges, 'restart removes unsupported live badge')
     view()
-    client.script('document.getElementById("show-settings").click(); document.getElementById("review-pending").click();')
+    client.script('document.getElementById("show-settings").click(); document.getElementById("show-vault").click();')
     assert client.script('return !document.getElementById("vault-section").hidden && document.activeElement.id === "vault-heading" && document.getElementById("show-vault").getAttribute("aria-current") === "page";')
     # Wait under old protection, then deliberately create a still-waiting old-term request
     # and an old Journey just before committing the settings change.

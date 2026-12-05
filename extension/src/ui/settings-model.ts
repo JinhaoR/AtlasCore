@@ -22,45 +22,69 @@ function seconds(milliseconds: number): string {
   return fraction === '' ? whole : `${whole}.${fraction}`;
 }
 
+export const durationUnits = { seconds: 1000, minutes: 60_000, hours: 3_600_000, days: 86_400_000 } as const;
+export type DurationUnit = keyof typeof durationUnits;
+
 export const timingFields = [
-  { id: 'access-wait', label: 'access request wait', unit: 'seconds', value: (config: AtlasConfiguration) => seconds(config.accessTiming.waitMs) },
-  { id: 'access-window', label: 'access request confirmation', unit: 'seconds', value: (config: AtlasConfiguration) => seconds(config.accessTiming.confirmationWindowMs) },
-  { id: 'grant-duration', label: 'Temporary access', unit: 'seconds', value: (config: AtlasConfiguration) => seconds(config.accessTiming.grantDurationMs) },
-  { id: 'vault-wait', label: 'Vault wait', unit: 'seconds', value: (config: AtlasConfiguration) => seconds(config.vaultTiming.waitMs) },
-  { id: 'vault-window', label: 'Vault confirmation', unit: 'seconds', value: (config: AtlasConfiguration) => seconds(config.vaultTiming.confirmationWindowMs) },
-  { id: 'journey-lifetime', label: 'Journey lifetime', unit: 'seconds', value: (config: AtlasConfiguration) => seconds(config.journeyLimits.lifetimeMs) },
-  { id: 'journey-hops', label: 'Journey limit', unit: 'hops', value: (config: AtlasConfiguration) => String(config.journeyLimits.maxHops) },
+  { id: 'access-wait', label: 'Temporary access wait', value: (config: AtlasConfiguration) => config.accessTiming.waitMs },
+  { id: 'access-window', label: 'Temporary access confirmation', value: (config: AtlasConfiguration) => config.accessTiming.confirmationWindowMs },
+  { id: 'grant-duration', label: 'Access duration', value: (config: AtlasConfiguration) => config.accessTiming.grantDurationMs },
+  { id: 'vault-wait', label: 'Vault wait', value: (config: AtlasConfiguration) => config.vaultTiming.waitMs },
+  { id: 'vault-window', label: 'Vault confirmation', value: (config: AtlasConfiguration) => config.vaultTiming.confirmationWindowMs },
+  { id: 'journey-lifetime', label: 'Journey lifetime', value: (config: AtlasConfiguration) => config.journeyLimits.lifetimeMs },
+  { id: 'journey-hops', label: 'Maximum hops', value: (config: AtlasConfiguration) => config.journeyLimits.maxHops },
 ] as const;
 
-export type TimingFieldId = typeof timingFields[number]['id'];
+type TimingField = typeof timingFields[number];
+export type TimingFieldId = TimingField['id'];
 export type TimingDraft = Readonly<Record<TimingFieldId, string>>;
+export type TimingUnits = Partial<Record<TimingFieldId, DurationUnit>>;
+
+export function timingDisplay(field: TimingField, config: AtlasConfiguration) {
+  const value = field.value(config);
+  if (field.id === 'journey-hops') return { amount: String(value), unit: 'hops' } as const;
+  for (const unit of ['days', 'hours', 'minutes'] as const) {
+    if (value % durationUnits[unit] === 0) return { amount: String(value / durationUnits[unit]), unit };
+  }
+  return { amount: seconds(value), unit: 'seconds' } as const;
+}
+
+export function timingLabel(field: TimingField, config: AtlasConfiguration): string {
+  const { amount, unit } = timingDisplay(field, config);
+  return `${amount} ${amount === '1' ? unit.slice(0, -1) : unit}`;
+}
 
 export function settingsCopy(config: AtlasConfiguration): string {
-  return timingFields.map((field) => `${field.label}: ${field.value(config)} ${field.unit}`).join(' · ');
+  return timingFields.map(field => `${field.label}: ${timingLabel(field, config)}`).join(' · ');
 }
 
-/** Move the decimal point exactly, including scientific notation, before using a number. */
-function decimalInteger(value: string, decimalShift: number): number {
+/** Multiply the decimal as digits before moving its decimal point. A fraction
+ * of a millisecond must never round into a valid protected proposal. */
+export function timingValue(value: string, unit: DurationUnit | 'hops'): number {
   const parts = value.trim().match(/^\+?(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i);
-  if (parts === null) return NaN;
-  const whole = parts[1] ?? '';
+  if (!parts) return NaN;
   const fraction = parts[2] ?? '';
-  if (whole === '' && fraction === '') return NaN;
-  const digits = `${whole}${fraction}`.replace(/^0+/, '');
-  if (digits === '') return 0;
-  const shift = Number(parts[3] ?? '0') + decimalShift - fraction.length;
-  if (!Number.isSafeInteger(shift)) return NaN;
-  if (shift >= 0) return digits.length + shift > 16 ? NaN : Number(digits) * 10 ** shift;
-  const kept = digits.length + shift;
-  return kept > 0 && !/[1-9]/.test(digits.slice(kept)) ? Number(digits.slice(0, kept)) : NaN;
+  const digits = (parts[1] ?? '') + fraction;
+  if (!digits || (unit !== 'hops' && !Object.hasOwn(durationUnits, unit))) return NaN;
+  const nonzero = digits.replace(/^0+/, '');
+  if (!nonzero) return 0;
+  const significant = nonzero.replace(/0+$/, '');
+  const shift = Number(parts[3] ?? 0) - fraction.length + nonzero.length - significant.length;
+  // A day has at most ten factors of 2 or 5. Multiplication by any offered
+  // unit can therefore cancel at most ten trailing decimal places here.
+  if (shift < -10 || shift > 15 || significant.length + shift > 16) return NaN;
+  const product = String(BigInt(significant) * BigInt(unit === 'hops' ? 1 : durationUnits[unit]));
+  const point = product.length + shift;
+  if (point <= 0 || point > 16 || /[1-9]/.test(product.slice(point))) return NaN;
+  const result = Number(product.slice(0, point).padEnd(point, '0'));
+  return Number.isSafeInteger(result) ? result : NaN;
 }
 
-/** Translate display units without silently changing the user's proposed duration. */
-export function configurationFromDraft(draft: TimingDraft): AtlasConfiguration | null {
-  const milliseconds = (id: TimingFieldId): number => decimalInteger(draft[id], 3);
+export function configurationFromDraft(draft: TimingDraft, units: TimingUnits = {}): AtlasConfiguration | null {
+  const milliseconds = (id: TimingFieldId): number => timingValue(draft[id], units[id] ?? 'seconds');
   return readConfiguration({
     accessTiming: { waitMs: milliseconds('access-wait'), confirmationWindowMs: milliseconds('access-window'), grantDurationMs: milliseconds('grant-duration') },
     vaultTiming: { waitMs: milliseconds('vault-wait'), confirmationWindowMs: milliseconds('vault-window') },
-    journeyLimits: { lifetimeMs: milliseconds('journey-lifetime'), maxHops: decimalInteger(draft['journey-hops'], 0) },
+    journeyLimits: { lifetimeMs: milliseconds('journey-lifetime'), maxHops: timingValue(draft['journey-hops'], 'hops') },
   });
 }

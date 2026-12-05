@@ -53,9 +53,8 @@ this follow-up makes no TypeScript changes.
 - Policy/configuration and their revisions remain unchanged across the native
   checks. Settings and All Sites still use `overflow-y: auto`; Home uses `clip`.
 
-Screenshots: [before spinning](before-spin.png), [Parchment at 140%](parchment-140-percent.png),
-[Celestial at 140%](celestial-140-percent.png), [keyboard label](keyboard-label.png),
-[ordinary narrow-page scrolling](narrow-document-scroll.png).
+Both Home captures at 140% zoom are in the [image gallery](../../screenshots/README.md).
+The [archived compass check](https://github.com/JinhaoR/AtlasCore/tree/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/compass-scroll) includes the before, keyboard-focus and narrow views.
 
 ## Performance and limits
 
@@ -94,5 +93,4 @@ failure injection never enter production bundles.
 [Integrity](integrity.json) confirms all 241 protected release, Core source and
 theme files match their pre-task SHA-256 values. [Cleanup](cleanup.json) records
 removal of this task's identified disposable profiles and runtime copies after
-checking their paths, reparse points and running processes. Sanitized JSON and
-screenshots are retained here.
+checking their paths, reparse points and running processes. Sanitized measurements are retained here.

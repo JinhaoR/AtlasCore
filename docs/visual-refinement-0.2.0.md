@@ -101,15 +101,7 @@ duplicate category navigation, a compact empty-draft surface, and a narrow-nav
 overflow correction. Lazy-icon fixtures were updated to reveal the category
 workspace before testing image decoding; their actual image assertions remain.
 
-- [Before Home](evidence/visual-refinement-0.2.0/home-before.png) and
-  [refined Home](evidence/visual-refinement-0.2.0/home.png), at matching dimensions.
-- [Research workspace](evidence/visual-refinement-0.2.0/category.png) and
-  [directory](evidence/visual-refinement-0.2.0/directory.png).
-- [Settings](evidence/visual-refinement-0.2.0/settings.png) and
-  [frozen Vault proposal](evidence/visual-refinement-0.2.0/vault.png).
-- [Small Home](evidence/visual-refinement-0.2.0/home-small.png),
-  [batch review](evidence/visual-refinement-0.2.0/sites-review-small.png), and
-  [truthful draft-save failure](evidence/visual-refinement-0.2.0/draft-save-failure.png).
+[Archived Firefox screenshots](https://github.com/JinhaoR/AtlasCore/tree/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/visual-refinement-0.2.0).
 
 Production edits are limited to `ui/main.ts`, `ui/home-shortcuts.ts`, the new
 `ui/home-workspace.ts`, `ui/destination-cards.ts`, `ui/sites.ts`, UI markup/styles,

@@ -1,10 +1,9 @@
-import { setAttribute, setProperty } from './dom.js';
+import { setProperty } from './dom.js';
 import { reconcileHomeLayout } from './home-layout.js';
 import { openHomeLayoutRepository } from './home-layout-storage.js';
 import { HomeLayoutSession } from './home-layout-session.js';
 import { renderFeedback } from './feedback.js';
 import { categoryIconPicker } from './category-icon-picker.js';
-import { icon } from './destination-cards.js';
 import { CategoryIconSession, openCategoryIconRepository, defaultCategoryIcon } from './category-icons.js';
 import { CategoryOrderSession, openCategoryOrderRepository, categoryOrderKeys } from './category-order.js';
 const el = (id) => document.getElementById(id);
@@ -12,7 +11,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /** One presentation surface; successful writes alone change the Home arrangement. */
 export function initializeHomeOrganization(changed, repository = () => openHomeLayoutRepository()) {
     let session = null, catalog = [], verified = false;
-    let failed = false, opening = false, disposed = false, rowsKey = '';
+    let failed = false, opening = false, disposed = false;
     let storage = null;
     let ordering = null, orderFailed = false;
     async function openOrder() {
@@ -68,7 +67,6 @@ export function initializeHomeOrganization(changed, repository = () => openHomeL
                 changed();
         }
     }
-    let deferredFocus = null;
     async function open() {
         if (opening || disposed)
             return;
@@ -125,62 +123,6 @@ export function initializeHomeOrganization(changed, repository = () => openHomeL
             : 'Category order could not be saved or verified. Your change is retained; retry.');
         setProperty(el('retry-category-order'), 'hidden', !!ordering?.conflict);
         setProperty(el('reload-category-order'), 'hidden', !ordering?.conflict);
-        const focus = document.activeElement;
-        const focusCategory = focus?.closest('[data-layout-category]')?.dataset.layoutCategory;
-        const focusAction = focus?.dataset.layoutAction;
-        const working = session?.requested() ?? layout(), available = new Map(catalog.map(c => [c.key, c]));
-        const categories = working.categories.filter(c => available.has(c.key));
-        const iconChoices = icons?.draft ?? icons?.saved?.value;
-        const key = JSON.stringify([categories, iconChoices]);
-        if (key !== rowsKey) {
-            rowsKey = key;
-            const list = el('home-layout-list'), focus = document.activeElement;
-            const category = focus?.closest('[data-layout-category]')?.dataset.layoutCategory;
-            const action = focus?.dataset.layoutAction;
-            const existing = new Map([...list.children].map(n => [n.dataset.layoutCategory, n]));
-            const rows = categories.map(c => {
-                const row = existing.get(c.key) ?? document.createElement('li');
-                setProperty(row.dataset, 'layoutCategory', c.key);
-                if (!row.children.length) {
-                    const label = document.createElement('span');
-                    label.className = 'layout-category-name';
-                    const choice = document.createElement('button');
-                    choice.type = 'button';
-                    choice.className = 'category-icon-choice';
-                    choice.dataset.layoutAction = 'ICON';
-                    choice.setAttribute('aria-haspopup', 'dialog');
-                    choice.append(icon('category'));
-                    choice.addEventListener('click', () => pickIcon(choice, row.dataset.layoutCategory, choice.dataset.icon ?? ''));
-                    row.append(choice, label);
-                }
-                setProperty(row.querySelector('.layout-category-name'), 'textContent', c.label);
-                const chosenIcon = iconChoices?.entries.find(e => e.key === c.key)?.icon;
-                setAttribute(row.querySelector('use'), 'href', `#icon-${chosenIcon ?? defaultCategoryIcon(c.label)}`);
-                const picker = row.querySelector('.category-icon-choice');
-                setProperty(picker.dataset, 'icon', chosenIcon ?? '');
-                setAttribute(picker, 'aria-label', `Choose icon for ${c.label}`);
-                setProperty(picker, 'title', `Choose icon for ${c.label}`);
-                return row;
-            });
-            // Reordering existing nodes retains their identity; restore keyboard focus if
-            // the browser blurs a moved node. Timer-only updates never enter this branch.
-            list.replaceChildren(...rows);
-            if (category && action)
-                rows.find(r => r.dataset.layoutCategory === category)
-                    ?.querySelector(`[data-layout-action="${action}"]`)?.focus({ preventScroll: true });
-        }
-        const locked = !session?.saved || session.busy || session.conflict || session.failure === 'UNAVAILABLE';
-        if (locked && session?.busy || icons?.busy) {
-            if (focusCategory && focusAction)
-                deferredFocus = { category: focusCategory, action: focusAction };
-        }
-        for (const row of el('home-layout-list').children) {
-            const category = available.get(row.dataset.layoutCategory);
-            setProperty(row.querySelector('.category-icon-choice'), 'disabled', !icons?.saved || icons.busy || icons.conflict || icons.failure === 'UNAVAILABLE');
-            setProperty(row, 'title', `${category?.count ?? 0} allowed sites${category?.count === 0 ? ' · no Home row while empty' : ''}`);
-            for (const input of row.querySelectorAll('input'))
-                setProperty(input, 'disabled', locked);
-        }
         const draft = session?.draft != null;
         const unavailable = failed || session?.failure === 'UNAVAILABLE';
         const message = session?.conflict ? 'Another Atlas page saved a newer layout. Your arrangement is retained here. Load the saved layout before making further changes.'
@@ -197,7 +139,6 @@ export function initializeHomeOrganization(changed, repository = () => openHomeL
         setProperty(el('retry-home-layout'), 'disabled', opening || session?.busy === true || session?.conflict === true);
         setProperty(el('load-saved-home-layout'), 'hidden', !session?.conflict);
         setProperty(el('load-saved-home-layout'), 'disabled', session?.busy === true);
-        setProperty(el('home-layout-empty'), 'hidden', categories.length > 0);
         const iconMessage = icons?.conflict ? 'Another Atlas page saved newer icons. Your choices are retained here. Load saved icons to reconcile.'
             : iconOpenFailed || icons?.failure === 'UNAVAILABLE' ? 'Category icons could not be loaded. Retry; saved order and access rules are unchanged.'
                 : icons?.failure ? 'Icon changes are not verified as saved. Your choices are retained here; retry before closing.'
@@ -206,18 +147,6 @@ export function initializeHomeOrganization(changed, repository = () => openHomeL
         setProperty(el('retry-category-icons'), 'hidden', !iconOpenFailed && !icons?.failure);
         setProperty(el('retry-category-icons'), 'disabled', iconsOpening || icons?.busy === true || icons?.conflict === true);
         setProperty(el('load-saved-category-icons'), 'hidden', !icons?.conflict);
-        if (!locked && !icons?.busy) {
-            // Firefox blurs a button when a save temporarily disables it. Return focus
-            // only if it fell to body, so an explicit move or panel close wins.
-            if (document.activeElement === document.body || document.activeElement === el('home-settings')) {
-                if (deferredFocus && !el('home-settings').closest('[hidden]')) {
-                    const row = [...el('home-layout-list').children].find(n => n.dataset.layoutCategory === deferredFocus.category);
-                    const target = row?.querySelector(`[data-layout-action="${deferredFocus.action}"]`);
-                    (target?.disabled ? row?.querySelector('input') : target)?.focus({ preventScroll: true });
-                }
-            }
-            deferredFocus = null;
-        }
     }
     el('retry-home-layout').addEventListener('click', () => {
         void (async () => {
@@ -246,7 +175,12 @@ export function initializeHomeOrganization(changed, repository = () => openHomeL
     el('reload-category-order').addEventListener('click', () => { void ordering?.useSaved(); });
     window.addEventListener('pagehide', () => ordering?.repository.close());
     const initialized = Promise.all([open(), openIcons(), openOrder()]);
-    return { observe, layout, render, change, initialized,
+    const canChooseIcon = () => !!icons?.saved && !icons.busy && !icons.conflict && icons.failure !== 'UNAVAILABLE';
+    function chooseIcon(button, key) {
+        if (canChooseIcon())
+            pickIcon(button, key, (icons?.draft ?? icons?.saved?.value)?.entries.find(entry => entry.key === key)?.icon ?? '');
+    }
+    return { canChooseIcon, chooseIcon, observe, layout, render, change, initialized,
         reorder, orderKeys, orderMode: () => ordering?.saved?.value?.mode ?? 'custom',
         icon: (key, label) => icons?.icon(key, label) ?? defaultCategoryIcon(label),
         canMove: () => !!session?.saved && !session.busy && !session.conflict && !session.failure && !!ordering?.saved && !ordering.busy && !ordering.conflict && !ordering.draft && ordering.failure === null,

@@ -71,7 +71,7 @@ padding/border), with visible boxes aligned to the top. Appearing, growing or
 disappearing requests therefore cannot recenter the logo, search or compass.
 Narrow/short layouts keep normal document flow and hide the empty wrapper.
 This reserved-footprint layout is superseded by the separate access page above. See
-[Greylist layout measurements](evidence/greylist-layout/README.md).
+[Greylist layout measurements](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/greylist-layout/README.md).
 
 All Sites offers **Alphabetical**, **Most used**, and **Custom order**. Existing
 users begin with their saved custom arrangement. Most used sums the existing
@@ -95,7 +95,7 @@ pending, unresolved and failed outcomes retain their existing controls. Category
 drop previews stay in place through persistence, then remove transforms and apply
 the acknowledged DOM order together without a second reverse animation.
 
-Native checks and limits: [Home balance evidence](evidence/home-balance/README.md).
+Native checks and limits: [Home balance evidence](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/home-balance/README.md).
 The already prepared 0.3.0 candidate is unchanged and does not include this work.
 
 ## Current Home / All Sites separation (2026-11-11 development)
@@ -138,7 +138,7 @@ their existing transitions and authorization boundaries.
 Owning implementation: `ui/main.ts`, `sites.ts`, `site-directory.ts`,
 `home-shortcuts.ts`, `home-organization.ts`, `viewport-scroll.ts`, and the existing
 HTML/CSS assets. No database migration, new schema, dependency or Core change.
-See [native evidence and verification](evidence/home-directory/README.md).
+See [native evidence and verification](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/home-directory/README.md).
 
 ## Category and grant polish (2026-11-11 development)
 
@@ -200,7 +200,7 @@ disables coasting. Existing cancellation, authority-loss and disposal paths stop
 motion; rotation never changes saved order or writes storage. No idle animation
 or extra refresh owner was added.
 
-[Focused tests and native screenshots](evidence/home-motion/README.md) distinguish
+[Focused tests and native screenshots](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/home-motion/README.md) distinguish
 real Firefox pointer/layout evidence from synthetic UI status fixtures.
 
 ## Interaction refinement (2026-11-10 development)
@@ -235,7 +235,7 @@ work or flashing. Technical codes and dynamic authorization/review consequences
 remain with their presenters. The search-shortcut hint and routine drag/status
 helper text are removed. The new toolbar-only bookmark connection is described
 in [Everyday controls](everyday-controls.md#current-toolbar-connection-2026-11-10-development).
-See the [implementation and native evidence](evidence/ux-toolbar-refinement/README.md).
+See the [implementation and native evidence](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/ux-toolbar-refinement/README.md).
 
 ## Current Home category grid (2026-11-10)
 
@@ -280,7 +280,7 @@ The existing visible-page refresh owner reads icons alongside layout; there is
 no additional polling owner. Unchanged reads do not replace grid nodes or fetch
 icons. Presentation records cannot create or modify Core permission. Full-profile
 backup includes the new record; portable policy backup and native bookmark sync
-do not. See [verification and screenshots](evidence/home-category-grid/README.md).
+do not. See [verification and screenshots](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/home-category-grid/README.md).
 
 This user-requested composition supersedes the directory/modal descriptions below.
 No version bump, release rebuild, signing or everyday-profile change is included.
@@ -423,9 +423,9 @@ columns respectively, with 56px card frames around existing 54px launcher button
 Real Firefox **125%, 150% and 200%** zoom yields widths **1024, 853 and 640 px**;
 all tested layouts remain within five columns without horizontal overflow.
 Native screenshots were inspected:
-[customization](evidence/atlas-home-customization-milestone-c.png),
-[Sites context](evidence/atlas-sites-navigation-milestone-c.png), and
-[access links](evidence/atlas-home-access-milestone-c.png).
+[customization](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-home-customization-milestone-c.png),
+[Sites context](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-sites-navigation-milestone-c.png), and
+[access links](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-home-access-milestone-c.png).
 
 Final automated totals and the retained native regression runs are recorded in
 [the acceptance report](acceptance-tests.md#home-organization-evidence-milestone-c)
@@ -479,7 +479,7 @@ space reaches the handle. Previously the transform created a stacking context
 below the handle, so normal pointer clicks hit the handle instead of the pins.
 Programmatic `.click()` tests did not exercise this error. The native regression
 now uses actual WebDriver pointer and keyboard actions. See
-[measurements and screenshots](evidence/home-hierarchy/README.md).
+[measurements and screenshots](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/home-hierarchy/README.md).
 
 The paragraphs below retain the earlier implementation history.
 

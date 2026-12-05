@@ -18,8 +18,6 @@ export function initializeDiagnosticsPanel(options) {
     runtimeDiagnostic.id = 'runtime-diagnostic';
     runtimeDiagnostic.className = 'note';
     element('diagnostics').append(runtimeDiagnostic);
-    element('diagnostics').append(element('startup-diagnostic'));
-    element('diagnostics').append(element('action-diagnostic'));
     function refresh() {
         if (disposed || document.hidden || !options.visible() || !element('diagnostics').open) {
             ++diagnosticEpoch;

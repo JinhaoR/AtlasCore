@@ -81,9 +81,9 @@ test('an unavailable local draft cannot be styled as verified empty', async t =>
 test('workspace labels distinguish an editable draft, frozen proposal and completed receipt', async t => {
   const f = await sitesFixture(t); assert.equal(f.el('destination-draft-panel').dataset.workspace, 'empty');
   f.edit(); f.el('site-access').value = 'BLACKLIST'; await f.stage();
-  assert.equal(f.el('destination-draft-heading').textContent, '1 change prepared');
+  assert.equal(f.el('review-destination-draft').textContent, '1 change to review');
   await f.submit();
-  assert.equal(f.el('destination-draft-heading').textContent, 'Waiting in Vault');
+  assert.equal(f.el('sites-pending').hidden, false);
   assert.ok(f.controller.getView().snapshot.policy.whitelist.includes('root.example'));
   await f.confirm(); assert.equal(f.el('destination-draft-panel').dataset.workspace, 'empty');
   assert.equal(f.proposals(), 1);

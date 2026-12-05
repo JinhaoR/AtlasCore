@@ -119,19 +119,7 @@ UI-design and acceptance documents link this owning report.
 
 ## Before/after screenshots
 
-All paths are relative to the repository root. Each linked desktop screenshot is
-1440×915 native pixels. The same names with `-500.png` provide narrow comparisons.
-
-| Surface | Before | After |
-| --- | --- | --- |
-| Home | [docs/evidence/milestone-d/before/home-1440.png](evidence/milestone-d/before/home-1440.png) | [docs/evidence/milestone-d/after/home-1440.png](evidence/milestone-d/after/home-1440.png) |
-| Customize Home | [docs/evidence/milestone-d/before/customize-1440.png](evidence/milestone-d/before/customize-1440.png) | [docs/evidence/milestone-d/after/customize-1440.png](evidence/milestone-d/after/customize-1440.png) |
-| Sites & Access | [docs/evidence/milestone-d/before/sites-1440.png](evidence/milestone-d/before/sites-1440.png) | [docs/evidence/milestone-d/after/sites-1440.png](evidence/milestone-d/after/sites-1440.png) |
-| Editor | [docs/evidence/milestone-d/before/editor-1440.png](evidence/milestone-d/before/editor-1440.png) | [docs/evidence/milestone-d/after/editor-1440.png](evidence/milestone-d/after/editor-1440.png) |
-| Batch review | [docs/evidence/milestone-d/before/batch-review-1440.png](evidence/milestone-d/before/batch-review-1440.png) | [docs/evidence/milestone-d/after/batch-review-1440.png](evidence/milestone-d/after/batch-review-1440.png) |
-| Vault | [docs/evidence/milestone-d/before/vault-1440.png](evidence/milestone-d/before/vault-1440.png) | [docs/evidence/milestone-d/after/vault-1440.png](evidence/milestone-d/after/vault-1440.png) |
-| Settings | [docs/evidence/milestone-d/before/settings-1440.png](evidence/milestone-d/before/settings-1440.png) | [docs/evidence/milestone-d/after/settings-1440.png](evidence/milestone-d/after/settings-1440.png) |
-| Greylist | [docs/evidence/milestone-d/before/greylist-1440.png](evidence/milestone-d/before/greylist-1440.png) | [docs/evidence/milestone-d/after/greylist-1440.png](evidence/milestone-d/after/greylist-1440.png) |
+[Archived Firefox screenshots](https://github.com/JinhaoR/AtlasCore/tree/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/milestone-d).
 
 Additional sanitized captures cover search, 15/30 categories, long hostnames, a
 failed presentation save and retry, field errors, reconciliation, frozen terms,
@@ -163,8 +151,8 @@ reduced motion and storage failures. All runs use Firefox **157.0.1** and
 disposable profiles. The final visual run passes **eight check groups**, retains
 **56 after screenshots** and **69 responsive observations**, and reports no page
 overflow. The frozen baseline retains **43 before screenshots** and 57 layout
-observations. [Before result](evidence/milestone-d/before/result.json),
-[final after result](evidence/milestone-d/after/result.json).
+observations. [Before result](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/milestone-d/before/result.json),
+[final after result](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/milestone-d/after/result.json).
 
 Sampled operational text has a minimum size of **13px** and minimum contrast of
 **5.18:1**; the search placeholder improves from **3.68:1 to 6.00:1**. Measured
@@ -184,7 +172,7 @@ real process restarts, competing control pages, failed presentation saves/retrie
 frozen terms, explicit confirmations, current policy checks and request withholding.
 Download tests verify native completion and exact synthetic file bytes, plus
 HTML withholding, Blacklist, redirect bounds, expiry, policy change, source closure
-and background restart. [Regression summary](evidence/milestone-d/regressions.json)
+and background restart. [Regression summary](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/milestone-d/regressions.json)
 records each suite separately from historical milestone evidence.
 
 Final project checks:

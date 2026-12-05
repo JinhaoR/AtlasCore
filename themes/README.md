@@ -41,8 +41,8 @@ measured compass occupies 655 × 655 CSS px within a 1920 × 995 page. Search ca
 open a panel up to 440 CSS px tall, and notices can move the compass down.
 Draw the wheel, pins, search field and title only on your guide layer if you need
 them for composition. Firefox supplies them in the finished page. See the actual
-[Parchment](../docs/evidence/compass-scroll/parchment-140-percent.png) and
-[Celestial](../docs/evidence/compass-scroll/celestial-140-percent.png) screenshots.
+[Parchment](../docs/screenshots/home-parchment.png) and
+[Celestial](../docs/screenshots/home-celestial.png) screenshots.
 
 ## Folder handoff
 

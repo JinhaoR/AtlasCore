@@ -58,11 +58,8 @@ Validation and artifacts are recorded in
 
 ## Local release retention
 
-The November 2026 cleanup keeps only signed **0.2.8** and prepared unsigned
-**0.3.0** in `extension/release/`. Their existing bytes are unchanged. Older local
-archives, staged runtimes and repeated release reports were removed at the
-user's request. This supersedes historical instructions to keep every release.
-No release was repackaged, signed or deployed by the cleanup.
+The retained release folders in `extension/release/` are 0.2.8 and 0.3.0
+through 0.3.4. Release packages and reviewer source stay with their version.
 
 Native current checks use signed 0.2.8. Reproducing an older release-specific
 upgrade requires the actual external baseline and matching receipt; do not
@@ -92,7 +89,7 @@ The candidate passed packaging, lint, source reproduction and isolated signed
 Signing and deployment remain separate actions.
 
 <a id="v0-2-8"></a>
-## 0.2.8 — latest retained signed release
+## 0.2.8 — signed upgrade baseline
 
 Simplifies Home and inline Greylist controls, adds committed early grant
 termination, more local icons and read-only native toolbar folder groups.

@@ -13,9 +13,9 @@ Vault with a short result message. A saved waiting batch uses one directory link
 instead of a duplicate receipt panel. Uncertain saves, conflicts and retry
 controls remain visible.
 
-[Before](before-vault.png) · [Parchment Vault](vault-parchment.png) ·
-[Site review](review-parchment.png) · [Celestial Vault](vault-celestial.png) ·
-[Narrow layout](vault-narrow-parchment.png)
+[Before](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/site-workflow-0.3.3/before-vault.png) · [Parchment Vault](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/site-workflow-0.3.3/vault-parchment.png) ·
+[Site review](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/site-workflow-0.3.3/review-parchment.png) · [Celestial Vault](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/site-workflow-0.3.3/vault-celestial.png) ·
+[Narrow layout](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/site-workflow-0.3.3/vault-narrow-parchment.png)
 
 ## Signing candidate
 

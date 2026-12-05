@@ -103,11 +103,12 @@ def run_ui_reliability(client, ui_handle, ui_url, port, wait_for, artifacts):
     # Reduce only fixture wait via a real protected settings proposal; first proposal uses old protection.
     client.script('document.getElementById("show-settings").click();')
     input_value('vault-wait', '0.1')
+    input_value('vault-window-unit', 'seconds')
     input_value('vault-window', '60')
     client.script('document.getElementById("settings-form").requestSubmit();')
     pending = wait_for(lambda: snapshot()['vaultState']['pendingProposal'], 'settings proposal')
-    wait_for(lambda: client.script('return document.getElementById("feedback").textContent.includes("Vault proposal saved") && document.getElementById("vault-phase").textContent==="Waiting";'), 'saved proposal feedback')
-    assert client.script('return document.getElementById("feedback").getAttribute("role");') == 'status'
+    wait_for(lambda: client.script('return document.getElementById("settings-pending").textContent==="Waiting in Vault" && document.getElementById("vault-phase").textContent==="Waiting";'), 'saved proposal feedback')
+    assert client.script('return document.getElementById("settings-pending").getAttribute("role");') == 'status'
     client.script('document.getElementById("show-sites").click();')
     assert client.script('return !document.getElementById("sites-pending").hidden && document.getElementById("submit-destination-draft").disabled;')
     client.script('document.getElementById("sites-review-pending").click();')

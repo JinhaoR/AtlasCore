@@ -5,7 +5,7 @@ import { sitesFixture, original } from './support/ui-fixture.mjs';
 
 function selectOriginal(f, sites = f.sites) {
   sites.render(true);
-  f.el('sites-list').children.find(row => row.dataset.destinationId === original.id).fire('click');
+  f.el('sites-list').children.find(row => row.dataset.destinationId === original.id).children[1].click();
   sites.render(true);
 }
 
@@ -20,13 +20,14 @@ test('editing replaces committed detail and review disclosure preserves the dura
   selectOriginal(f); f.el('edit-site').fire('click'); await f.flush(); f.sites.render(true);
   assert.equal(f.el('site-detail').hidden, true); assert.equal(f.el('site-draft').hidden, false);
   f.el('site-name').value = 'Updated label'; await f.stage();
-  assert.equal(f.sites.view(), 'review', 'an acknowledged edit goes directly to review');
+  assert.equal(f.sites.view(), 'browse');
+  f.el('review-destination-draft').click(); f.sites.render(true);
   assert.equal(f.el('destination-draft-items').hidden, false);
   assert.equal(f.el('reconcile-destination-draft').hidden, true);
   assert.equal(f.el('destination-draft-items').hidden, false);
   const row = f.el('destination-draft-items').children[0];
   f.sites.render(true); assert.equal(f.el('destination-draft-items').children[0], row);
-  f.el('review-destination-draft').fire('click'); f.sites.render(true);
+  f.el('continue-destination-editing').click(); f.sites.render(true);
   assert.equal(f.el('destination-draft-items').hidden, true);
   assert.equal((await f.raw.load()).value.draft.changes.length, 1);
   assert.deepEqual(f.controller.getView().snapshot, before); assert.equal(f.proposals(), 0);
@@ -41,7 +42,7 @@ test('saving site details cannot submit a protected edit for a different site', 
   f.el('site-name').value = 'New label';
   f.el('save-site-display').fire('click');
   await f.flush();
-  assert.equal(f.sites.view(), 'review');
+  assert.equal(f.sites.view(), 'browse');
   assert.equal(f.sites.session().value.draft.changes.length, 2);
   assert.equal(f.proposals(), 0);
   assert.deepEqual(f.controller.getView().snapshot, before);

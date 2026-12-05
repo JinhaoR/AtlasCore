@@ -41,7 +41,7 @@ remain visible; no general success/status banner is added to Home. No additional
 polling, permission, dependency or Core command is introduced.
 
 Firefox API reference: [bookmark tree and operations](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/bookmarks).
-Current [implementation and verification evidence](evidence/ux-toolbar-refinement/README.md).
+Current [implementation and verification evidence](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/ux-toolbar-refinement/README.md).
 
 ## Earlier folder connection (retained compatibility behavior)
 
@@ -73,7 +73,7 @@ Home refresh reads saved category preferences alongside the authority query.
 The main page omits connection/readiness chatter and category-loading text;
 the reserved category area stays stable until verified data and acknowledged
 preferences arrive. Popup status and actionable unavailable/recovery warnings
-remain. See the [focused refresh evidence](evidence/home-refresh/README.md).
+remain. See the [focused refresh evidence](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/home-refresh/README.md).
 
 Everyday labels use Sites, Allowed, Blocked, Requires access request and Review
 changes. Vault remains protected changes. Exact addresses, subdomain scope,

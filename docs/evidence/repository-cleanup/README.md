@@ -1,7 +1,7 @@
 # Repository cleanup evidence — 14 November 2026
 
 Historical evidence for the earlier structure-only pass. The subsequent
-user-authorized artwork/release cleanup is in the [current report](../../repository-cleanup.md).
+user-authorized artwork/release cleanup is in the [current report](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/repository-cleanup.md).
 Development-only organization; no version, release artifact or everyday-profile
 change. Firefox scenarios use synthetic state and disposable profiles.
 

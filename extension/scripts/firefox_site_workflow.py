@@ -15,6 +15,10 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
             report=c.script('''return {page:location.hash,section:document.body.dataset.section,
               view:document.getElementById('sites-section').dataset.view,
               messages:['destination-draft-status','destination-draft-stale','site-field-error','feedback','draft-submit-help','draft-problem'].map(id=>[id,document.getElementById(id).textContent]),
+              drag:window.categoryDragProbe, first:window.firstTile?.dataset.categoryKey,
+              order:[...document.querySelectorAll('#sites-categories .category-shortcut')].map(e=>e.dataset.categoryKey).slice(0,4),
+              selectedIcon:window.tile?.querySelector('use')?.getAttribute('href'),
+              focus:document.activeElement?.id || document.activeElement?.className,
               values:['site-name','site-hostname','site-category','site-access'].map(id=>[id,document.getElementById(id).value])};''')
             (artifacts/'workflow-failure.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
             shot('workflow-failure')
@@ -48,7 +52,66 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
     fields({'atlas-theme': 'parchment'})
     c.script('document.getElementById("atlas-theme").dispatchEvent(new Event("change",{bubbles:true}));')
     shot('settings-parchment')
-    click('show-sites'); click('add-site')
+    directory_actions = c.script("return !!document.getElementById('directory-actions');")
+    click('show-sites')
+    if directory_actions:
+        # A fresh profile can briefly enable reordering and then disable it
+        # during startup. Observe readiness across a UI polling interval.
+        ready_since = None
+        def category_ready():
+            nonlocal ready_since
+            if not c.script("return document.querySelector('#sites-categories .category-shortcut')?.dataset.reorderable === 'true';"):
+                ready_since = None
+                return False
+            now = time.monotonic()
+            if ready_since is None:
+                ready_since = now
+            return now - ready_since >= 1
+        wait_for(category_ready, 'settled category directory')
+        # Reordering uses the wrapper's grid slot and preserves the primary tile.
+        points=c.script("""window.firstTile=document.querySelector('#sites-categories .category-shortcut');
+          window.categoryDragProbe=[];
+          const grid=document.getElementById('sites-categories');
+          for(const type of ['pointerdown','gotpointercapture','pointerup','lostpointercapture','pointercancel','click'])
+            grid.addEventListener(type,e=>window.categoryDragProbe.push([type,e.target.closest('.category-shortcut')?.dataset.categoryKey,e.clientX,e.clientY,!!grid.querySelector('[data-dragging]')]),true);
+          return [...grid.querySelectorAll('.category-shortcut')].slice(0,2).map(tile=>{
+            const r=tile.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};});""")
+        c.call('WebDriver:PerformActions', actions=[{'type':'pointer','id':'tile-drag','parameters':{'pointerType':'mouse'},'actions':[
+            {'type':'pointerMove','origin':'viewport',**points[0]}, {'type':'pointerDown','button':0},
+            {'type':'pointerMove','origin':'viewport','duration':150,'x':points[0]['x']+20,'y':points[0]['y']},
+            {'type':'pointerMove','origin':'viewport','duration':400,**points[1]}, {'type':'pointerUp','button':0}]}])
+        wait("return document.querySelectorAll('#sites-categories .category-shortcut')[1]===firstTile && !document.getElementById('sites-categories').hidden;",'category drag saved without opening')
+        c.script("firstTile.focus();")
+        c.call('WebDriver:PerformActions',actions=[{'type':'key','id':'tile-order','actions':[
+            {'type':'keyDown','value':'\ue00a'},{'type':'keyDown','value':'\ue012'},{'type':'keyUp','value':'\ue012'},{'type':'keyUp','value':'\ue00a'}]}])
+        wait("return document.querySelector('#sites-categories .category-shortcut')===firstTile && document.activeElement===firstTile;",'keyboard reorder and focus')
+        c.script("window.tile=document.querySelector('#sites-categories .category-shortcut');window.categoryMore=tile.nextElementSibling;categoryMore.focus();categoryMore.click();")
+        wait("return document.activeElement.id === 'category-icon-action';", 'category actions')
+        assert c.script("return [...document.querySelectorAll('#directory-actions button:not([hidden])')].length===1;")
+        shot('category-actions-parchment')
+        click('category-icon-action')
+        wait("return !!document.querySelector('.category-icon-picker:popover-open');", 'category icon picker')
+        c.script("document.querySelector('.category-icon-picker:popover-open [data-icon=feather]').click();")
+        wait("return tile.querySelector('use').getAttribute('href')==='#icon-feather' && document.activeElement===categoryMore;", 'saved icon and focus')
+        c.script("window.navigationTop=document.querySelector('.directory-navigation').getBoundingClientRect().top;tile.click();")
+        wait("return document.getElementById('sites-list').checkVisibility();", 'category opens its sites')
+        assert c.script("return document.activeElement.id === 'sites-directory-title';")
+        assert c.script("return Math.abs(document.querySelector('.directory-navigation').getBoundingClientRect().top-window.navigationTop)<=1;")
+        click('sites-categories-back')
+        wait("return tile.checkVisibility();", 'return to categories')
+        click('add-site')
+        wait("return document.getElementById('sites-editor').open;",'blank form')
+        click('keep-site-edit')
+        wait("return !document.getElementById('sites-editor').open;", 'close blank form')
+        assert not c.script("return document.getElementById('resume-destination-editor').checkVisibility() || document.getElementById('destination-draft-panel').checkVisibility();")
+        click('sites-show-all')
+        wait("return document.getElementById('sites-list').checkVisibility();", 'all sites visible')
+        directory_position = c.script("""for(let node=document.getElementById('sites-list');node;node=node.parentElement){
+          if(node.scrollHeight-node.clientHeight>200 && (node===document.scrollingElement || ['auto','scroll'].includes(getComputedStyle(node).overflowY))){
+            window.scroller=node;break;}}
+          scroller.scrollTop=180;document.getElementById('add-site').focus({preventScroll:true});return scroller.scrollTop;""")
+        assert directory_position > 0
+    click('add-site')
     wait('return document.getElementById("sites-editor").open;', 'site editor')
     foundation = c.script("return !!document.querySelector('link[href*=foundation]');")
     if foundation:
@@ -62,7 +125,90 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
     c.script('document.getElementById("site-form").requestSubmit();')
     wait('return !document.getElementById("sites-editor").open && !document.getElementById("review-destination-draft").disabled && document.getElementById("sites-section").dataset.view!=="detail";', 'acknowledged draft')
     after_stage = c.script('return document.getElementById("sites-section").dataset.view;')
-    if baseline:
+    if directory_actions:
+        assert after_stage == 'browse'
+        assert c.script("return document.activeElement.id === 'add-site' && scroller.scrollTop === arguments[0];", directory_position)
+        def batch_count(count):
+            wait("return !document.getElementById('sites-editor').open && document.getElementById('sites-section').dataset.view==='browse' && document.getElementById('review-destination-draft').checkVisibility() && document.getElementById('review-destination-draft').textContent === '"+str(count)+(' change' if count == 1 else ' changes')+" to review';", 'batch count')
+        batch_count(1)
+        click('add-site')
+        fields({'site-hostname': 'workshop.example'})
+        c.script('document.getElementById("site-form").requestSubmit();')
+        batch_count(2)
+        assert not state()['snapshot']['vaultState']['pendingProposal']
+
+        # One native popover, including keyboard focus restoration and informational details.
+        c.script("window.testRow=[...document.querySelectorAll('.site-row')].find(row=>row.title==='root.localhost');window.more=testRow.nextElementSibling;more.focus();more.click();")
+        wait("return document.getElementById('directory-actions').matches(':popover-open') && document.activeElement.id==='edit-site';",'site action focus')
+        menu = c.script("return [...document.querySelectorAll('#directory-actions button:not([hidden])')].map(e=>e.id);")
+        assert menu == ['edit-site','pin-site','site-info-action','remove-site']
+        def escape():
+            c.call('WebDriver:PerformActions', actions=[{'type':'key','id':'escape','actions':[{'type':'keyDown','value':'\ue00c'},{'type':'keyUp','value':'\ue00c'}]}])
+        escape()
+        wait("return document.activeElement===more;", 'ellipsis returns focus')
+        c.script("testRow.focus();testRow.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));")
+        assert c.script("return [...document.querySelectorAll('#directory-actions button:not([hidden])')].map(e=>e.id);")==menu
+        click('site-info-action')
+        wait("return document.getElementById('sites-editor').open && document.getElementById('site-detail').checkVisibility();",'informational site details')
+        assert not c.script("return !!document.querySelector('#site-detail button');")
+        click('sites-back')
+        wait("return document.activeElement===testRow;",'details return focus')
+        c.call('WebDriver:PerformActions',actions=[{'type':'key','id':'context','actions':[{'type':'keyDown','value':'\ue008'},{'type':'keyDown','value':'\ue03a'},{'type':'keyUp','value':'\ue03a'},{'type':'keyUp','value':'\ue008'}]}])
+        wait("return document.getElementById('directory-actions').matches(':popover-open');",'Shift+F10')
+        assert c.script("return [...document.querySelectorAll('#directory-actions button:not([hidden])')].map(e=>e.id);")==menu
+        escape()
+        wait("return document.activeElement===testRow;",'keyboard returns focus')
+        c.call('WebDriver:SetWindowRect', width=720, height=1000)
+        c.call('Marionette:SetContext',value='chrome');c.script('gBrowser.selectedBrowser.fullZoom=2;');c.call('Marionette:SetContext',value='content')
+        c.script("more.scrollIntoView({block:'center'});more.focus();more.click();")
+        wait("return document.getElementById('directory-actions').matches(':popover-open');",'narrow menu')
+        assert c.script("const r=document.getElementById('directory-actions').getBoundingClientRect();return r.left>=0 && r.right<=innerWidth+1 && r.top>=0 && r.bottom<=innerHeight+1 && document.documentElement.scrollWidth<=innerWidth+1;")
+        assert c.script("const pin=document.getElementById('pin-site'),r=document.createRange();r.selectNodeContents(pin);return r.getClientRects().length===1;"), 'ordinary menu labels fit one line at this width'
+        shot('directory-actions-narrow')
+        escape()
+        c.call('Marionette:SetContext',value='chrome');c.script('gBrowser.selectedBrowser.fullZoom=1;');c.call('Marionette:SetContext',value='content')
+        c.call('WebDriver:SetWindowRect', width=1440, height=1000)
+        shot('directory-two-pending')
+        # Both launch surfaces go through the browser adapter. Only open a local fixture.
+        def open_local(selector):
+            wait_for(lambda:c.script("const e=document.querySelector(arguments[0]);return !!e && !e.disabled && e.checkVisibility();",selector),'enabled site launcher')
+            handles=set(c.call('WebDriver:GetWindowHandles'))
+            c.script("document.querySelector(arguments[0]).click();",selector)
+            opened=wait_for(lambda:next((h for h in c.call('WebDriver:GetWindowHandles') if h not in handles),None),'gated site tab')
+            # The adapter first creates a blank tab. Wait for its gated navigation
+            # before closing it or starting the next user action.
+            wait_for(lambda:c.script("const done=arguments[0];browser.tabs.query({}).then(tabs=>done(tabs.some(t=>t.url?.startsWith('https://root.localhost/'))));",asynchronous=True),'local navigation dispatched')
+            c.call('WebDriver:SwitchToWindow',handle=opened)
+            c.call('WebDriver:CloseWindow')
+            c.call('WebDriver:SwitchToWindow',handle=ui_handle)
+            wait("return !document.getElementById('add-site').disabled;",'directory ready after launch')
+        open_local('.site-row[title="root.localhost"]')
+        fields({'sites-search':'root.localhost'})
+        wait("return document.querySelector('#sites-search-results .directory-result')?.checkVisibility();",'search result')
+        open_local('#sites-search-results .directory-result')
+        batch_count(2)
+        assert c.script("return document.getElementById('sites-search').value==='root.localhost';")
+        fields({'sites-search':''})
+        click('add-site')
+        fields({'site-hostname':'archive.example'})
+        click('keep-site-edit')
+        wait("return document.getElementById('resume-destination-editor').checkVisibility();",'resume beside two changes')
+        batch_count(2)
+        c.call('WebDriver:Refresh')
+        wait("return document.getElementById('resume-destination-editor').checkVisibility();",'saved unfinished edit and staged batch after reload')
+        batch_count(2)
+        shot('directory-resume-and-review')
+        click('review-destination-draft')
+        wait("return document.getElementById('resume-reviewed-edit').checkVisibility() && document.getElementById('submit-destination-draft').disabled;",'unfinished work cannot be implicitly submitted')
+        click('continue-destination-editing')
+        click('resume-destination-editor')
+        wait("return document.getElementById('sites-editor').open && document.getElementById('site-hostname').value==='archive.example';",'resume exact unfinished site')
+        c.script('document.getElementById("site-form").requestSubmit();')
+        batch_count(3)
+        click('review-destination-draft')
+        wait("return document.getElementById('draft-review-workspace').checkVisibility();",'batch Review')
+        assert set(c.script("return [...document.querySelectorAll('#destination-draft-items > li')].map(e=>e.dataset.destinationId);"))=={'host:quiet.example','host:workshop.example','host:archive.example'}
+    elif baseline:
         assert after_stage == 'browse'
         wait('return !document.getElementById("review-destination-draft").disabled;', 'saved review action')
         click('review-destination-draft')
@@ -81,6 +227,12 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
     pending = state()['snapshot']['vaultState']['pendingProposal']
     assert state()['snapshot']['policy'] == before['policy']
     assert c.script('return document.getElementById("confirm-policy").disabled || document.getElementById("confirm-policy").hidden;')
+    if directory_actions:
+        expected = {'quiet.example', 'workshop.example', 'archive.example'}
+        assert set(pending['candidatePolicy']['whitelist']) - set(before['policy']['whitelist']) == expected
+        click('return-to-sites')
+        wait("return document.getElementById('sites-review-pending').checkVisibility() && document.getElementById('sites-review-pending').textContent==='Waiting in Vault';",'waiting indicator')
+        click('sites-review-pending')
     shot('vault-parchment')
     # Native frames check retained content and stable positions during idle ticks.
     measured = c.script('''const done=arguments[0],ids=['vault-heading','vault-destination-items','return-to-sites'],
@@ -109,8 +261,14 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
     wait_for(lambda: time.time()*1000 >= pending['readyAt'], 'real Vault waiting period', 40)
     wait('return !document.getElementById("confirm-policy").disabled && !document.getElementById("confirm-policy").hidden;', 'explicit confirmation available')
     assert state()['snapshot']['policy'] == before['policy'], 'time alone grants nothing'
+    if directory_actions:
+        click('return-to-sites')
+        wait("return document.getElementById('sites-review-pending').checkVisibility() && document.getElementById('sites-review-pending').textContent==='Ready to confirm';",'ready indicator')
+        click('sites-review-pending')
     click('confirm-policy')
     wait_for(lambda: (s := state())['status'] == 'READY' and 'quiet.example' in s['snapshot']['policy']['whitelist'], 'acknowledged policy change')
+    if directory_actions:
+        assert set(state()['snapshot']['policy']['whitelist']) - set(before['policy']['whitelist']) == expected
     wait('return document.getElementById("vault-panel").hidden;', 'completed Vault')
     if not baseline:
         wait('return document.getElementById("vault-empty").textContent==="Access rules updated.";', 'accurate site completion')
@@ -135,6 +293,9 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
         else:
             fields({'site-name': 'Second site', 'site-hostname': 'second.example', 'site-category': 'Reading'})
         c.script('document.getElementById("site-form").requestSubmit();')
+        if directory_actions:
+            wait("return !document.getElementById('sites-editor').open && document.getElementById('sites-section').dataset.view==='browse' && document.getElementById('review-destination-draft').checkVisibility();",'second batch ready to review')
+            click('review-destination-draft')
         wait('return !document.getElementById("submit-destination-draft").disabled;', 'second review')
         shot('review-celestial'); click('submit-destination-draft')
         wait('return location.hash==="#vault" && document.getElementById("vault-phase").textContent==="Waiting";', 'second Vault')
@@ -151,7 +312,7 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
         assert c.script('return document.querySelectorAll("#vault-section").length===1;')
         click('cancel-policy')
         wait_for(lambda: state()['snapshot']['vaultState']['pendingProposal'] is None, 'cancel timing change')
-    return {'suite':'site-workflow','baseline':baseline,'afterStage':after_stage,'vaultLocation':location,
+    return {'suite':'site-workflow','baseline':baseline,'afterStage':after_stage,'sitesInConfirmedBatch':3 if directory_actions else 1,'vaultLocation':location,
             'idle':measured,'waitedForRealDeadline':True,'explicitConfirmation':True,
             'candidateChecks':[] if baseline else ['narrow viewport','history back/forward','reload','both themes','cancellation','Settings context'],
             'normalProfileAccessed':False}

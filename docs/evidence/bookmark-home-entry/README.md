@@ -28,7 +28,7 @@ does not automatically import every bookmark or change site permissions.
   dependencies and all 278 existing release files match the task checkpoint.
 
 [Native result](result.json), [integrity comparison](integrity.json),
-[Home](home.png), [connection preview](connection.png).
+[Home](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/bookmark-home-entry/home.png), [connection preview](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/bookmark-home-entry/connection.png).
 
 The existing headless harness cannot verify physical toolbar-click or popup
 keyboard activation. Those are separate from the control-page keyboard action

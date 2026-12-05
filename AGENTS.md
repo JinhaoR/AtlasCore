@@ -2,26 +2,20 @@
 
 ## Current work and retention
 
-The current request authorizes preparing the unsigned 0.3.4 Firefox extension
-from the UI foundation, compass-scroll and account-redirect work. Keep all
-previous release bytes. The user will request signing separately.
+Phase 2A/2B is a development change to Firefox's directory interaction and batch
+editing. Follow [directory editing and batch review](docs/destination-polish.md).
+Retain signed and prepared releases. Settings shows durations in exact, editable
+units and uses the existing protected timing workflow. Its layout and section
+ownership are documented in [Settings and navigation](docs/ui-design.md#settings-and-navigation).
 
-The preceding compass-scroll follow-up fixes Home's rotation-dependent overflow
-and desktop fit at browser zoom in shared Firefox presentation code. Preserve
-artwork, pin hit targets, keyboard labels, reduced motion and accessible document
-scrolling on short/narrow windows. Compare native scroll geometry and animation
-timing before making performance claims. This follow-up updates development only;
-keep every retained release, including 0.3.3, byte-for-byte unchanged.
+Keep retained release bytes intact. Signing, submission, deployment, committing,
+pushing and changes to the everyday Firefox profile require separate authorization.
+Release checks cover both themes, native upgrade/restart/rollback and independent
+source reproduction. Keep release notes in [version history](docs/version-history.md).
 
-The preceding user request authorized preparing unsigned **0.3.3** for signing,
-including the preceding compass, hostname-validation and clock-recovery work.
-It supersedes their earlier development-only/no-package limits for this candidate.
-Keep site review and Vault in All Sites, timing review in Settings, one shared
-Vault renderer, compact summaries and stable controls. Preserve all review,
-waiting, explicit confirmation, stale/conflict and failed-save boundaries.
-Validate both themes, native workflow/restart/rollback, packaging and independent
-source reproduction. Preserve every retained release; do not sign, submit, deploy,
-commit, push or change the everyday Firefox profile.
+Site review and Vault belong in All Sites. Timing review belongs in Settings.
+Keep one shared Vault renderer, compact summaries, stable controls and the
+existing wait, confirmation, stale/conflict and failed-save boundaries.
 
 The user-authorized clock fix is development-only. Core's OBSERVE_TIME may recover
 only UNAVAILABLE/CLOCK_ROLLBACK with no pending commit, after the actual supplied
@@ -40,35 +34,11 @@ do not prune records or add automatic internal-fault retries. This is developmen
 only; preserve all retained releases and the preceding compass work. See
 [storage reliability](docs/firefox-storage-reliability.md) for evidence and limits.
 
-The completed compass follow-up is development-only: remove the drag-only outline
-and keep pin faces steady on hover, with a subtle border highlight. Preserve
-keyboard focus and disabled-state feedback. Do not bump the version or replace
-any prepared/signed release files; the user explicitly chose no new package.
-
-The preceding follow-up fixes the missing compass in fresh/one-pin and narrow
-0.3.1 profiles, adds ordinary gated site opening and direct pin controls in All
-Sites, and simplifies everyday wording. Prepare unsigned **0.3.2** for signing;
-preserve signed 0.3.1 and all retained release bytes. Use isolated fresh-profile,
-upgrade/restart/rollback and source-reproduction checks. Do not sign, submit,
-deploy, commit, push or change the everyday Firefox profile.
-
-The user requests simpler themes and docs, removal of old background artwork,
-and a clearer Add Site subdomain explanation. Keep the compass assets, theme
-colors and shared interactions. Background authoring handoff lives in
-[themes/README.md](themes/README.md); no historical scans or design studies are
-needed. All Sites and Settings use plain theme colors.
-
-The user's cleanup request supersedes earlier instructions to retain every
-release. Keep signed 0.2.8 and prepared unsigned 0.3.0 unchanged; older local
-release copies can be removed. Consolidate release notes in
-[version-history.md](docs/version-history.md).
-
-The preceding request added a Greylist & Journeys page beside All Sites, a dedicated
-Appearance section in Settings, and a larger Home compass using the existing
-colors and compass assets. It authorizes preparing unsigned **0.3.1**, packaging,
-verification, source reproduction and isolated signed-0.2.8 upgrade/restart/
-rollback checks. Preserve 0.2.8 and 0.3.0. Do not sign, submit, deploy, commit,
-push or change the everyday Firefox profile.
+Keep both themes? compass art, colors, keyboard labels, pin targets and reduced
+motion behavior. Home fits desktop zoom and scrolls on short or narrow windows.
+Preserve steady pin faces and visible keyboard focus. Compare native scroll
+geometry and animation timing before making performance claims. The
+[theme guide](themes/README.md) covers background authoring.
 
 ## Start here
 
@@ -77,8 +47,8 @@ in [foundation.md](docs/foundation.md). Then read the owning contract and releva
 architecture/acceptance sections for the change. Use the task map in
 [development.md](docs/development.md) to find them. Read
 [lessons-from-zenith.md](docs/lessons-from-zenith.md) when touching enforcement,
-correlation or persistence. [first-steps.md](docs/first-steps.md) is historical;
-do not restart completed milestones or run its old setup steps.
+correlation or persistence. Use the [image gallery](docs/screenshots/README.md)
+for current screenshots and the location of editable artwork.
 
 Current user instructions supersede historical guidance. Keep important decisions
 in the owning repository document; do not depend on conversation memory. Identify
@@ -121,7 +91,7 @@ product questions, and never request renewed approval for an already approved ru
 | Managed blocking/defaults | [managed-policy.md](docs/managed-policy.md): pinned feed bytes verified at build/startup, Core owns precedence. Missing initialized authority is not first run. |
 | Curated migration | [curated-expansion.md](docs/curated-expansion.md): user-approved one-time additive union for all installs, no device IDs; preserve custom hosts, Blacklist and settings. Current v3 excludes Wikipedia/YouTube. Frozen v2 receipts remain valid without reapplying. Previously removed entries may return only in the expressly approved initial expansion; saved permissions are never automatically removed. |
 | Draft/Vault editing | [destination-polish.md](docs/destination-polish.md), [editor-reliability-0.1.19.md](docs/editor-reliability-0.1.19.md): persistent editable batches and separate frozen receipts. Preserve dirty fields, stale/conflict checks, acknowledgement-only saves and display-only retry. |
-| Home and controls | [home-organization.md](docs/home-organization.md): one scrollable category grid, drag/keyboard ordering, icons and visibility in Settings; replaces the separate directory, address form and customization modal. Stable pins and category identity/order/visibility/collapse stay independent of authority. [ui-design.md](docs/ui-design.md) and [visual-polish.md](docs/visual-polish.md) retain earlier presentation history. |
+| Home and controls | [Home organization](docs/home-organization.md) owns saved category identity, order, visibility and icons. Categories and sites expose their own icon and pin actions in the directory. [Settings](docs/ui-design.md#settings-and-navigation) owns bookmark connection and named shortcuts. These presentation choices are independent of authority. |
 | Everyday controls / bookmarks | [everyday-controls.md](docs/everyday-controls.md): read-only toolbar popup with closed shortcuts; stationary desktop category/search panel; optional native bookmark sync under one serialized presentation owner. Durable external-operation intent, CAS and explicit conflict review; no bookmark-based authorization. Supersedes the earlier no-popup and expanding-category layout. |
 | Rendering | [ui-stability.md](docs/ui-stability.md): one visible-page refresh owner, quiet unchanged reads/setters, stable DOM identity, epoch-fenced replies and cleanup on close. [quality-pass-0.1.19.md](docs/quality-pass-0.1.19.md) owns the final owner extraction, compact editing/review, structural comparison and bounded diagnostic retention. |
 | Storage/recovery | [firefox-storage-reliability.md](docs/firefox-storage-reliability.md): readonly ordinary loads; strict atomic migration/commit. One same-owner recovery only for confirmed transient LOAD/COMMIT abort, never unknown outcomes. Do not clamp clocks. The user's idle INTERNAL_ERROR trigger remains unknown; closed stage/class diagnostics are diagnosis, not a proven fix. No speculative history pruning or internal-fault auto-recovery. |

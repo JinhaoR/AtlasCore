@@ -10,22 +10,22 @@ test('All Sites opens through the ordinary Firefox gate and cannot bypass blocke
   const f=await sitesFixture(t),before=structuredClone(f.controller.getView().snapshot),launches=[];
   const send=f.settings.propose;
   f.settings.propose=async command=>{const response=await send(command);launches.push({command,response});return response;};
-  const select=id=>{f.el('sites-list').children.find(n=>n.dataset.destinationId===id).click();f.sites.render(true);};
-  select(original.id);f.el('open-site').click();await f.flush();
+  const row = id => f.el('sites-list').children.find(n => n.dataset.destinationId === id).children[0];
+  row(original.id).click();await f.flush();
   assert.deepEqual(launches[0].command,{kind:'OPEN_DESTINATION',url:'https://root.example/'});
   assert.equal(launches[0].response.opened,true);
   assert.deepEqual(await f.firefox.request(launches[0].response.tabId,'https://root.example/'),{});
-  select('host:blocked.example');f.el('open-site').click();await f.flush();
+  row('host:blocked.example').click();await f.flush();
   assert.equal((await f.firefox.visit(launches[1].response.tabId,'https://blocked.example/')).cancel,true);
-  f.available(false);f.sites.render(false);assert.equal(f.el('open-site').disabled,true);
-  f.el('open-site').fire('click');await f.flush();assert.equal(launches.length,2);
+  f.available(false);f.sites.render(false);assert.equal(row(original.id).disabled,true);
+  row(original.id).fire('click');await f.flush();assert.equal(launches.length,2);
   assert.deepEqual(f.controller.getView().snapshot.policy,before.policy);
   assert.deepEqual(f.controller.getView().snapshot.accessState.grants,[]);assert.equal(f.proposals(),0);
 });
 
 test('Pin to Home is an acknowledged presentation save; failure keeps the previous choice and retry', async t => {
   const f=await sitesFixture(t),before=structuredClone(f.controller.getView().snapshot.policy);
-  f.el('sites-list').children.find(n=>n.dataset.destinationId===original.id).click();f.sites.render(true);
+  f.el('sites-list').children.find(n=>n.dataset.destinationId===original.id).children[1].click();f.sites.render(true);
   const hostRow=f.el('site-detail-hosts').children[0];
   f.failPin(true);f.el('pin-site').click();await f.flush();f.sites.render(true);
   assert.deepEqual(f.settings.pins(),[]);assert.equal(f.el('pin-site').textContent,'Pin to Home');
@@ -45,11 +45,11 @@ test('discard feedback waits for acknowledgement and opening details retains sav
   assert.deepEqual((await f.raw.load()).value,saved);
   assert.equal(f.el('site-save-feedback').dataset.tone,'uncertain');
   assert.doesNotMatch(f.el('site-save-feedback').textContent,/^Draft discarded/);
-  f.el('sites-list').children[0].click();assert.equal(f.el('site-save-feedback').hidden,false);
+  f.el('sites-list').children[0].children[1].click(); f.el('site-info-action').click();assert.equal(f.el('site-save-feedback').hidden,false);
   f.draftMode('OK');f.el('retry-destination-draft').click();await f.flush();f.sites.render(true);
   assert.equal((await f.raw.load()).value.draft,null);
   assert.notEqual(f.el('site-save-feedback').dataset.tone,'uncertain');
-  f.el('sites-list').children[0].click();assert.equal(f.el('site-save-feedback').hidden,true);
+  f.el('sites-list').children[0].children[1].click(); f.el('site-info-action').click();assert.equal(f.el('site-save-feedback').hidden,true);
 });
 
 test('Home startup defers hidden directory rows while retaining draft ownership and later selection', async t => {
@@ -84,7 +84,7 @@ test('browse/detail/review navigation keeps dirty editor, staged changes, filter
   f.el('review-destination-draft').click(); f.sites.render(true); assert.equal(f.sites.view(), 'review');
   assert.equal(f.el('submit-destination-draft').disabled, true, 'unfinished editor cannot be implicitly staged');
   f.sites.focusSelection(); assert.equal(document.activeElement, f.el('draft-review-title'));
-  f.el('continue-destination-editing').click(); f.sites.render(true);
+  f.el('resume-reviewed-edit').click(); f.sites.render(true);
   assert.equal(f.sites.view(), 'detail'); assert.equal(f.el('site-name').value, 'Unfinished');
   f.sites.restoreView('browse', original.id); f.sites.render(true);
   assert.equal(f.el('sites-search').value, 'Original'); assert.equal(f.sites.navigation().scroll, 234);
@@ -190,7 +190,7 @@ test('only an acknowledged waiting receipt uses the compact Vault link', async t
   f.el('add-site').click(); await f.flush();
   f.el('site-name').value = 'New site'; f.el('site-hostname').value = 'new.example';
   f.el('site-category').value = 'Reading'; f.el('site-access').value = 'WHITELIST'; await f.stage();
-  assert.equal(f.sites.view(), 'review');
+  assert.equal(f.sites.view(), 'browse');
   assert.equal(f.el('destination-draft-panel').dataset.pending, 'false');
   await f.submit();
   assert.equal(f.el('destination-draft-panel').dataset.pending, 'true');

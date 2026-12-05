@@ -119,19 +119,7 @@ heap benchmark.
 
 ## Screenshots and retained workflows
 
-- Before: [Home](evidence/visual-redesign-0.2.0/before-home.png),
-  [Sites](evidence/visual-redesign-0.2.0/before-sites.png).
-- [Home / six saved pins](evidence/visual-redesign-0.2.0/home.png),
-  [many pins](evidence/visual-redesign-0.2.0/home-many-pins.png),
-  [narrow Home](evidence/visual-redesign-0.2.0/home-small.png).
-- [Populated category](evidence/visual-redesign-0.2.0/category.png),
-  [complete directory](evidence/visual-redesign-0.2.0/directory.png),
-  [298 destinations](evidence/visual-redesign-0.2.0/directory-crowded.png).
-- [Vault proposal](evidence/visual-redesign-0.2.0/vault.png),
-  [settings](evidence/visual-redesign-0.2.0/settings.png),
-  [waiting access request](evidence/visual-redesign-0.2.0/access-wait.png).
-- [Unavailable state](evidence/visual-redesign-0.2.0/unavailable.png),
-  [independent diagnostics](evidence/visual-redesign-0.2.0/diagnostics.png).
+[Archived Firefox screenshots](https://github.com/JinhaoR/AtlasCore/tree/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/visual-redesign-0.2.0).
 
 Every capability in the inventory retains its original handler/state model.
 `All destinations` opens the existing Sites & Access directory. `Vault` is a

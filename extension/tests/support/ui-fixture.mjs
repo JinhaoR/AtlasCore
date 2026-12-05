@@ -20,7 +20,12 @@ export class Node {
   remove() { if (this.parentElement) this.parentElement.children = this.parentElement.children.filter(n => n !== this); this.parentElement = null; }
   insertBefore(node, before) { node.remove(); node.parentElement = this; this.children.splice(before === null ? this.children.length : this.children.indexOf(before), 0, node); }
   replaceChildren(...nodes) { for (const child of [...this.children]) child.remove(); this.append(...nodes); }
-  querySelectorAll(selector) { return selector === '.site-row' ? this.children : []; }
+  querySelectorAll(selector) { return selector === '.site-row' ? this.children.map(row => row.children[0]) : []; }
+  matches(selector) { return selector === ':popover-open' && !!this.popoverOpen; }
+  showPopover() { this.popoverOpen = true; }
+  hidePopover() { this.popoverOpen = false; }
+  style = {};
+  getBoundingClientRect() { return { left: 0, top: 0, right: 80, bottom: 40, width: 80, height: 40 }; }
   focus() { globalThis.document.activeElement = this; }
 }
 export function dom(t, saved = new Map([[metadataKey, JSON.stringify({ version: 1, destinations: [original], pending: null })]])) {
@@ -28,7 +33,7 @@ export function dom(t, saved = new Map([[metadataKey, JSON.stringify({ version: 
   const nodes = new Map();
   const el = id => { if (!nodes.has(id)) nodes.set(id, new Node()); return nodes.get(id); };
   globalThis.document = { getElementById: el, createElement: () => new Node() };
-  globalThis.window = { confirm: () => true, listeners: {}, addEventListener(type, callback) { (this.listeners[type] ??= []).push(callback); } };
+  globalThis.window = { innerWidth: 1200, innerHeight: 800, confirm: () => true, listeners: {}, addEventListener(type, callback) { (this.listeners[type] ??= []).push(callback); } };
   globalThis.matchMedia = () => ({ matches: false });
   let mode = 'OK', writes = 0;
   const storage = { getItem(k) { if (mode === 'UNKNOWN') throw Error('unavailable'); return saved.get(k) ?? null; },
@@ -60,7 +65,7 @@ export async function sitesFixture(t, options = {}) {
       return context.firefox.send(command);
     }, vault() {}, changed() {}, feedback: (message, tone) => feedback.push({ message, tone }) };
   const sites = initializeSites(settings); await sites.initialized; sites.render(true);
-  const edit = (id = original.id) => { sites.render(true); d.el('sites-list').children.find(n => n.dataset.destinationId === id).fire('click'); d.el('edit-site').fire('click'); };
+  const edit = (id = original.id) => { sites.render(true); d.el('sites-list').children.find(n => n.dataset.destinationId === id).children[1].click(); d.el('edit-site').fire('click'); };
   const flush = async (target = sites) => { for (let i = 0; i < 12; i++) { await target.refresh(); await target.idle(); await context.adapter.whenIdle(); await new Promise(resolve => setImmediate(resolve)); } };
   const stage = async () => { d.el('site-form').fire('submit'); await flush(); sites.render(true); };
   const submit = async () => { if (d.el('review-destination-draft').getAttribute('aria-expanded') !== 'true') d.el('review-destination-draft').fire('click'); sites.render(true); d.el('submit-destination-draft').fire('click'); await flush(); sites.render(true); };

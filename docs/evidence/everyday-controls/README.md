@@ -93,13 +93,13 @@ the source checkpoint remains available.
 
 ## Evidence index
 
-- [Resting Home](home.png), [category](everyday-category.png),
-  [category directory](everyday-directory.png), [search](everyday-search.png).
-- [Merge preview](everyday-merge-preview.png),
-  [search-to-add](everyday-search-add.png),
-  [active access](home-access-active.png), [unavailable state](home-unavailable.png).
-- [125% zoom](everyday-1488-1.25.png), [200% zoom](everyday-1488-2.png),
-  [500-pixel window at 200%](everyday-500-2.png).
+- [Resting Home](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/everyday-controls/home.png), [category](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/everyday-controls/everyday-category.png),
+  [category directory](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/everyday-controls/everyday-directory.png), [search](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/everyday-controls/everyday-search.png).
+- [Merge preview](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/everyday-controls/everyday-merge-preview.png),
+  [search-to-add](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/everyday-controls/everyday-search-add.png),
+  [active access](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/everyday-controls/home-access-active.png), [unavailable state](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/everyday-controls/home-unavailable.png).
+- [125% zoom](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/everyday-controls/everyday-1488-1.25.png), [200% zoom](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/everyday-controls/everyday-1488-2.png),
+  [500-pixel window at 200%](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/everyday-controls/everyday-500-2.png).
 - `changed-files.json` lists this task's source/document changes relative to its
   checkpoint, excluding generated development output. `native-final.json` records
   the browser results; `integrity.json` records protected-file verification.

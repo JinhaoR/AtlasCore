@@ -1,0 +1,35 @@
+# Atlas images
+
+## Firefox screenshots
+
+| Screen | Parchment | Celestial |
+| --- | --- | --- |
+| All Sites, highlighted row | [![Parchment site row](all-sites-parchment-hover.png)](all-sites-parchment-hover.png) | [![Celestial site row](all-sites-celestial-hover.png)](all-sites-celestial-hover.png) |
+| All Sites, open menu | [![Parchment site menu](all-sites-parchment-menu.png)](all-sites-parchment-menu.png) | [![Celestial site menu](all-sites-celestial-menu.png)](all-sites-celestial-menu.png) |
+| Home compass at 140% zoom | [![Parchment Home compass](home-parchment.png)](home-parchment.png) | [![Celestial Home compass](home-celestial.png)](home-celestial.png) |
+
+The All Sites images show the final Phase 2 menu and row highlight in Firefox 161. The Home images come from the earlier compass sizing check in Firefox 160. The [desktop and narrow comparison](../evidence/directory-integration/README.md) shows the directory before the final menu wording and hover adjustment.
+
+Keep the latest representative screenshot for each screen and theme here. Replace it when that view changes. Routine test captures belong with the local run in `.tools/`.
+
+## Settings
+
+These are full-size captures of the same seven panels in an isolated Firefox profile. Select an image to inspect it.
+
+| Screen | Parchment | Celestial |
+| --- | --- | --- |
+| Waiting times | [![Waiting times in parchment](settings/parchment-waiting-times.png)](settings/parchment-waiting-times.png) | [![Waiting times in celestial](settings/celestial-waiting-times.png)](settings/celestial-waiting-times.png) |
+| Appearance | [![Appearance in parchment](settings/parchment-appearance.png)](settings/parchment-appearance.png) | [![Appearance in celestial](settings/celestial-appearance.png)](settings/celestial-appearance.png) |
+| Bookmarks & shortcuts | [![Bookmarks & shortcuts in parchment](settings/parchment-bookmarks.png)](settings/parchment-bookmarks.png) | [![Bookmarks & shortcuts in celestial](settings/celestial-bookmarks.png)](settings/celestial-bookmarks.png) |
+| Vault during a waiting period | [![Vault during a waiting period in parchment](settings/parchment-vault.png)](settings/parchment-vault.png) | [![Vault during a waiting period in celestial](settings/celestial-vault.png)](settings/celestial-vault.png) |
+| Built-in block list | [![Built-in block list in parchment](settings/parchment-block-list.png)](settings/parchment-block-list.png) | [![Built-in block list in celestial](settings/celestial-block-list.png)](settings/celestial-block-list.png) |
+| Troubleshooting | [![Troubleshooting in parchment](settings/parchment-troubleshooting.png)](settings/parchment-troubleshooting.png) | [![Troubleshooting in celestial](settings/celestial-troubleshooting.png)](settings/celestial-troubleshooting.png) |
+| Diagnostics | [![Diagnostics in parchment](settings/parchment-diagnostics.png)](settings/parchment-diagnostics.png) | [![Diagnostics in celestial](settings/celestial-diagnostics.png)](settings/celestial-diagnostics.png) |
+
+## Parchment artwork
+
+The Photoshop files, layers and generators live together in [Browser Themes/Parchment](<../../Browser Themes/Parchment>). Open the [terrain composition](<../../Browser Themes/Parchment/Terrain/terrain-preview.png>), [coastline placement](<../../Browser Themes/Parchment/Coastlines/placement-preview.png>) or [symbol sheet](<../../Browser Themes/Parchment/Symbols/contact-sheet.png>) to see the artwork. The [theme guide](../../themes/README.md) explains where finished backgrounds go.
+
+## Older images
+
+Earlier screenshot sets and milestone reports are available in the [Git snapshot before cleanup](https://github.com/JinhaoR/AtlasCore/tree/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence). To browse the same snapshot locally, run `git ls-tree -r --name-only 1e74f0e -- docs/evidence`.

@@ -26,6 +26,12 @@ or uncertain outcomes requiring attention.
 See the [Firefox workflow and visual comparison](evidence/ui-foundation/README.md)
 for Add Site, Review, Vault and Appearance in both themes.
 
+In the directory, hover or keyboard focus emphasizes the openable site name and
+row. The ellipsis has a reserved hit target. Pending edit actions sit beside
+the site count. A short underline marks the active directory branch, including
+Categories while viewing a single category. The [image gallery](screenshots/README.md)
+shows both themes and links to the desktop and narrow comparison.
+
 The current [theme contract](themes.md) separates visual values from application
 layout and interaction. It supersedes earlier literal palette instructions while
 retaining the default appearance and existing UI behavior.
@@ -81,11 +87,13 @@ D21 adds a passive Journey indicator on web documents and explicit root retry on
 
 ## Settings and navigation
 
-The sidebar has Home, Sites & Access and Settings. Sites shows committed exact policy and an explicit destination draft. Settings shows protected behavior/timing first, including Journey lifetime; Vault, managed lists, recovery and diagnostics remain secondary disclosures. Timing starts open; a new saved proposal opens Vault and explicit review focuses it. Settings retains one pending-change marker. Normal Settings has no raw policy textareas.
+Settings opens on **Waiting times**. **Appearance** selects Parchment or Celestial. **Bookmarks & shortcuts** keeps the saved section ID `home-settings` and owns the Firefox bookmark connection, conflict review and named shortcut editor. Category icons live in the category menu. Each site's menu owns its Home pin.
 
-The desktop sidebar is permanently a 60-pixel icon rail with accessible names, hover titles and a status indicator. D31 removes the expand control and layout-preference code. Old `atlas-sidebar-v1` values are ignored; no policy or pin migration is needed. At 700 pixels or below a compact horizontal header keeps all navigation labels visible.
+All seven panels share a reading column and title position. The sidebar becomes a two-column navigation above the content on narrow windows. **Vault** carries its waiting or ready status in that navigation. Site review and timing review use the same Vault renderer in their respective sections.
 
-Timing fields show active values beside the draft. Permission or timing changes take the user to Vault. Frozen review shows actual exact list changes and changed timing values, Active versus Proposed; the full Core review remains expandable. Name/category/pin-only edits are explicitly saved as display details without changing policy. Existing wait, explicit confirmation, cancellation and persistence behavior remains owned by Core.
+The six durations display whole days, hours or minutes when evenly divisible, otherwise exact decimal seconds. A number and its selected unit specify the proposed duration. The hop limit is a whole number. Editing a field reveals its current value. **Start waiting period** submits the protected change under the current Vault terms. Confirmation applies the new settings to future activity.
+
+**Built-in block list** puts source and update details in a disclosure. **Troubleshooting** offers recovery, saved rule details and an action when bundled addresses are missing. **Diagnostics** owns event scope, export, clearing, storage statistics and sanitized incidents. [Settings screenshots](screenshots/README.md#settings)
 
 The brand returns to Home within the page, preserving drafts. Busy actions show Working/Saving feedback. When a Vault action disappears or disables, focus moves to its summary. Unpinning a focused card returns focus to that destination's visible category pin, with search as a fallback. Home spacing and Settings rhythm are tighter; decorative slogans and duplicate timing summaries are removed. Short hover/layout transitions respect reduced-motion settings.
 
@@ -101,7 +109,7 @@ Category/card nodes are retained while policy, metadata and usage are unchanged.
 
 ## Visual compromises and limits
 
-D23's [code review](code-review.md) separates Settings/Home rendering and centralizes timing display/draft conversion in `settings-model.ts`. Unsaved drafts survive a temporary failed state query while commands disable. Access headings receive focus when opening the panel or hiding the focused action; search keeps combobox focus. Temporary scope copy appears only for Access flows. Explicit navigation clears stale feedback. The existing visual system and authority boundary remain unchanged.
+D23's [code review](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/code-review.md) separates Settings/Home rendering and centralizes timing display/draft conversion in `settings-model.ts`. Unsaved drafts survive a temporary failed state query while commands disable. Access headings receive focus when opening the panel or hiding the focused action; search keeps combobox focus. Temporary scope copy appears only for Access flows. Explicit navigation clears stale feedback. The existing visual system and authority boundary remain unchanged.
 
 The reference's palette, hierarchy and spacing guide the implementation. Existing Atlas identity, real categories and system fonts are retained. Scenic photography is outside this pass. There are no mock Edit controls or invented frequent destinations.
 
@@ -124,7 +132,7 @@ D28's access panel uses a shared adapter draft to show the exact proposed scope 
 
 Home includes a **Temporary access** section showing confirmed Greylist grants across all tabs. Each grant appears once with its currently authorized exact hosts and original expiry countdown. Alias scopes stay together; pending waits and Journeys do not appear as grants. Expired, stale, denied or Whitelisted hosts are excluded by Core planning over the latest verified snapshot and managed list. The projection is display information only: it never releases navigation, writes state, renews a grant, or changes classification. Unavailable authority shows an unavailable message. Verified content stays stable through ordinary controller housekeeping; rows are retained while their identity/scope/deadline stay unchanged and only countdown text changes each second.
 
-Native Firefox verifies countdown/focus stability, unavailable presentation, original expiry across reload and page removal on expiry. Inspected previews: [Home](evidence/atlas-temporary-access-d27.png) and [small screen](evidence/atlas-temporary-access-small-d27.png). [Sanitized results](evidence/firefox-friend-prototype-d27.json) use a fresh profile and synthetic local sites. A hostname is shown once when its label and single-host scope are identical.
+Native Firefox verifies countdown/focus stability, unavailable presentation, original expiry across reload and page removal on expiry. Inspected previews: [Home](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-temporary-access-d27.png) and [small screen](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-temporary-access-small-d27.png). [Sanitized results](evidence/firefox-friend-prototype-d27.json) use a fresh profile and synthetic local sites. A hostname is shown once when its label and single-host scope are identical.
 
 ## Online website icons
 
@@ -140,7 +148,7 @@ Extension **0.1.12** removes sidebar expansion and its presentation-storage read
 
 One column count controls the grid and collapsed category visibility. It uses the actual available content width, a 195px minimum card width and a 9px gap, capped at five. A `ResizeObserver` updates cards in place; hidden controls never keep focus. Explicit Show all retains its expanded state through resize and ranking updates. Pinned and expanded grids may have multiple rows, with at most five cards per row. Launcher buttons remain 54px tall; names cannot wrap and increase the row height.
 
-Validation: extension typecheck/build and **203 extension tests pass**. Native Firefox 157.0 passes `firefox-e2e.py --destination-polish-only` and `--productization-only`. The resize scenario records 2/3/4/5/5 columns at actual 500/800/1000/1440/2100px viewport widths, one default row, stable card nodes, fixed height and no horizontal overflow. The regression retains pin focus, search, site icons, protected settings, migration and restart checks. Expanded/malformed/old sidebar preferences cannot restore expansion. [Sanitized measurements](evidence/firefox-responsive-home-d31.json) and [current Home preview](evidence/atlas-home-responsive-d31.png) record the results. Firefox clamps the narrower requested window to 500px; native evidence does not establish smaller widths.
+Validation: extension typecheck/build and **203 extension tests pass**. Native Firefox 157.0 passes `firefox-e2e.py --destination-polish-only` and `--productization-only`. The resize scenario records 2/3/4/5/5 columns at actual 500/800/1000/1440/2100px viewport widths, one default row, stable card nodes, fixed height and no horizontal overflow. The regression retains pin focus, search, site icons, protected settings, migration and restart checks. Expanded/malformed/old sidebar preferences cannot restore expansion. [Sanitized measurements](evidence/firefox-responsive-home-d31.json) and [current Home preview](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-home-responsive-d31.png) record the results. Firefox clamps the narrower requested window to 500px; native evidence does not establish smaller widths.
 
 Commands run from the repository root:
 
@@ -170,7 +178,7 @@ The online-icon follow-up also passes native `--productization-only` (`.tools/fi
 
 An initial native probe caught use of an unavailable `browser.storage` namespace. Pin preferences now use guarded extension-origin localStorage, preserving the manifest's existing permissions and keeping controller polling available after presentation failures. One simultaneous two-process native run timed out at the address-bar probe; the final isolated rerun passed. Native address-bar suites should run serially while that automation interference is investigated; no authorization change was made in response.
 
-Inspected previews: [Home](evidence/atlas-home-d20.png), [small screen](evidence/atlas-small-screen-d20.png), [frozen Vault review](evidence/atlas-vault-d20.png). These use an isolated synthetic profile with explicitly selected pins and fixture timing proposals. They do not alter the user's installed policy/settings.
+Inspected previews: [Home](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-home-d20.png), [small screen](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-small-screen-d20.png), [frozen Vault review](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-vault-d20.png). These use an isolated synthetic profile with explicitly selected pins and fixture timing proposals. They do not alter the user's installed policy/settings.
 
 Next polish should follow daily use: destination ordering/reordering, clearer feedback for large policy reviews, and dedicated screen-reader/zoom checks. Preserve the settled authorization model and use reproducible failures to guide adapter corrections.
 
@@ -186,6 +194,6 @@ Native Firefox 157.0 checks use isolated synthetic profiles and real extension c
 
 Final runs pass **6 coherence, 11 productization and 14 existing-policy/browsing check groups**. `--productization-only` also verifies the 80-pixel rail, actual Space/Enter activation, reload and extension restart, corrupt preferences, failed saves without lost controller polling, native cross-document storage events, pin focus, visible decoded website icons, secondary disclosure controls and saved timing changes. Evidence: [sanitized results](evidence/firefox-ui-d24.json), from `.tools/firefox-e2e-5cz21w66`, `.tools/firefox-e2e-c_kmvhhx` and `.tools/firefox-e2e-mfxczui_`.
 
-Visually inspected previews: [expanded Home](evidence/atlas-home-expanded-d24.png), [minimized Home](evidence/atlas-home-collapsed-d24.png), [Settings overview](evidence/atlas-settings-d24.png), [compact header](evidence/atlas-small-screen-d24.png), and [frozen Vault review](evidence/atlas-vault-d24.png). The requested 350-pixel outer window is clamped by Firefox to a 500-pixel viewport; native checks establish no horizontal overflow and visible navigation at that actual width, not below it.
+Visually inspected previews: [expanded Home](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-home-expanded-d24.png), [minimized Home](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-home-collapsed-d24.png), [Settings overview](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-settings-d24.png), [compact header](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-small-screen-d24.png), and [frozen Vault review](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-vault-d24.png). The requested 350-pixel outer window is clamped by Firefox to a 500-pixel viewport; native checks establish no horizontal overflow and visible navigation at that actual width, not below it.
 
 Screenshots wait for presentation transitions to finish. Preview pins and policy/settings data belong to disposable fixtures; the tests do not modify the user's installed profile. Dedicated screen-reader and zoom testing remain outstanding.

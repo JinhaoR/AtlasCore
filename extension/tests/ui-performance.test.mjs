@@ -75,8 +75,8 @@ test('reused committed rows update display labels and continue selecting the cur
   saved.destinations[0].label = 'Renamed without replacing row'; f.saved.set(key, JSON.stringify(saved));
   for (const notify of window.listeners.storage ?? []) notify({ key }); f.sites.render(true);
   assert.equal(f.el('sites-list').children.find(n => n.dataset.destinationId === original.id), row);
-  assert.equal(row.children[0].textContent, saved.destinations[0].label);
-  row.fire('click'); f.sites.render(true); f.el('edit-site').fire('click');
+  assert.equal(row.children[0].children[0].textContent, saved.destinations[0].label);
+  row.children[1].click(); f.sites.render(true); f.el('edit-site').fire('click');
   assert.equal(f.el('site-hostname').value, original.primaryHostname);
 });
 

@@ -1,10 +1,26 @@
 # Destination and Firefox polishing (D30)
 
-## Compact site review and Vault (0.3.3)
+## Directory editing and batch review
 
-The user requests less navigation, repeated explanation and movement when adding
-sites. An acknowledged editor save now opens review directly in All Sites; it
-does not bounce through the directory. Submission opens the same shared Vault
+Click a site or a site search result to open its primary address through the
+Firefox navigation gate. Click a category to browse its sites. Categories and
+All Sites occupy the same navigation row in either view. Each directory item
+has one actions menu, opened with the ellipsis, right-click, or Shift+F10.
+Site details lists saved addresses and access. Editing, pinning and removal
+are separate menu actions. Category actions open the existing icon picker.
+Firefox bookmark integration and named shortcuts live in Settings under
+Bookmarks & shortcuts.
+
+Adding a site saves it to the current batch and returns to the directory with
+its search, filter and position. Close keeps a meaningful unfinished edit.
+**Resume edit** and **N changes to review** can appear together. A blank form
+has no resume action. Review shows the staged batch and requires a separate
+decision to submit it. A protected batch shows **Waiting in Vault** and then
+**Ready to confirm** when the matching Core review permits confirmation.
+
+## Compact site review and Vault
+
+Submission opens the same shared Vault
 node in All Sites. Timing proposals retain their Settings context. History stores
 only this presentation origin; parser-time startup uses it to avoid a section
 flash on reload. Direct `#vault` links default to All Sites. Back, forward and the
@@ -108,7 +124,7 @@ python extension/scripts/firefox-e2e.py --destination-polish-only
 node extension/scripts/verify-bundle.mjs extension/dist
 ```
 
-Current previews: [compact Home and icon rail](evidence/atlas-home-collapsed-d30.png), [committed Sites details](evidence/atlas-sites-d30.png). The shipped distribution verifies successfully and matches version 0.1.11.
+Current previews: [compact Home and icon rail](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-home-collapsed-d30.png), [committed Sites details](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-sites-d30.png). The shipped distribution verifies successfully and matches version 0.1.11.
 
 ## Compatibility and limits
 
@@ -227,8 +243,8 @@ discard of uncorrelated intent after verified Core recovery with no repeat comma
 Milestone A reliability suite (six groups) and destination-polish suite (five
 groups, including narrow layouts and Journey renewal vetoes) also pass with the
 batch editor. [Sanitized evidence](evidence/firefox-destination-batch-milestone-b.json)
-records these separately. [Sites draft](evidence/atlas-draft-milestone-b.png) and
-[frozen review](evidence/atlas-vault-review-milestone-b.png) use synthetic destinations.
+records these separately. [Sites draft](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-draft-milestone-b.png) and
+[frozen review](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-vault-review-milestone-b.png) use synthetic destinations.
 
 Commands run from the repository root:
 

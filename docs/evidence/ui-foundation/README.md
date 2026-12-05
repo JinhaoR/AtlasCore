@@ -2,12 +2,7 @@
 
 Each pair shows the retained 0.3.3 add-on and the development build in Firefox 161.0 with isolated profiles and synthetic sites. Both runs use the same site workflow and request a 1440 × 1000 desktop window.
 
-| Screen | Parchment | Celestial |
-| --- | --- | --- |
-| Add Site | [Before](before/add-parchment.png) · [After](after/add-parchment.png) | [Before](before/add-celestial.png) · [After](after/add-celestial.png) |
-| Review | [Before](before/review-parchment.png) · [After](after/review-parchment.png) | [Before](before/review-celestial.png) · [After](after/review-celestial.png) |
-| Vault, waiting | [Before](before/vault-parchment.png) · [After](after/vault-parchment.png) | [Before](before/vault-celestial.png) · [After](after/vault-celestial.png) |
-| Settings, Appearance | [Before](before/settings-parchment.png) · [After](after/settings-parchment.png) | [Before](before/settings-celestial.png) · [After](after/settings-celestial.png) |
+[Archived Firefox screenshots](https://github.com/JinhaoR/AtlasCore/tree/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/ui-foundation).
 
 ## What was exercised
 

@@ -135,10 +135,10 @@ preset list. Firefox 159's system-access testing flag is isolated to the harness
 Native UI checks preserve caret/input identity and scroll, exercise actual
 keyboard Tab/Enter, failed draft saving and explicit retry, consecutive edits,
 section navigation, 1440/820px windows and actual 125%/200% Firefox zoom without
-horizontal overflow. Reviewed screenshots: [before editing](evidence/quality-pass-0.1.19-before-sites.png),
-[after editing](evidence/quality-pass-0.1.19-after-sites.png),
-[small-window review](evidence/quality-pass-0.1.19-review-small.png),
-[failed draft save](evidence/quality-pass-0.1.19-draft-save-failure.png).
+horizontal overflow. Reviewed screenshots: [before editing](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/quality-pass-0.1.19-before-sites.png),
+[after editing](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/quality-pass-0.1.19-after-sites.png),
+[small-window review](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/quality-pass-0.1.19-review-small.png),
+[failed draft save](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/quality-pass-0.1.19-draft-save-failure.png).
 
 Native tests use Firefox 159, synthetic loopback sites and disposable profiles.
 They do not use the everyday profile, accounts or enterprise policies. Short

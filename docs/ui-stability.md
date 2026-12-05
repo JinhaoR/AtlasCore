@@ -46,7 +46,7 @@ or review panel; Home no longer targets removed category DOM. Native checks reta
 pin nodes and show no extra resource requests during a short idle observation.
 This is not a measured performance improvement or a long-running reliability claim.
 
-The [Home hierarchy refinement](evidence/home-hierarchy/README.md) corrects the
+The [Home hierarchy refinement](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/home-hierarchy/README.md) corrects the
 rotated pin layer's stacking order, with pointer pass-through on its empty area.
 Native hit testing and real mouse activation cover this boundary; scripted
 element activation alone cannot detect an overlapping drag surface. The repair
@@ -80,7 +80,7 @@ one independent read to the same refresh owner, not another polling loop.
 
 ## Current development polish (2026-11-09)
 
-The [focused native evidence](evidence/ui-polish/README.md) distinguishes measured
+The [focused native evidence](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/ui-polish/README.md) distinguishes measured
 layout problems from timing variation. Resting Home now creates category headings
 and counts first; cards and their icon observers are created when that category is
 first opened. Visited categories retain their existing nodes, entry-point choices
@@ -267,10 +267,10 @@ Firefox 157.0.1, disposable profiles, a 1440 × 1000 foreground window, identica
 synthetic fixtures and five 60-second measurements per build. Each trace samples
 focus, selection, scroll, pins, disclosures and category state every five seconds.
 [Sanitized counters, samples, regression results and immutable-file hashes](evidence/firefox-ui-stability.json)
-are retained with repeated Home frames: [before start](evidence/ui-stability/before-home-start.png),
-[before end](evidence/ui-stability/before-home-end.png),
-[after start](evidence/ui-stability/after-home-start.png),
-[after end](evidence/ui-stability/after-home-end.png). Screenshots supplement the
+are retained with repeated Home frames: [before start](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/ui-stability/before-home-start.png),
+[before end](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/ui-stability/before-home-end.png),
+[after start](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/ui-stability/after-home-start.png),
+[after end](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/ui-stability/after-home-end.png). Screenshots supplement the
 time-series traces; a single image is not evidence of time-dependent stability.
 
 | Surface, 60 seconds | DOM mutations before | After |
@@ -419,7 +419,7 @@ The development compass uses fixed orbital coordinates and one shared rotation
 transform, with counter-rotation for upright icon buttons. Pointer samples still
 feed the existing angular-velocity estimator; presentation updates are coalesced
 onto animation frames. No storage writes, fetches or idle animation are introduced.
-Native measurements and limitations are recorded under docs/evidence/home-simplification.
+The [archived Home measurements](https://github.com/JinhaoR/AtlasCore/tree/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/home-simplification) record the native checks and their limits.
 
 ## Category drop and frame-rate investigation (after prepared 0.3.0)
 
@@ -436,7 +436,7 @@ motion. Native before/after runs did not reproduce a 60 Hz cap or a regression:
 median intervals were approximately 6.06 ms, p95 6.08 ms, with zero per-pin style
 writes and 213 total style mutations per synthetic gesture. No speculative motion
 rewrite was made. Headless frame timestamps are not physical GPU presentation or
-a guarantee on a 144 Hz monitor. See [evidence](evidence/home-balance/README.md).
+a guarantee on a 144 Hz monitor. See [evidence](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/home-balance/README.md).
 
 ## Greylist layout stability
 
@@ -444,4 +444,4 @@ The centered desktop Home wrapper now reserves its bounded two-row access area,
 even when the Greylist box is hidden. This removes the intrinsic-height change
 that recentered every preceding element. It adds no observer, render or timer.
 Native before/after checks measure 81px versus 0px movement in all four bundled
-themes; see [evidence and responsive limits](evidence/greylist-layout/README.md).
+themes; see [evidence and responsive limits](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/greylist-layout/README.md).

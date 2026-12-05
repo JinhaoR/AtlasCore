@@ -112,7 +112,9 @@ def run_internal_fault(client, ui_handle, ui_url, port, wait_for, baseline=False
                 assert runtime['controller']['policyRevision'] == original_terms['policyRevision']
             serialized = client.script('return JSON.stringify(arguments[0]);', diagnostic)
             assert 'do-not-export' not in serialized and 'token=' not in serialized
-            client.message({'kind': 'RECOVER'})
+            client.script('document.getElementById("show-settings").click(); document.querySelector("[data-settings-panel=recovery-section]").click();')
+            wait_for(lambda: client.script('const b=document.getElementById("recover");return !!b.getClientRects().length && !b.disabled;'), 'Troubleshooting recovery available')
+            client.script('document.getElementById("recover").click();')
             recovered = ready()
             assert recovered['authorityInterruption'] == issue
             assert terms(recovered['controller']['snapshot']) == original_terms

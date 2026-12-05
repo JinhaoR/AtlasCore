@@ -20,8 +20,6 @@ export function initializeDiagnosticsPanel(options: { visible(): boolean; select
   const runtimeDiagnostic = document.createElement('p');
   runtimeDiagnostic.id = 'runtime-diagnostic'; runtimeDiagnostic.className = 'note';
   element('diagnostics').append(runtimeDiagnostic);
-  element('diagnostics').append(element('startup-diagnostic'));
-  element('diagnostics').append(element('action-diagnostic'));
   function refresh(): Promise<void> {
     if (disposed || document.hidden || !options.visible() || !element<HTMLDetailsElement>('diagnostics').open) {
       ++diagnosticEpoch; diagnosticRequest = null; return Promise.resolve();

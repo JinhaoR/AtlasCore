@@ -155,8 +155,8 @@ scope, removal, storage/conflict/unknown-outcome and browser-gate suites remain.
 Native Windows Firefox 159.0 uses synthetic local pages, test-copy instrumentation
 and disposable profiles. The pass checks populated drafts, modification/removal,
 reload/reopen, UI races, failure recovery, Greylist and passive Journey behavior.
-[Ready Home](evidence/engineering-review-0.1.19-home.png) and
-[unavailable Home](evidence/engineering-review-0.1.19-unavailable.png) screenshots
+[Ready Home](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/engineering-review-0.1.19-home.png) and
+[unavailable Home](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/engineering-review-0.1.19-unavailable.png) screenshots
 supplement state/mutation traces; they cannot prove flicker absence.
 No sampled Firefox profiler trace, retained-heap snapshot, real-account login,
 macOS run or multi-day endurance test was collected. CPU/memory samples and

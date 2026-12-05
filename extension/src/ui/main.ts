@@ -19,7 +19,7 @@ import { destinationId, pinnedDestinations, readPins, updateDestinationPin } fro
 import { initializeSites, type SitesCommandResponse } from './sites.js';
 import { initializeDestinationCards, icon } from './destination-cards.js';
 import { authorityInterruptionCopy, canQueueOperation, countdown, selectedContext, startupCopy, storageFailureCopy } from './presentation.js';
-import { configurationFromDraft, createPresetCoverage, settingsCopy, timingFields, type TimingDraft } from './settings-model.js';
+import { configurationFromDraft, createPresetCoverage, durationUnits, settingsCopy, timingDisplay, timingFields, timingLabel, timingValue, type DurationUnit, type TimingDraft, type TimingUnits } from './settings-model.js';
 import { compileCuratedWhitelist, curatedWhitelist, serviceLabel } from '../presets/curated-whitelist.js';
 import { type Policy, type PolicyReview } from '@atlas/core';
 import { setAttribute, setProperty } from './dom.js';
@@ -105,8 +105,12 @@ async function send(command: object): Promise<(SitesCommandResponse & { readonly
     const response = await browser.runtime.sendMessage(command);
     if (response?.view) view = response.view;
     policyReview = matchingReview(view?.controller, policyReview); policyReviewError = '';
-    const result = actionFeedback((command as { kind: string }).kind, response);
-    renderFeedback(element('feedback'), result);
+    const kind = (command as { kind: string }).kind;
+    const result = actionFeedback(kind, response);
+    // The Settings Vault shows the acknowledged change and announces completion in place.
+    const vaultStatusVisible = section === 'settings' && response?.result?.type === 'COMMITTED'
+      && (kind === 'PROPOSE_SETTINGS' || page === 'vault' && ['PROPOSE_CURATED_DEFAULTS', 'CONFIRM_POLICY', 'CANCEL_POLICY'].includes(kind));
+    renderFeedback(element('feedback'), vaultStatusVisible ? { ...result, message: '' } : result);
     text('action-diagnostic', result.detail ? `Last action: ${result.detail}` : '');
     return response;
   } catch {
@@ -148,6 +152,8 @@ const sites = initializeSites({
   initialDirectory: history.state?.atlasSitesDirectory,
   directoryChanged: () => { if (page === 'sites') history.pushState(historyData(), '', '#sites'); },
   categoryIcon: (key, label) => homeOrganization.icon(key, label),
+  chooseIcon: (source, key) => homeOrganization.chooseIcon(source, key),
+  canChooseIcon: () => homeOrganization.canChooseIcon(),
   categoryOrder: () => homeOrganization.orderKeys(),
   categoryOrderMode: () => homeOrganization.orderMode(),
   renderCategories: groups => renderDirectoryCategories(groups, null, homeOrganization.canMove()),
@@ -183,7 +189,7 @@ const sites = initializeSites({
 });
 const homeOrganization = initializeHomeOrganization(requestRender);
 const renderDirectoryCategories = initializeHomeShortcuts(element('sites-categories'), key => sites.chooseCategory(key),
-  (key, target) => homeOrganization.reorder(key, target, [...element('sites-categories').children].map(n => (n as HTMLElement).dataset.categoryKey!)), 'sites-list');
+  (key, target) => homeOrganization.reorder(key, target, [...element('sites-categories').children].map(n => (n as HTMLElement).dataset.categoryKey!)), 'sites-list', sites.categoryItem);
 let restoredPage = false;
 
 function render(): void {
@@ -249,7 +255,6 @@ function renderSettings(controller: AdapterView['controller'] | undefined, ready
   const status = controller?.status;
   const policy = controller?.snapshot?.policy;
   const proposal = controller?.snapshot?.vaultState.pendingProposal;
-  setProperty(element('settings-pending'), 'hidden', proposal == null || page === 'vault');
   const timingPending = hasSettingsChange(controller);
   setProperty(element('settings-nav-status'), 'hidden', !timingPending);
   setProperty(element('sites-nav-status'), 'hidden', proposal == null || timingPending);
@@ -265,11 +270,10 @@ function renderSettings(controller: AdapterView['controller'] | undefined, ready
   // when its Settings section is actually opened, retaining Core evaluation.
   const showCoverage = page === 'settings' && settingsNavigation.value() === 'recovery-section';
   const missingDefaults = showCoverage ? presetCoverage(policy) : null;
-  setProperty(element('preset-update'), 'hidden', false);
-  if (missingDefaults) text('preset-update-status', policy ? missingDefaults.length > 0
-    ? `${missingDefaults.length} curated hostnames are missing from your saved Allowed sites.`
-    : 'Your saved Allowed sites includes all current curated hostnames.' : 'Saved policy is unavailable. Curated coverage cannot be verified.');
-  setProperty(element('propose-defaults'), 'hidden', !policy || missingDefaults === null || missingDefaults.length === 0);
+  const missingCount = policy ? missingDefaults?.length ?? 0 : 0;
+  setProperty(element('curated-settings'), 'hidden', missingCount === 0);
+  if (missingCount) text('preset-update-status', `${missingCount} bundled ${missingCount === 1 ? 'address is' : 'addresses are'} missing from your allowed sites. Your saved sites and blocks are kept.`);
+  setProperty(element('propose-defaults'), 'hidden', missingCount === 0);
   setProperty(element<HTMLButtonElement>('propose-defaults'), 'disabled', busy || !ready || proposal != null);
   setProperty(element('vault-panel'), 'hidden', proposal == null);
   const vaultReturn = element('return-to-sites'), vaultActions = element(proposal ? 'vault-protection-actions' : 'vault-empty-actions');
@@ -277,6 +281,13 @@ function renderSettings(controller: AdapterView['controller'] | undefined, ready
   if (vaultReturn.parentElement !== vaultActions) vaultActions.append(vaultReturn);
   setProperty(element('vault-empty-actions'), 'hidden', proposal != null);
   const review = matchingReview(controller, policyReview);
+  const vaultStatus = ready && review?.phase === 'READY' && now < review.confirmBy ? 'Ready to confirm'
+    : review?.phase === 'WAITING' ? 'Waiting in Vault' : 'View Vault change';
+  text('sites-review-pending', vaultStatus);
+  text('settings-pending', vaultStatus);
+  setProperty(element('settings-pending'), 'hidden', proposal == null);
+  setProperty(element('settings-vault-label'), 'hidden', proposal != null);
+  setAttribute(element('show-vault'), 'aria-label', proposal ? `Vault, ${vaultStatus}` : 'Vault');
   renderReview(review, proposal != null);
   text('vault-review', review
     ? `Proposal ${review.proposalId} · policy revision ${review.basePolicyRevision}\nAllowed sites additions: ${review.whitelist.added.join(', ') || '(none)'}\nAllowed sites removals: ${review.whitelist.removed.join(', ') || '(none)'}\nBlocked sites additions: ${review.blacklist.added.join(', ') || '(none)'}\nBlocked sites removals: ${review.blacklist.removed.join(', ') || '(none)'}${review.whitelistSubdomains ? `\nAll-subdomain bases added: ${review.whitelistSubdomains.added.join(', ') || '(none)'}\nAll-subdomain bases removed: ${review.whitelistSubdomains.removed.join(', ') || '(none)'}` : ''}\nClassification changes:\n${review.classifications.map((change) => `${change.hostname}: ${change.before} → ${change.after}`).join('\n') || '(none)'}${review.candidateConfiguration ? `\nCurrent settings: ${settingsCopy(review.currentConfiguration!)}\nCandidate settings: ${settingsCopy(review.candidateConfiguration)}` : ''}`
@@ -295,7 +306,7 @@ function renderSettings(controller: AdapterView['controller'] | undefined, ready
   setProperty(element<HTMLButtonElement>('cancel-policy'), 'disabled', busy || !ready);
   const managed = view?.managed;
   text('managed-status', managed?.active ? `Active · ${managed.count.toLocaleString()} domains` : 'The built-in block list is unavailable.');
-  text('managed-details', managed ? `Categories: ${managed.categories.join(' + ')}. Last updated: ${managed.lastUpdatedAt === null ? 'bundled offline snapshot' : new Date(managed.lastUpdatedAt).toLocaleString()}. Upstream: ${managed.upstreamDate ?? 'unknown'}.` : '');
+  text('managed-details', managed ? `StevenBlack · Categories: ${managed.categories.join(' + ')}. Last updated: ${managed.lastUpdatedAt === null ? 'bundled offline snapshot' : new Date(managed.lastUpdatedAt).toLocaleString()}. Upstream: ${managed.upstreamDate ?? 'unknown'}.` : '');
   text('managed-source', managed ? `Origin: ${managed.origin}\nUpdate: ${managed.updateStatus}\nLast attempt: ${managed.lastAttemptAt === null ? 'none' : new Date(managed.lastAttemptAt).toLocaleString()}\nSource: ${managed.sourceUrl}\nVersion: ${managed.upstreamVersion ?? 'unknown'}\nUnsupported names skipped: ${managed.ignoredNames}` : '');
   text('managed-conflicts', managed ? `Allowed sites exceptions in managed data (${managed.conflicts.length}): ${managed.conflicts.join(', ') || 'none'}.` : '');
   const activeConfiguration = controller?.snapshot?.configuration;
@@ -303,10 +314,14 @@ function renderSettings(controller: AdapterView['controller'] | undefined, ready
     const configKey = JSON.stringify(activeConfiguration);
     if (configKey !== settingsKey) {
       settingsKey = configKey;
-      timingFields.forEach((field) => { setProperty(element<HTMLInputElement>(field.id), 'value', field.value(activeConfiguration)); });
+      for (const field of timingFields) {
+        const { amount, unit } = timingDisplay(field, activeConfiguration);
+        setProperty(element<HTMLInputElement>(field.id), 'value', amount);
+        if (unit !== 'hops') setProperty(element<HTMLSelectElement>(`${field.id}-unit`), 'value', unit);
+        text(`active-${field.id}`, `Current: ${timingLabel(field, activeConfiguration)}`);
+      }
+      renderTimingEdits();
     }
-    timingFields.forEach((field) => { text(`active-${field.id}`, `Active: ${field.value(activeConfiguration)} ${field.unit}`); });
-    renderTimingEdits();
   }
   setProperty(element<HTMLButtonElement>('propose-settings'), 'disabled', busy || !ready || proposal != null);
   text('vault-impact', !review ? 'Checking your saved changes before confirmation.'
@@ -436,7 +451,7 @@ function renderReview(review: PolicyReview | null, hasProposal: boolean): void {
     const proposed = field.value(review.candidateConfiguration!);
     if (current === proposed) return [];
     const row = document.createElement('tr');
-    for (const cell of [field.label, `${current} ${field.unit}`, `${proposed} ${field.unit}`]) {
+    for (const cell of [field.label, timingLabel(field, review.currentConfiguration!), timingLabel(field, review.candidateConfiguration!)]) {
       const td = document.createElement('td'); setProperty(td, 'textContent', cell); row.append(td);
     }
     return [row];
@@ -556,7 +571,6 @@ element('return-to-sites').addEventListener('click', () => navigate(vaultSection
 for (const name of ['home', 'sites', 'access', 'vault', 'settings'] as const) element(`show-${name}`).addEventListener('click', () => { navigate(name); });
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-settings-panel]')) button.addEventListener('click', () => { if (page === 'vault') navigate('settings', true); });
 element('brand-home').addEventListener('click', (event) => { event.preventDefault(); navigate('home'); });
-element('review-pending').addEventListener('click', () => { navigate('vault'); });
 element('retry-destinations').addEventListener('click', () => { void poll(); });
 for (const id of ['open-destination-recovery', 'sites-recovery']) element(id).addEventListener('click', () => {
   navigate('settings'); settingsNavigation.choose('recovery-section'); element('recover').focus();
@@ -567,23 +581,45 @@ document.addEventListener('keydown', (event) => {
     && (event.target.closest('input, textarea, select') || event.target.isContentEditable)) return;
   event.preventDefault(); navigate('home'); searchInput.focus();
 });
+for (const field of timingFields) {
+  if (field.id !== 'journey-hops') {
+    const select = element<HTMLSelectElement>(`${field.id}-unit`);
+    for (const unit of Object.keys(durationUnits)) select.add(new Option(unit, unit));
+  }
+}
+function timingUnit(id: string): DurationUnit {
+  return element<HTMLSelectElement>(`${id}-unit`).value as DurationUnit;
+}
 function renderTimingEdits(): void {
   const config = view?.controller?.snapshot?.configuration;
   let count = 0;
   for (const field of timingFields) {
-    const input = element<HTMLInputElement>(field.id), edited = config != null && input.value !== field.value(config);
+    const input = element<HTMLInputElement>(field.id);
+    if (field.id !== 'journey-hops') {
+      for (const option of element<HTMLSelectElement>(`${field.id}-unit`).options) {
+        setProperty(option, 'label', Number(input.value) === 1 ? option.value.slice(0, -1) : option.value);
+      }
+    }
+    const value = timingValue(input.value, field.id === 'journey-hops' ? 'hops' : timingUnit(field.id));
+    const edited = config != null && value !== field.value(config);
+    const invalid = edited && !(value > 0);
+    setAttribute(input, 'aria-invalid', invalid ? 'true' : null);
+    input.setCustomValidity(invalid ? field.id === 'journey-hops' ? 'Enter a positive whole number of hops.'
+      : 'Enter a positive duration that is exact to a millisecond.' : '');
     setProperty(input.dataset, 'edited', String(edited));
     setProperty(element(`active-${field.id}`), 'hidden', !edited);
     if (edited) count++;
   }
-  text('timing-edited-count', count ? `${count} ${count === 1 ? 'edited value' : 'edited values'} · active settings unchanged` : '');
+  text('timing-edited-count', count ? `${count} ${count === 1 ? 'edited value' : 'edited values'}` : '');
 }
 element('settings-form').addEventListener('input', renderTimingEdits);
 element('settings-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const draft = Object.fromEntries(timingFields.map((field) => [field.id, element<HTMLInputElement>(field.id).value])) as TimingDraft;
-  const candidateConfiguration = configurationFromDraft(draft);
-  if (candidateConfiguration === null) { feedback('Use positive values in whole milliseconds and a whole hop limit.', 'error'); return; }
+  const units: TimingUnits = {};
+  for (const field of timingFields) if (field.id !== 'journey-hops') units[field.id] = timingUnit(field.id);
+  const candidateConfiguration = configurationFromDraft(draft, units);
+  if (candidateConfiguration === null) { feedback('Enter a positive duration for each field and a whole number of hops. Durations must be exact to a millisecond.', 'error'); return; }
   void send({ kind: 'PROPOSE_SETTINGS', candidateConfiguration }).then(response => {
     if (response?.result?.type === 'COMMITTED') navigate('vault', true);
   });

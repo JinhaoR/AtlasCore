@@ -10,11 +10,10 @@ export function initializeBookmarkSync(changed) {
         const message = state?.enabled ? labels[state.issue] : 'Connect your Firefox toolbar and Atlas pins.';
         setProperty(el('bookmark-sync-status'), 'textContent', message);
         setProperty(el('bookmark-sync-warning'), 'hidden', true);
-        for (const id of ['settings-connect-bookmarks']) {
-            const connected = state?.enabled && state.scope === 'toolbar';
-            setProperty(el(id), 'textContent', connected && state.issue !== 'NONE' ? 'Bookmarks need attention' : connected ? 'Firefox bookmarks' : 'Connect Firefox bookmarks');
-            setProperty(el(id), 'title', connected ? 'Manage bookmark connection' : 'Sync toolbar bookmarks and Atlas pins. Unpinning deletes the synchronized toolbar bookmarks; folders are untouched.');
-        }
+        const connected = state?.enabled && state.scope === 'toolbar';
+        const connection = el('settings-connect-bookmarks');
+        setProperty(connection, 'textContent', connected && state.issue !== 'NONE' ? 'Bookmarks need attention' : connected ? 'Manage bookmark connection' : 'Connect Firefox bookmarks');
+        setProperty(connection, 'title', connected ? 'Manage bookmark connection' : 'Sync toolbar bookmarks and Atlas pins. Unpinning deletes the synchronized toolbar bookmarks; folders are untouched.');
         setProperty(el('grant-bookmark-permission'), 'hidden', !!state?.enabled && state.scope === 'toolbar' && state.issue !== 'PERMISSION' && state.issue !== 'ROOT_MISSING');
         setProperty(el('sync-ongoing-warnings'), 'textContent', state?.warnings.join(' ') ?? '');
         setProperty(el('bookmark-sync-warning-text'), 'textContent', state?.issue === 'NONE' && state.warnings.length ? 'Some Firefox entries are not included in Atlas shortcuts.' : message);
@@ -56,8 +55,11 @@ export function initializeBookmarkSync(changed) {
     function close() { if (busy)
         return; dialog.close(); dialog.hidden = true; comparisonToken = null; el('sync-comparison').hidden = true; trigger?.focus({ preventScroll: true }); }
     function connect() {
-        // Firefox requires this request to remain directly inside the click gesture.
-        const permission = browser.permissions.request({ permissions: ['bookmarks'] });
+        const bookmarks = { permissions: ['bookmarks'] };
+        // Firefox grants required permissions at installation. Optional permission
+        // requests must start in this click gesture.
+        const permission = browser.runtime.getManifest().permissions?.includes('bookmarks')
+            ? browser.permissions.contains(bookmarks) : browser.permissions.request(bookmarks);
         void action(async () => {
             if (!await permission) {
                 open();

@@ -110,7 +110,8 @@ def run_destination_polish(client, ui_handle, ui_url, port, wait_for, hits, arti
     # Configuration uses current protection; candidate wait never shortens this first wait.
     client.script('document.getElementById("show-settings").click();')
     assert client.script('return document.getElementById("timing-settings").open && !document.getElementById("policy-whitelist");')
-    assert '300' in client.script('return document.getElementById("active-journey-lifetime").textContent;')
+    assert '5 minutes' in client.script('return document.getElementById("active-journey-lifetime").textContent;')
+    input_value('journey-lifetime-unit', 'seconds')
     input_value('journey-lifetime', '3')
     input_value('vault-wait', '2')
     client.script('document.getElementById("settings-form").requestSubmit();')

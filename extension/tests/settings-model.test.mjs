@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { configurationFromDraft, timingFields } from '../dist/lib/ui/settings-model.js';
+import { configurationFromDraft, timingDisplay, timingFields, timingValue } from '../dist/lib/ui/settings-model.js';
 
 const draft = () => ({
   'access-wait': '1.001', 'access-window': '30', 'grant-duration': '600',
@@ -30,9 +30,30 @@ test('settings drafts cannot round fractional milliseconds or invalid bounds int
 });
 
 test('rendering existing settings preserves every millisecond when proposing an unchanged draft', () => {
-  for (const wait of ['0.001', '1.01', '9007199254740.991']) {
-    const configuration = configurationFromDraft({ ...draft(), 'access-wait': wait });
-    const rendered = Object.fromEntries(timingFields.map((field) => [field.id, field.value(configuration)]));
-    assert.deepEqual(configurationFromDraft(rendered), configuration);
+  for (const [wait, unit] of [['0.001', 'seconds'], ['1.01', 'seconds'], ['60', 'minutes'], ['10800', 'hours'], ['172800', 'days'], ['9007199254740.991', 'seconds']]) {
+    const values = Object.fromEntries(timingFields.map(field => [field.id, field.id === 'journey-hops' ? '4' : wait]));
+    const configuration = configurationFromDraft(values);
+    const amounts = {}, units = {};
+    for (const field of timingFields) {
+      const displayed = timingDisplay(field, configuration);
+      amounts[field.id] = displayed.amount;
+      if (field.id !== 'journey-hops') {
+        assert.equal(displayed.unit, unit);
+        units[field.id] = displayed.unit;
+      }
+    }
+    assert.deepEqual(configurationFromDraft(amounts, units), configuration);
   }
+});
+
+test('changing units preserves equivalent durations and rejects fractional milliseconds', () => {
+  for (const [amount, unit] of [['86400', 'seconds'], ['1440', 'minutes'], ['24', 'hours'], ['1', 'days']]) {
+    assert.equal(timingValue(amount, unit), 86_400_000);
+  }
+  assert.equal(timingValue('0.00005', 'minutes'), 3);
+  assert.equal(timingValue('1.00005', 'minutes'), 60_003);
+  assert.equal(timingValue('0.0009765625', 'days'), 84_375);
+  assert.equal(timingValue('1.' + '0'.repeat(10000), 'minutes'), 60_000);
+  assert.ok(Number.isNaN(timingValue('1e-8', 'days')));
+  assert.ok(Number.isNaN(timingValue('0.00000000001', 'hours')));
 });

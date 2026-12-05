@@ -65,7 +65,7 @@ def run_coherence(client, ui_handle, ui_url, port, wait_for, artifacts):
       document.getElementById('access-wait').value = '1.0005';
       document.getElementById('settings-form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true}));
     ''')
-    assert 'whole milliseconds' in client.script('return document.getElementById("feedback").textContent;')
+    assert 'exact to a millisecond' in client.script('return document.getElementById("feedback").textContent;')
     assert snapshot()['vaultState']['pendingProposal'] is None
     assert snapshot()['configuration'] == baseline['configuration']
     checks.append('fractional millisecond draft cannot create a Vault proposal or change active settings')

@@ -164,10 +164,10 @@ change. Synthetic unavailable projection does not reproduce or repair that cause
   `.tools/compact-home/checkpoint.zip`.
 
 Evidence: [verification JSON](evidence/compact-home/verification.json),
-[Home](evidence/compact-home/home.png),
-[bookmark chooser](evidence/compact-home/bookmark-group.png),
-[expanded category](evidence/compact-home/category.png),
-[category directory](evidence/compact-home/category-directory.png).
+[Home](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/compact-home/home.png),
+[bookmark chooser](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/compact-home/bookmark-group.png),
+[expanded category](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/compact-home/category.png),
+[category directory](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/compact-home/category-directory.png).
 
 Limits: this is headless Windows Firefox evidence, not physical touch/trackpad,
 screen-reader conformance or cross-platform certification. Search retains its

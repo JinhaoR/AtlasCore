@@ -11,6 +11,7 @@
   --ink: #f4ead3; --muted: #b3bfc7; --accent: #d7ba7e; --accent-muted: #b3955c; --link: #bacfe0;
   --border: #4c5b5d; --border-soft: #6a624b; --control-border: #8e927f;
   --hover: #1b3142; --selected: #243947; --focus: #f3d293; --on-accent: #10202b; --accent-hover: #e8cd96;
+  --site-row-hover-weight: 32%;
   --success: #bddac3; --success-surface: #18332c; --warning: #efcc8c; --warning-surface: #342d21;
   --error: #f3b5a5; --error-surface: #39282b; --unavailable: #bdcbd8; --unavailable-surface: #223340;
   --access-wait-ink: #efcc8c; --access-wait-border: #a48a55; --access-wait-surface: #342d21;

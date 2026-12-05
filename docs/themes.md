@@ -123,7 +123,7 @@ The font licences and source hashes stay in `themes/shared/fonts/`.
 
 ## Evidence and limits
 
-[Cleanup and validation](repository-cleanup.md) records this simplification.
+[Cleanup and validation](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/repository-cleanup.md) records this simplification.
 The existing native theme harness checks switching, saved preferences, compass
 interaction, plain working pages, narrow windows and restart. Historical artwork
 screenshots were deliberately removed; they are not a current acceptance target.

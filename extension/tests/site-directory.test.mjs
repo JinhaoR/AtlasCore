@@ -39,7 +39,7 @@ test('category landing and complete listing are contextual and do not change aut
 });
 test('Escape dismissal retains dirty work and opening Add cannot replace it',async t=>{
  const f=await sitesFixture(t);f.edit();f.el('site-name').value='Retained';f.el('site-name').fire('input');await f.flush();
- f.el('sites-editor').fire('cancel');f.sites.render(true);assert.equal(f.sites.view(),'browse');
+ f.el('sites-editor').fire('cancel');await f.flush();f.sites.render(true);assert.equal(f.sites.view(),'browse');
  f.el('add-site').click();await f.flush();assert.equal(f.sites.session().value.draft.editor.name,'Retained');
  assert.equal(f.el('site-name').value,'Retained');assert.equal(f.proposals(),0);
 });
@@ -54,4 +54,46 @@ test('contextual search honors unavailable authority and failed draft saves reta
  const f=await sitesFixture(t);f.draftMode('FAIL');f.edit();f.el('site-name').value='Unsaved';f.el('site-name').fire('input');await f.flush();
  f.sites.render(false);assert.equal(f.el('site-name').value,'Unsaved');assert.ok(f.sites.session().unsaved);
  assert.equal(f.proposals(),0);
+});
+
+test('closing a blank form keeps only staged changes and does not offer Resume', async t => {
+  const f = await sitesFixture(t);
+  f.el('add-site').click();
+  f.el('site-hostname').value = 'first.example';
+  await f.stage();
+  const staged = (await f.raw.load()).value.draft;
+  f.el('add-site').click();
+  f.el('site-name').value = '   ';
+  f.el('site-name').fire('input');
+  f.el('keep-site-edit').click();
+  await f.flush(); f.sites.render(true);
+  assert.deepEqual((await f.raw.load()).value.draft, staged);
+  assert.equal(f.el('resume-destination-editor').hidden, true);
+  assert.equal(f.el('destination-draft-panel').hidden, true);
+  assert.equal(f.el('review-destination-draft').textContent, '1 change to review');
+  assert.equal(f.proposals(), 0);
+});
+
+test('informational site details preserve a separate unfinished edit and staged batch', async t => {
+  const f = await sitesFixture(t);
+  f.el('add-site').click();
+  f.el('site-hostname').value = 'first.example';
+  await f.stage();
+  f.el('add-site').click();
+  f.el('site-hostname').value = 'unfinished.example';
+  f.el('site-hostname').fire('input');
+  f.el('keep-site-edit').click();
+  await f.flush(); f.sites.render(true);
+  const saved = (await f.raw.load()).value;
+  f.el('sites-list').children.find(row => row.dataset.destinationId === original.id).children[1].click();
+  f.el('site-info-action').click();
+  f.sites.render(true);
+  assert.equal(f.el('site-detail').hidden, false);
+  assert.equal(f.el('site-draft').hidden, true);
+  f.el('sites-back').click();
+  f.el('resume-destination-editor').click(); f.sites.render(true);
+  assert.equal(f.el('site-detail').hidden, true);
+  assert.equal(f.el('site-hostname').value, 'unfinished.example');
+  assert.deepEqual((await f.raw.load()).value, saved);
+  assert.equal(f.proposals(), 0);
 });

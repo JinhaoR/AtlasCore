@@ -46,10 +46,7 @@ this pass did not repeat the full external authentication/download browser matri
 
 ## Screenshots
 
-- [Parchment Home](parchment-home.png) / [Celestial Home](celestial-home.png)
-- [Appearance](parchment-appearance.png)
-- [Greylist & Journeys](parchment-greylist.png)
-- [Access page at 360 CSS pixels](access-360.png)
+[Archived Firefox screenshots](https://github.com/JinhaoR/AtlasCore/tree/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/access-page-0.3.1).
 
 ## Reproduction commands
 

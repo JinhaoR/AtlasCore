@@ -53,7 +53,7 @@ An initial smoke run exposed a test click immediately after commit, before its f
 - Presentation: new `extension/src/content/journey-indicator.ts`; the ended-Journey panel/action in `extension/src/ui/main.ts` and `extension/src/ui/assets/index.html`.
 - Bundle/registration: `extension/build.mjs`, `extension/manifest.json`.
 - Tests: new `extension/tests/journey-recovery.test.mjs`, `extension/tests/support/fake-firefox.mjs`; new `extension/scripts/firefox_journey_retry.py`; focused additions to `firefox-e2e.py` and `firefox-auth-investigation.py`.
-- Guidance: this report, foundation/architecture/acceptance references, UI-design reference and extension README. [Synthetic indicator preview](evidence/atlas-journey-d21.png), [recovery interface](evidence/atlas-journey-retry-d21.png) and portable evidence above.
+- Guidance: this report, foundation/architecture/acceptance references, UI-design reference and extension README. [Synthetic indicator preview](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-journey-d21.png), [recovery interface](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/evidence/atlas-journey-retry-d21.png) and portable evidence above.
 
 Existing dirty D20 UI/icon work was preserved; it is not an additional redesign in D21.
 
