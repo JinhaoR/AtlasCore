@@ -28,9 +28,7 @@
 
 #site-form .columns { gap: 0 var(--space-4); }
 
-#site-form .checkbox-label { margin: var(--space-3) 0; }
-
-#site-form details { margin: var(--space-4) 0; }
+#site-form details { margin: var(--space-5) 0; }
 
 #sites-editor:not([open]) { display: none; }
 

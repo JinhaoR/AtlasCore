@@ -221,4 +221,11 @@ test('a credential-bearing address stays outside saved edits and cannot be stage
   await f.stage();
   assert.equal(f.sites.session().value.draft.changes.length, 0);
   assert.equal(f.el('site-hostname').getAttribute('aria-invalid'), 'true');
+  f.el('site-name').value = 'Reader';
+  f.el('site-name').fire('input');
+  assert.equal(f.el('site-hostname').getAttribute('aria-invalid'), 'true');
+  f.el('site-hostname').value = 'reader.example';
+  f.el('site-hostname').fire('input');
+  assert.equal(f.el('site-field-error').hidden, true);
+  assert.notEqual(f.el('site-hostname').getAttribute('aria-invalid'), 'true');
 });

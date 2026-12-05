@@ -1,3 +1,4 @@
+import { setAttribute, setProperty } from '../dom.js';
 /** Copy describes acknowledged operations, never grants permission or retries commands. */
 export function actionFeedback(kind, response) {
     if (!response)
@@ -55,6 +56,12 @@ export function actionFeedback(kind, response) {
             ? { tone: 'success', message: 'Saved state verified. Recovery has not confirmed any proposal or reset your policy.' }
             : { tone: 'error', message: 'Saved state is still unavailable. Your policy has not been reset. Check the recovery details.' };
     return { tone: 'status', message: '' };
+}
+/** Local outcomes keep their message beside the control, including acknowledged saves. */
+export function renderInlineFeedback(node, message, tone = null) {
+    setAttribute(node, 'data-tone', tone);
+    setAttribute(node, 'role', tone === 'error' || tone === 'uncertain' ? 'alert' : 'status');
+    setProperty(node, 'textContent', message);
 }
 export function renderFeedback(node, feedback) {
     // Acknowledged changes are shown in their controls; avoid routine success banners.

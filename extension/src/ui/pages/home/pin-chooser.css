@@ -3,12 +3,12 @@
   max-height: min(520px, calc(100dvh - 24px));
   overflow-y: auto;
   border: var(--border-width) solid var(--accent-muted);
-  padding: 18px;
+  padding: var(--space-4);
   background: var(--page);
   box-shadow: var(--popover-shadow);
 }
 
-#pin-chooser h3 { margin: 0 0 10px; }
+#pin-chooser h3 { margin: 0 0 var(--space-2); }
 
 #pin-chooser-pages { display: grid; }
 
@@ -24,8 +24,11 @@
   text-align: left;
 }
 
+.bookmark-open:hover:enabled { background: var(--hover); }
+
 .bookmark-open span {
-  font-size: 13px;
+  font-size: var(--text-small);
+  line-height: 1.5;
   font-weight: 400;
   color: var(--muted);
   overflow-wrap: anywhere;

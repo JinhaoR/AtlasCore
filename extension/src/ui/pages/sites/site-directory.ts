@@ -8,6 +8,7 @@ import { readDestinationUsage, usagePreferencesKey } from '../../destinations/de
 import { emptySitesPosition, type SitesPosition } from '../../app/navigation-state.js';
 import { collectionPresentation } from '../../app/data-view.js';
 import { directoryCategories, directoryView, matchesSite } from './directory-model.js';
+import { siteResultCopy } from '../../components/search-results.js';
 import { createSiteRows } from './site-row.js';
 import { createCategoryGrid } from './category-grid.js';
 import type { createSiteActions } from './site-actions.js';
@@ -74,12 +75,14 @@ export function createSiteDirectory(root: HTMLElement, options: SitesOptions, wo
     if (key !== suggestionKey) {
       suggestionKey = key;
       const nodes: HTMLElement[] = [];
-      const button = (label: string, action: () => void, wrap?: (node: HTMLButtonElement) => HTMLElement) => {
-        const node = document.createElement('button'); node.type = 'button'; node.textContent = label;
+      const button = (label: string | HTMLElement, action: () => void, wrap?: (node: HTMLButtonElement) => HTMLElement) => {
+        const node = document.createElement('button'); node.type = 'button';
+        if (typeof label === 'string') node.textContent = label;
+        else node.append(label);
         node.addEventListener('click', action); node.disabled = !ready; node.className = 'directory-result'; nodes.push(wrap ? wrap(node) : node);
       };
       for (const category of matchingCategories) button(`${category.label} · ${category.count} sites`, () => { input('sites-search').value = ''; chooseCategory(category.key); remember(); }, node => categoryItem(node, category.key, category.label));
-      for (const entry of matches.slice(0, 12)) button(`${entry.label} · ${entry.hostname}`, () => openSite(destinationId(entry)), node => siteItem(node, destinationId(entry), entry.label));
+      for (const entry of matches.slice(0, 12)) button(siteResultCopy(entry.label, entry.hostname), () => openSite(destinationId(entry)), node => siteItem(node, destinationId(entry), entry.label));
       if (matches.length) button(`View all ${matches.length} results`, () => chooseDirectory('all'));
       else { const message = document.createElement('p'); message.className = 'note'; message.textContent = ready ? 'No matching sites. Add a site to prepare new access rules.' : 'Sites cannot be verified right now.'; nodes.push(message); }
       reconcileChildren(panel, nodes);

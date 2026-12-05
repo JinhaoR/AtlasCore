@@ -1,13 +1,13 @@
       <section id="vault-section" class="vault-page" hidden aria-label="Vault"><span id="vault-section-title" class="sr-only">{{vault}}</span>
-        <header class="vault-intro"><h1 id="vault-heading" tabindex="-1">{{vault}}</h1></header>
+        <header class="vault-intro"><h1 class="workflow-title" id="vault-heading" tabindex="-1">{{vault}}</h1></header>
         <p id="vault-empty" class="note" role="status"></p><div id="vault-empty-actions"></div>
         <div id="vault-panel" hidden>
           <div class="vault-state"><div><h2 id="vault-phase"></h2><p id="vault-ready-at"></p></div><p id="vault-deadline" class="deadline"></p><p id="vault-summary"></p></div>
           <section id="vault-contents" class="vault-contents" tabindex="0" aria-label="Proposed changes"><h2 class="sr-only">{{yourProposedChanges}}</h2><ul id="vault-changes" class="change-list"></ul>
-            <div id="vault-settings-comparison" class="table-scroll" hidden><table class="settings-comparison"><caption>{{timingChanges}}</caption><thead><tr><th>{{setting}}</th><th>{{active}}</th><th>{{proposed}}</th></tr></thead><tbody id="vault-settings-rows"></tbody></table></div>
+            <div id="vault-settings-comparison" class="table-scroll" hidden><table class="change-comparison"><caption>{{timingChanges}}</caption><thead><tr><th>{{setting}}</th><th>{{active}}</th><th>{{proposed}}</th></tr></thead><tbody id="vault-settings-rows"></tbody></table></div>
             <section id="vault-destination-review" hidden><ul id="vault-destination-items" class="batch-items"></ul></section>
             <p id="vault-impact" class="note"></p><details class="technical-review"><summary>{{fullProposalDetails}}</summary><pre id="vault-review"></pre></details>
           </section>
-          <div class="vault-protection"><div id="vault-protection-actions" class="actions"><button id="confirm-policy" disabled>{{confirmChange}}</button><button id="return-to-sites" type="button" class="secondary">{{backToSites2}}</button><button id="cancel-policy" class="text-button destructive">{{cancelProposal}}</button></div></div>
+          <div class="workflow-footer"><div id="vault-protection-actions" class="actions"><button id="confirm-policy" disabled>{{confirmChange}}</button><button id="return-to-sites" type="button" class="secondary">{{backToSites2}}</button><button id="cancel-policy" class="text-button destructive">{{cancelProposal}}</button></div></div>
         </div>
       </section>

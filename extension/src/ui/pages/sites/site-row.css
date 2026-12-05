@@ -23,14 +23,10 @@
   overflow-wrap: anywhere;
 }
 
-.site-row .pill {
+.site-row .policy-result {
   grid-column: 3;
   grid-row: 1 / span 2;
   align-self: center;
-  padding: 0;
-  font-size: var(--text-small);
-  color: var(--muted);
-  background: transparent;
 }
 
 .site-row:hover:enabled, .site-row:focus-visible {
@@ -49,7 +45,7 @@
 @media (max-width: 700px) {
   .site-row { grid-template-columns: max-content minmax(0, 1fr); column-gap: var(--space-2); }
 
-  .site-row .pill { grid-column: 2; grid-row: 3; justify-self: start; }
+  .site-row .policy-result { grid-column: 2; grid-row: 3; justify-self: start; }
 }
 
 #sites-section .site-row { min-height: 82px; }

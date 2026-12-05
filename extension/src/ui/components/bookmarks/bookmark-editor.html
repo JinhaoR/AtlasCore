@@ -2,11 +2,11 @@
     <h2 id="bookmark-editor-title" tabindex="-1">{{editPinsAndPages}}</h2>
     <label>{{site}}<select id="bookmark-parent"></select></label>
     <div class="actions"><button id="pin-bookmark-parent" type="button" class="text-button">{{pinSite}}</button><span class="note">{{pinChangesSaveSeparately}}</span></div>
-    <label>{{shortcutName}}<input id="bookmark-label" maxlength="100"></label><div class="actions"><button type="button" id="save-bookmark-label" class="secondary compact">{{saveShortcutName}}</button><button type="button" id="pin-up" class="text-button">{{movePinEarlier}}</button><button type="button" id="pin-down" class="text-button">{{movePinLater}}</button></div><p id="bookmark-label-status" class="note" role="status"></p><p id="bookmark-parent-note" class="note"></p>
+    <label>{{shortcutName}}<input id="bookmark-label" maxlength="100"></label><div class="actions"><button type="button" id="save-bookmark-label" class="secondary compact">{{saveShortcutName}}</button><button type="button" id="pin-up" class="text-button">{{movePinEarlier}}</button><button type="button" id="pin-down" class="text-button">{{movePinLater}}</button></div><p id="bookmark-label-status" class="note inline-feedback" role="status"></p><p id="bookmark-parent-note" class="note"></p>
     <details id="bookmark-service-entry-points"><summary>{{openNormalServiceEntryPoints}}</summary><div id="bookmark-service-pages" class="actions"></div></details>
     <ol id="bookmark-pages"></ol><p id="bookmark-empty" class="note" hidden>{{noSavedPagesSavingRestoresThis}}</p>
     <button id="add-bookmark-page" type="button" class="secondary compact">{{addPage}}</button>
-    <p id="bookmark-status" class="note" role="status"></p>
+    <p id="bookmark-status" class="note inline-feedback" role="status"></p>
     <button id="review-bookmark-conflict" type="button" class="secondary compact" hidden>{{reviewNewerSavedVersion}}</button>
     <section id="bookmark-conflict-review" hidden><h3>{{newerSavedPages}}</h3><pre id="bookmark-latest"></pre><p class="note">{{yourEditablePagesAboveWillReplace}}</p><button id="save-reviewed-bookmarks" type="button" class="secondary">{{saveMyPagesOverThisReviewed}}</button></section>
     <div class="actions dialog-actions bookmark-editor-actions"><button id="save-bookmarks" type="button">{{savePages}}</button><button id="cancel-bookmarks" type="button" class="secondary">{{cancel}}</button></div>

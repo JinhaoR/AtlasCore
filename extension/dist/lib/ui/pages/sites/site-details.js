@@ -17,7 +17,7 @@ export function createSiteDetails(root) {
                 const heading = document.createElement('div');
                 heading.className = 'site-host-heading';
                 const address = document.createElement('strong'), status = document.createElement('span');
-                status.className = 'pill';
+                status.className = 'policy-result';
                 address.textContent = hostname;
                 status.textContent = result.outcome === 'DENY' ? uiText.blocked : result.outcome === 'ALLOW' ? uiText.allowed : uiText.greylist;
                 heading.append(address, status);

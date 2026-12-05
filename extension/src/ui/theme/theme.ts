@@ -1,3 +1,4 @@
+import { renderInlineFeedback } from '../components/feedback.js';
 import { savePresentation, type PresentationSaveResult } from '../presentation/presentation-storage.js';
 import { themeText } from '../ui-text.js';
 
@@ -25,6 +26,7 @@ export function initializeTheme(doc: Document, win: Window, storage = () => win.
   let saved = initial.theme;
   let draft: ThemeId | null = null;
   let message = initial.available ? '' : themeText.unavailable;
+  let tone: 'error' | 'uncertain' | 'unavailable' | null = initial.available ? null : 'unavailable';
   function apply() {
     if (doc.documentElement.dataset.theme !== saved) doc.documentElement.dataset.theme = saved;
   }
@@ -32,7 +34,7 @@ export function initializeTheme(doc: Document, win: Window, storage = () => win.
     const select = doc.getElementById('atlas-theme') as HTMLSelectElement | null;
     if (select && select.value !== (draft ?? saved)) select.value = draft ?? saved;
     const status = doc.getElementById('theme-save-status');
-    if (status && status.textContent !== message) status.textContent = message;
+    if (status) renderInlineFeedback(status, message, tone);
     const retry = doc.getElementById('theme-retry');
     if (retry) retry.hidden = draft === null;
   }
@@ -41,6 +43,7 @@ export function initializeTheme(doc: Document, win: Window, storage = () => win.
     const outcome = saveTheme(storage, draft);
     if (outcome === 'SAVED') { saved = draft; draft = null; message = ''; apply(); }
     else message = outcome === 'FAILED' ? themeText.failed : themeText.uncertain;
+    tone = outcome === 'SAVED' ? null : outcome === 'FAILED' ? 'error' : 'uncertain';
     controls();
   }
   function change(event: Event) {
@@ -59,10 +62,11 @@ export function initializeTheme(doc: Document, win: Window, storage = () => win.
     // Ignore other storage areas and reread the current value, not an old queued event.
     try { if (event.storageArea !== storage()) return; } catch { return; }
     const current = readTheme(storage);
-    if (!current.available) { message = themeText.readFailed; controls(); return; }
+    if (!current.available) { message = themeText.readFailed; tone = 'unavailable'; controls(); return; }
     saved = current.theme;
     if (draft !== null) message = themeText.otherWindow;
     else message = '';
+    tone = draft === null ? null : 'uncertain';
     apply(); controls();
   }
   const ready = () => controls();

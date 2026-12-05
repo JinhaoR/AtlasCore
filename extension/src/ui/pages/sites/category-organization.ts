@@ -90,7 +90,7 @@ export function initializeHomeOrganization(root: HTMLElement, warning: HTMLEleme
       : draft ? 'Your arrangement is awaiting a verified save. Home still uses the acknowledged layout.'
       : session?.saved ? 'Category order saved. Hidden categories remain in All sites and search; pins are unchanged.'
       : 'Loading Home preferences…';
-    renderFeedback(el('home-layout-status'), { message: session?.conflict || session?.failure || failed ? message : '', tone: session?.conflict || session?.failure || failed ? 'error' : 'status' });
+    renderFeedback(el('home-layout-status'), { message: session?.conflict || session?.failure || failed ? message : '', tone: session?.conflict || session?.failure === 'UNCERTAIN' ? 'uncertain' : 'error' });
     setProperty(warning, 'hidden', !unavailable && !session?.failure && !session?.conflict);
     setProperty(warning, 'textContent', message);
     setProperty(el('retry-home-layout'), 'hidden', !failed && !session?.failure);
@@ -101,7 +101,7 @@ export function initializeHomeOrganization(root: HTMLElement, warning: HTMLEleme
       : iconOpenFailed || icons?.failure === 'UNAVAILABLE' ? 'Category icons could not be loaded. Retry; saved order and access rules are unchanged.'
       : icons?.failure ? 'Icon changes are not verified as saved. Your choices are retained here; retry before closing.'
       : icons?.busy ? 'Saving category icon…' : icons?.saved ? 'Icons save automatically. Automatic uses the category name.' : 'Loading category icons…';
-    renderFeedback(el('category-icon-status'), { message: icons?.conflict || icons?.failure || iconOpenFailed ? iconMessage : '', tone: iconOpenFailed || icons?.failure || icons?.conflict ? 'error' : 'status' });
+    renderFeedback(el('category-icon-status'), { message: icons?.conflict || icons?.failure || iconOpenFailed ? iconMessage : '', tone: icons?.conflict || icons?.failure === 'UNCERTAIN' ? 'uncertain' : 'error' });
     setProperty(el('retry-category-icons'), 'hidden', !iconOpenFailed && !icons?.failure);
     setProperty(el<HTMLButtonElement>('retry-category-icons'), 'disabled', iconsOpening || icons?.busy === true || icons?.conflict === true);
     setProperty(el('load-saved-category-icons'), 'hidden', !icons?.conflict);

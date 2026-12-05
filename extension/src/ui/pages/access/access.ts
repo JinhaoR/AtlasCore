@@ -32,7 +32,7 @@ export function initializeHomeGreylist(root: HTMLElement, options: {
       const name=document.createElement('strong');name.className='temporary-name';
       const scope=document.createElement('span');scope.className='temporary-scope';copy.append(name,scope);
       const actions=document.createElement('span');actions.className='temporary-actions';
-      const cancel=document.createElement('button');cancel.type='button';cancel.className='access-cancel size-small';cancel.textContent='Cancel';
+      const cancel=document.createElement('button');cancel.type='button';cancel.className=item.id.startsWith('context:') ? 'access-cancel size-small secondary' : 'access-cancel size-small destructive';cancel.textContent='Cancel';
       const status=document.createElement('button');status.type='button';status.className='access-signal size-small';
       record={node,item};const saved=record;
       status.addEventListener('click',()=>saved.item.run?.());cancel.addEventListener('click',()=>saved.item.cancel?.());

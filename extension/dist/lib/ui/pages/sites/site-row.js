@@ -19,7 +19,7 @@ export function createSiteRows(list, options, openSite, siteItem) {
                     node.dataset.destinationId = id;
                     const name = document.createElement('strong'), category = document.createElement('span'), badge = document.createElement('span');
                     category.className = 'note';
-                    badge.className = 'pill';
+                    badge.className = 'policy-result';
                     const mark = options.siteMark?.(entry.hostname);
                     if (mark)
                         node.append(mark);

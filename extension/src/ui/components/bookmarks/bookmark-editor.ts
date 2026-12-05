@@ -1,3 +1,4 @@
+import { renderInlineFeedback } from '../feedback.js';
 import { BookmarkSession, defaultBookmarkPages, type BookmarkPage } from '../../presentation/home-bookmarks.js';
 import { destinationId } from '../../presentation/home-model.js';
 import type { DestinationEntry } from '../../destinations/destinations.js';
@@ -35,7 +36,7 @@ export function initializeBookmarkEditor(dialog: HTMLDialogElement, session: Boo
     if (!dialog.open) return;
     const savedLabel=session.parentId?presentationView()?.sync.labels[session.parentId]??null:null;
     if(labelParent!==session.parentId || !labelBusy&&!labelDirty&&labelBefore!==savedLabel){labelDirty=false;labelParent=session.parentId;labelBefore=savedLabel;
-      el<HTMLInputElement>('bookmark-label').value=labelBefore??entry()?.label??'';el('bookmark-label-status').textContent='';}
+      el<HTMLInputElement>('bookmark-label').value=labelBefore??entry()?.label??'';renderInlineFeedback(el('bookmark-label-status'), '');}
     setProperty(el<HTMLButtonElement>('save-bookmark-label'),'disabled',labelBusy||!entry());
     for(const direction of ['up','down'])setProperty(el<HTMLButtonElement>(`pin-${direction}`),'disabled',labelBusy||!pins.includes(session.parentId??'')||pins.indexOf(session.parentId!)===(direction==='up'?0:pins.length-1));
     const choices = [...entries.map(e => ({ id: destinationId(e), label: e.label })),
@@ -59,7 +60,7 @@ export function initializeBookmarkEditor(dialog: HTMLDialogElement, session: Boo
         });
         const actions = document.createElement('div'); actions.className = 'bookmark-row-actions';
         for (const [action, label] of [['up', 'Move up'], ['down', 'Move down'], ['remove', 'Remove']] as const) {
-          const button = document.createElement('button'); button.type = 'button'; button.className = 'text-button'; button.dataset.action = action; button.textContent = label;
+          const button = document.createElement('button'); button.type = 'button'; button.className = action === 'remove' ? 'text-button destructive' : 'text-button'; button.dataset.action = action; button.textContent = label;
           button.addEventListener('click', () => {
             const list = [...session.draft], i = list.findIndex(p => p.id === page.id);
             if (i < 0) return;
@@ -91,9 +92,13 @@ export function initializeBookmarkEditor(dialog: HTMLDialogElement, session: Boo
     setProperty(el('bookmark-empty'), 'hidden', session.draft.length > 0);
     const message = session.busy ? 'Saving pages…' : session.conflict ? 'Another Atlas page saved newer bookmarks. Your edits are retained. Review the saved version before overwriting it.'
       : session.failure === 'INVALID' ? 'Give every page a name and a supported full HTTP(S) URL without embedded credentials. Maximum 100 pages per site.'
-        : session.failure ? 'Pages are not verified as saved. Your edits remain here; retry before closing this page.'
+        : session.failure === 'UNAVAILABLE' ? 'Saved pages are unavailable. Retry when storage is available.'
+        : session.failure === 'UNCERTAIN' ? 'Atlas could not verify the save. Your edits are still here.'
+        : session.failure === 'FAILED' ? 'Pages could not be saved. Your edits are still here. Retry to save them.'
           : session.dirty ? 'Unsaved page edits. Home still uses saved bookmarks.' : 'Saved pages. Browsing permission is unchanged.';
-    setProperty(el('bookmark-status'), 'textContent', message);
+    const tone = session.busy ? null : session.conflict || session.failure === 'UNCERTAIN' ? 'uncertain'
+      : session.failure === 'UNAVAILABLE' ? 'unavailable' : session.failure ? 'error' : null;
+    renderInlineFeedback(el('bookmark-status'), message, tone);
     setProperty(el<HTMLButtonElement>('save-bookmarks'), 'disabled', session.busy || !session.dirty || session.conflict || !session.saved);
     setProperty(el<HTMLButtonElement>('save-bookmarks'), 'textContent', session.failure && session.failure !== 'INVALID' ? 'Retry save' : 'Save pages');
     setProperty(el<HTMLButtonElement>('add-bookmark-page'), 'disabled', session.busy || !entry() || session.draft.length >= 100);
@@ -122,13 +127,13 @@ export function initializeBookmarkEditor(dialog: HTMLDialogElement, session: Boo
   el('bookmark-label').addEventListener('input',()=>{labelDirty=true;});
   el('save-bookmark-label').addEventListener('click',()=>{if(labelBusy||!session.parentId)return;labelBusy=true;render();
     void presentationCommand({kind:'PIN_LABEL',id:session.parentId,label:el<HTMLInputElement>('bookmark-label').value,before:labelBefore}).then(()=>{
-      labelDirty=false;labelBefore=presentationView()?.sync.labels[session.parentId!]??null;el('bookmark-label-status').textContent='Shortcut name saved. Site access is unchanged.';
-    }).catch(()=>{el('bookmark-label-status').textContent='Name not saved. Your text is retained. If another window changed this shortcut, close and reopen this editor to compare before retrying.';}).finally(()=>{labelBusy=false;render();});});
+      labelDirty=false;labelBefore=presentationView()?.sync.labels[session.parentId!]??null;renderInlineFeedback(el('bookmark-label-status'), 'Shortcut name saved. Site access is unchanged.');
+    }).catch(()=>{renderInlineFeedback(el('bookmark-label-status'), 'Name not saved. Your text is retained. If another window changed this shortcut, close and reopen this editor to compare before retrying.', 'error');}).finally(()=>{labelBusy=false;render();});});
   for(const direction of ['up','down'])el(`pin-${direction}`).addEventListener('click',()=>{if(labelBusy)return;
     const before=[...pins],next=[...pins],i=next.indexOf(session.parentId!),j=i+(direction==='up'?-1:1);if(i<0||j<0||j>=next.length)return;
     [next[i],next[j]]=[next[j]!,next[i]!];labelBusy=true;render();
-    void presentationCommand({kind:'PIN_ORDER',before,pins:next}).then(()=>{pins=next;el('bookmark-label-status').textContent='Pin order saved.';})
-      .catch(()=>{el('bookmark-label-status').textContent='Pin order not saved. Another window may have changed it. Review the current order and retry.';}).finally(()=>{labelBusy=false;render();});});
+    void presentationCommand({kind:'PIN_ORDER',before,pins:next}).then(()=>{pins=next;renderInlineFeedback(el('bookmark-label-status'), 'Pin order saved.');})
+      .catch(()=>{renderInlineFeedback(el('bookmark-label-status'), 'Pin order not saved. Another window may have changed it. Review the current order and retry.', 'error');}).finally(()=>{labelBusy=false;render();});});
   parent.addEventListener('change', () => void select(parent.value));
   el('add-bookmark-page').addEventListener('click', () => {
     change([...session.draft, { id: crypto.randomUUID(), label: '', url: '' }]);

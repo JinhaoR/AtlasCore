@@ -90,6 +90,11 @@ def run_settings(client, wait_for, run, restart, port, configure_policy):
                 click('#managed-section details > summary')
             if name != 'vault':
                 screenshot(palette + '-' + name)
+            if name == 'diagnostics':
+                assert client.script("""
+                    return ['diagnostic-scope','export-diagnostics','clear-diagnostics']
+                      .every(id=>document.getElementById(id).getBoundingClientRect().height===32);
+                """), 'Compact diagnostic controls align'
 
     theme('parchment')
     client.script('document.querySelector("[data-settings-panel=home-settings]").focus();')
@@ -128,12 +133,61 @@ def run_settings(client, wait_for, run, restart, port, configure_policy):
     click('#save-bookmark-label')
     wait('document.getElementById("bookmark-label-status").textContent.includes("saved")', 'shortcut name saved')
     click('#cancel-bookmarks')
+    # An external Firefox edit must leave a dirty Atlas field available for comparison.
+    bookmark = client.script("""
+        const done=arguments[0];
+        browser.bookmarks.create({parentId:'toolbar_____', title:'Original page', url:'https://folio.example/read'}).then(done);
+    """, asynchronous=True)
+    click('#edit-pins')
+    wait('document.querySelector("#bookmark-parent option[value=\'host:folio.example\']")', 'imported bookmark available')
+    set_field('bookmark-parent', 'host:folio.example', 'change')
+    field = '#bookmark-pages [data-field=label]'
+    wait(f'document.querySelector("{field}")?.value==="Original page"', 'imported page title')
+    client.script("""
+        const n=document.querySelector(arguments[0]); n.value='Atlas edit'; n.dispatchEvent(new Event('input',{bubbles:true}));
+    """, field)
+    # Exercise known and unknown responses inside this isolated editor without writing either candidate.
+    client.script("""
+        const send=browser.runtime.sendMessage.bind(browser.runtime), outcomes=['FAILED','UNCERTAIN'];
+        browser.runtime.sendMessage=(message,...args)=>{
+          if(message.kind==='BOOKMARK_SAVE' && outcomes.length) {
+            const type=outcomes.shift(); if(!outcomes.length)browser.runtime.sendMessage=send;
+            return Promise.resolve({type});
+          }
+          return send(message,...args);
+        };
+    """)
+    for tone in ['error', 'uncertain']:
+        click('#save-bookmarks')
+        wait(f'document.getElementById("bookmark-status").dataset.tone==="{tone}"', 'visible bookmark save outcome')
+        assert client.script('return document.querySelector(arguments[0]).value;', field) == 'Atlas edit'
+    client.script("browser.bookmarks.update(arguments[0],{title:'Firefox edit'}).then(arguments[1]);", bookmark['id'], asynchronous=True)
+    wait('!document.getElementById("review-bookmark-conflict").hidden', 'concurrent bookmark edit')
+    click('#review-bookmark-conflict')
+    wait('document.getElementById("bookmark-latest").textContent.includes("Firefox edit")', 'review current saved copy')
+    assert client.script('return document.querySelector(arguments[0]).value;', field) == 'Atlas edit'
+    click('#save-reviewed-bookmarks')
+    wait('!document.getElementById("bookmark-editor").open && document.activeElement.id==="edit-pins"', 'acknowledged retry restores focus')
     client.call('WebDriver:Refresh')
     wait('document.querySelector("#home-settings > summary")?.getClientRects().length > 0 && history.state.atlasSettings==="home-settings"', 'saved section on reload')
     assert client.script('return document.documentElement.dataset.theme') == 'parchment'
 
     panel('timing-settings')
     set_field('access-wait-unit', 'minutes')
+    set_field('access-wait', '0')
+    x, y = client.script("""
+        const n=document.getElementById('access-wait'); n.focus(); const r=n.getBoundingClientRect();
+        return [Math.floor(r.x+r.width/2),Math.floor(r.y+r.height/2)];
+    """)
+    client.call('WebDriver:PerformActions', actions=[{'type':'pointer','id':'field-probe','parameters':{'pointerType':'mouse'},
+        'actions':[{'type':'pointerMove','duration':0,'origin':'viewport','x':x,'y':y}]}])
+    assert client.script("""
+        const n=document.getElementById('access-wait'), reference=document.createElement('span');
+        reference.style.color='var(--error)'; n.parentElement.append(reference);
+        const matches=n.matches(':focus:hover') && n.getAttribute('aria-invalid')==='true'
+          && getComputedStyle(n).borderTopColor===getComputedStyle(reference).color;
+        reference.remove(); return matches;
+    """), 'Invalid border survives editing, hover and focus'
     set_field('access-wait', '1.00005')
     wait('document.getElementById("timing-edited-count").textContent==="1 edited value"', 'exact fractional edit')
     click('#propose-settings')

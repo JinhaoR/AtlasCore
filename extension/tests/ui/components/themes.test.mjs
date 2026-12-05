@@ -7,7 +7,7 @@ function fixture() {
   let value=null, failure=false, uncertain=false, writes=0;
   const storage={getItem(){if(uncertain)throw Error();return value;},setItem(_k,v){writes++;if(failure)throw Error();value=v;}};
   const events=()=>({listeners:new Map(),addEventListener(k,f){this.listeners.set(k,f);},removeEventListener(k){this.listeners.delete(k);},fire(k,e={}){this.listeners.get(k)?.(e);}});
-  const select={id:'atlas-theme',value:'celestial'},status={textContent:''},retry={hidden:true};
+  const select={id:'atlas-theme',value:'celestial'},status={textContent:'',attributes:new Map(),getAttribute(k){return this.attributes.get(k)??null;},setAttribute(k,v){this.attributes.set(k,v);},removeAttribute(k){this.attributes.delete(k);}},retry={hidden:true};
   const doc={...events(),documentElement:{dataset:{}},getElementById(id){return {'atlas-theme':select,'theme-save-status':status,'theme-retry':retry}[id]??null;}};
   const win={...events(),localStorage:storage};
   return {doc,win,select,status,retry,storage,writes:()=>writes,fail(v){failure=v;},uncertain(v){uncertain=v;},set(v){value=v;},choose(v){select.value=v;doc.fire('change',{target:select});}};
@@ -34,8 +34,8 @@ test('theme changes only the root attribute and its one presentation preference;
 test('failed and uncertain saves retain the choice without applying it; explicit retry can save',()=>{
   const f=fixture();initializeTheme(f.doc,f.win);f.fail(true);f.choose('parchment');
   assert.equal(f.doc.documentElement.dataset.theme,'celestial');assert.equal(f.select.value,'parchment');
-  assert.match(f.status.textContent,/not saved/);assert.equal(f.retry.hidden,false);
-  f.uncertain(true);f.doc.fire('click',{target:{id:'theme-retry'}});assert.match(f.status.textContent,/could not be verified/);
+  assert.match(f.status.textContent,/not saved/);assert.equal(f.status.getAttribute('data-tone'),'error');assert.equal(f.retry.hidden,false);
+  f.uncertain(true);f.doc.fire('click',{target:{id:'theme-retry'}});assert.match(f.status.textContent,/could not be verified/);assert.equal(f.status.getAttribute('data-tone'),'uncertain');
   f.fail(false);f.uncertain(false);f.doc.fire('click',{target:{id:'theme-retry'}});
   assert.equal(f.doc.documentElement.dataset.theme,'parchment');assert.equal(f.retry.hidden,true);assert.equal(f.status.textContent,'');
 });

@@ -44,9 +44,9 @@ h1, h2, h3 { font-family: var(--font-title); font-weight: 400; overflow-wrap: an
 
 h1 { line-height: 1.15; letter-spacing: var(--heading-spacing); margin: 0 0 var(--space-3); }
 
-h2 { line-height: 1.3; margin: 0; }
+h2 { line-height: 1.2; margin: 0; }
 
-h3 { line-height: 1.4; margin: 0 0 10px; }
+h3 { line-height: 1.2; margin: 0 0 var(--space-2); }
 
 p { margin: var(--space-2) 0 var(--space-4); }
 
@@ -122,18 +122,24 @@ body[data-section="sites"] #workspace, body[data-section="settings"] #workspace,
   display: none;
 }
 
-.directory-intro h1, .settings-navigation h1, .vault-intro h1, .review-intro h1 {
+.directory-intro h1, .settings-navigation h1 {
   font: var(--weight-display) var(--heading-display)/1.05 var(--font-title);
   letter-spacing: var(--heading-spacing);
-  margin: 6px 0 14px;
+  margin: var(--space-1) 0 var(--space-3);
+}
+
+.workflow-title {
+  font: var(--weight-display) var(--heading-task)/1.15 var(--font-title);
+  letter-spacing: var(--heading-spacing);
+  margin: 0 0 var(--space-3);
 }
 
 @media (max-width: 1200px) {
-  .directory-intro h1 { font-size: var(--heading-1); }
+  .directory-intro h1, .settings-navigation h1 { font-size: var(--heading-1); }
 }
 
 @media (max-width: 800px) {
-  .directory-intro h1, .settings-navigation h1, .vault-intro h1, .review-intro h1 {
+  .directory-intro h1, .settings-navigation h1 {
     font-size: var(--heading-compact);
   }
 }

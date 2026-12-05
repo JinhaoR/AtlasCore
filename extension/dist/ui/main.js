@@ -3091,6 +3091,65 @@
     return { render: render2 };
   }
 
+  // src/ui/components/feedback.ts
+  function actionFeedback(kind, response) {
+    if (!response) return { tone: "uncertain", message: "Atlas could not establish the outcome. Check Troubleshooting before repeating this action." };
+    const reason = response.error ?? (response.result?.type === "BLOCKED" || response.result?.type === "REJECTED" ? response.result.reason : void 0);
+    if (reason) {
+      if (reason === "COMMIT_UNKNOWN") return { tone: "uncertain", message: "Atlas could not verify whether the change was saved. Recover saved state before trying again.", detail: reason };
+      const known = {
+        CONTENT_REMOVAL_IN_PROGRESS: "Atlas is closing the previous page. Restart will be available in a moment.",
+        POLICY_DRAFT_STALE: "Your saved rules changed in another window. Review the newer rules before continuing.",
+        PROPOSAL_PENDING: "A change is already waiting in Vault. Confirm or cancel it first.",
+        NO_POLICY_CHANGE: "These changes are already in effect.",
+        PROPOSAL_EXPIRED: "Time ran out. Cancel the expired change in Vault to start again.",
+        REQUEST_EXPIRED: "Time ran out. Request access again if you still need it.",
+        GRANT_NOT_FOUND: "That temporary access is no longer active. Check the refreshed access list.",
+        GRANT_EXPIRED: "That temporary access has already expired.",
+        PROPOSAL_NOT_FOUND: "That change is no longer waiting. Check Vault before trying again.",
+        ALREADY_COMMITTED: "That change was already applied.",
+        POLICY_CHANGED: "Your saved rules changed. Review them before requesting access again.",
+        CONFIGURATION_CHANGED: "Settings changed since this proposal was prepared. Active settings were preserved; review them before proposing again.",
+        INVALID_CANDIDATE_POLICY: "Check the website names and review your changes again.",
+        NOT_READY: "Confirmation is not available yet. Keep the current request and wait for its confirmation window.",
+        EXPIRED: "The confirmation window ended. No new permission was created; start a new request if needed.",
+        WRITE_FAILED: "Atlas couldn\u2019t save this change. Keep your edit open and retry.",
+        STORAGE_CONFLICT: "Another window saved a change. Review the newer version before trying again.",
+        STORAGE_UNAVAILABLE: "Atlas could not open saved state. Use Troubleshooting to retry; no new access has been confirmed.",
+        INVALID_POLICY: "Check the website names and review your changes again."
+      };
+      return { tone: reason === "CONTENT_REMOVAL_IN_PROGRESS" || reason === "NO_POLICY_CHANGE" ? "status" : "error", message: known[reason] ?? "Atlas could not complete this action. Review the current state and Troubleshooting before trying again.", detail: reason };
+    }
+    if (response.initialized === false) return { tone: "error", message: "Initial policy was not saved. Check the hostnames; an existing policy cannot be replaced here." };
+    if (response.opened === false) return { tone: "error", message: "The tab changed before opening. Check the selected tab before continuing." };
+    if (response.result?.type === "COMMITTED") {
+      if (["PROPOSE_POLICY", "PROPOSE_SETTINGS", "PROPOSE_CURATED_DEFAULTS"].includes(kind))
+        return { tone: "success", message: "Vault proposal saved. Active policy and settings are unchanged. Wait, review, then explicitly confirm." };
+      if (kind === "CONFIRM_POLICY") return { tone: "success", message: "Vault change committed. Your confirmed policy and settings are now active." };
+      if (kind === "CANCEL_POLICY") return { tone: "success", message: "Vault proposal cancelled. Active policy and settings are unchanged." };
+      if (kind === "START_ACCESS") return { tone: "success", message: "Access request saved. Wait, then return to confirm temporary access." };
+      if (kind === "CONFIRM_ACCESS") return { tone: "success", message: "Temporary access confirmed and saved. Its original expiry applies." };
+      if (kind === "END_ACCESS") return { tone: "success", message: "Temporary access ended." };
+      if (kind === "CANCEL_ACCESS") return { tone: "success", message: "Access request cancelled." };
+    }
+    if (kind === "RECOVER") return response.view?.controller?.status === "READY" ? { tone: "success", message: "Saved state verified. Recovery has not confirmed any proposal or reset your policy." } : { tone: "error", message: "Saved state is still unavailable. Your policy has not been reset. Check the recovery details." };
+    return { tone: "status", message: "" };
+  }
+  function renderInlineFeedback(node, message, tone = null) {
+    setAttribute(node, "data-tone", tone);
+    setAttribute(node, "role", tone === "error" || tone === "uncertain" ? "alert" : "status");
+    setProperty(node, "textContent", message);
+  }
+  function renderFeedback(node, feedback2) {
+    if (feedback2.tone === "success") feedback2 = { ...feedback2, message: "" };
+    if (node.dataset.tone !== feedback2.tone) node.dataset.tone = feedback2.tone;
+    const role = feedback2.tone === "error" || feedback2.tone === "uncertain" ? "alert" : "status";
+    if (node.getAttribute("role") !== role) node.setAttribute("role", role);
+    if (node.getAttribute("aria-atomic") !== "true") node.setAttribute("aria-atomic", "true");
+    if (node.textContent !== feedback2.message) node.textContent = feedback2.message;
+    if (node.hidden !== (feedback2.message === "")) node.hidden = feedback2.message === "";
+  }
+
   // src/ui/presentation/presentation-client.ts
   var current = null;
   var presentationView = () => current;
@@ -3126,7 +3185,7 @@
     function render2() {
       const state = presentationView()?.sync;
       const message = state?.enabled ? labels[state.issue] : "Connect your Firefox toolbar and Atlas pins.";
-      setProperty(el("bookmark-sync-status"), "textContent", message);
+      renderInlineFeedback(el("bookmark-sync-status"), message, state?.enabled && state.issue !== "NONE" ? "uncertain" : null);
       setProperty(warning, "hidden", true);
       const connected = state?.enabled && state.scope === "toolbar";
       setProperty(connection, "textContent", connected && state.issue !== "NONE" ? "Bookmarks need attention" : connected ? "Manage bookmark connection" : "Connect Firefox bookmarks");
@@ -3157,13 +3216,13 @@
       if (busy2) return;
       busy2 = true;
       render2();
-      el("bookmark-sync-feedback").textContent = "";
+      renderInlineFeedback(el("bookmark-sync-feedback"), "");
       try {
         await work();
         changed();
       } catch {
         open();
-        el("bookmark-sync-feedback").textContent = "Could not complete bookmark sync. Your edits and access rules are preserved. Retry, or reconnect if the folder changed.";
+        renderInlineFeedback(el("bookmark-sync-feedback"), "Could not complete bookmark sync. Your edits and access rules are preserved. Retry, or reconnect if the folder changed.", "error");
       } finally {
         busy2 = false;
         render2();
@@ -3190,7 +3249,7 @@
       void action(async () => {
         if (!await permission) {
           open();
-          el("bookmark-sync-feedback").textContent = "Bookmark permission was not granted. Your Atlas pins are unchanged.";
+          renderInlineFeedback(el("bookmark-sync-feedback"), "Bookmark permission was not granted. Your Atlas pins are unchanged.", "error");
           return;
         }
         await presentationCommand({ kind: "SYNC_TOOLBAR" });
@@ -3210,7 +3269,7 @@
     el("grant-bookmark-permission").addEventListener("click", connect);
     el("disconnect-bookmark-sync").addEventListener("click", () => void action(async () => {
       await presentationCommand({ kind: "SYNC_DISABLE" });
-      el("bookmark-sync-feedback").textContent = "Disconnected. Both copies remain saved.";
+      renderInlineFeedback(el("bookmark-sync-feedback"), "Disconnected. Both copies remain saved.");
     }));
     el("retry-bookmark-sync").addEventListener("click", () => void action(async () => {
       await presentationCommand({ kind: "SYNC_RETRY" });
@@ -3648,7 +3707,7 @@
         actions.className = "temporary-actions";
         const cancel2 = document.createElement("button");
         cancel2.type = "button";
-        cancel2.className = "access-cancel size-small";
+        cancel2.className = item.id.startsWith("context:") ? "access-cancel size-small secondary" : "access-cancel size-small destructive";
         cancel2.textContent = "Cancel";
         const status2 = document.createElement("button");
         status2.type = "button";
@@ -4470,60 +4529,6 @@
     }
   };
 
-  // src/ui/components/feedback.ts
-  function actionFeedback(kind, response) {
-    if (!response) return { tone: "uncertain", message: "Atlas could not establish the outcome. Check Troubleshooting before repeating this action." };
-    const reason = response.error ?? (response.result?.type === "BLOCKED" || response.result?.type === "REJECTED" ? response.result.reason : void 0);
-    if (reason) {
-      if (reason === "COMMIT_UNKNOWN") return { tone: "uncertain", message: "Atlas could not verify whether the change was saved. Recover saved state before trying again.", detail: reason };
-      const known = {
-        CONTENT_REMOVAL_IN_PROGRESS: "Atlas is closing the previous page. Restart will be available in a moment.",
-        POLICY_DRAFT_STALE: "Your saved rules changed in another window. Review the newer rules before continuing.",
-        PROPOSAL_PENDING: "A change is already waiting in Vault. Confirm or cancel it first.",
-        NO_POLICY_CHANGE: "These changes are already in effect.",
-        PROPOSAL_EXPIRED: "Time ran out. Cancel the expired change in Vault to start again.",
-        REQUEST_EXPIRED: "Time ran out. Request access again if you still need it.",
-        GRANT_NOT_FOUND: "That temporary access is no longer active. Check the refreshed access list.",
-        GRANT_EXPIRED: "That temporary access has already expired.",
-        PROPOSAL_NOT_FOUND: "That change is no longer waiting. Check Vault before trying again.",
-        ALREADY_COMMITTED: "That change was already applied.",
-        POLICY_CHANGED: "Your saved rules changed. Review them before requesting access again.",
-        CONFIGURATION_CHANGED: "Settings changed since this proposal was prepared. Active settings were preserved; review them before proposing again.",
-        INVALID_CANDIDATE_POLICY: "Check the website names and review your changes again.",
-        NOT_READY: "Confirmation is not available yet. Keep the current request and wait for its confirmation window.",
-        EXPIRED: "The confirmation window ended. No new permission was created; start a new request if needed.",
-        WRITE_FAILED: "Atlas couldn\u2019t save this change. Keep your edit open and retry.",
-        STORAGE_CONFLICT: "Another window saved a change. Review the newer version before trying again.",
-        STORAGE_UNAVAILABLE: "Atlas could not open saved state. Use Troubleshooting to retry; no new access has been confirmed.",
-        INVALID_POLICY: "Check the website names and review your changes again."
-      };
-      return { tone: reason === "CONTENT_REMOVAL_IN_PROGRESS" || reason === "NO_POLICY_CHANGE" ? "status" : "error", message: known[reason] ?? "Atlas could not complete this action. Review the current state and Troubleshooting before trying again.", detail: reason };
-    }
-    if (response.initialized === false) return { tone: "error", message: "Initial policy was not saved. Check the hostnames; an existing policy cannot be replaced here." };
-    if (response.opened === false) return { tone: "error", message: "The tab changed before opening. Check the selected tab before continuing." };
-    if (response.result?.type === "COMMITTED") {
-      if (["PROPOSE_POLICY", "PROPOSE_SETTINGS", "PROPOSE_CURATED_DEFAULTS"].includes(kind))
-        return { tone: "success", message: "Vault proposal saved. Active policy and settings are unchanged. Wait, review, then explicitly confirm." };
-      if (kind === "CONFIRM_POLICY") return { tone: "success", message: "Vault change committed. Your confirmed policy and settings are now active." };
-      if (kind === "CANCEL_POLICY") return { tone: "success", message: "Vault proposal cancelled. Active policy and settings are unchanged." };
-      if (kind === "START_ACCESS") return { tone: "success", message: "Access request saved. Wait, then return to confirm temporary access." };
-      if (kind === "CONFIRM_ACCESS") return { tone: "success", message: "Temporary access confirmed and saved. Its original expiry applies." };
-      if (kind === "END_ACCESS") return { tone: "success", message: "Temporary access ended." };
-      if (kind === "CANCEL_ACCESS") return { tone: "success", message: "Access request cancelled." };
-    }
-    if (kind === "RECOVER") return response.view?.controller?.status === "READY" ? { tone: "success", message: "Saved state verified. Recovery has not confirmed any proposal or reset your policy." } : { tone: "error", message: "Saved state is still unavailable. Your policy has not been reset. Check the recovery details." };
-    return { tone: "status", message: "" };
-  }
-  function renderFeedback(node, feedback2) {
-    if (feedback2.tone === "success") feedback2 = { ...feedback2, message: "" };
-    if (node.dataset.tone !== feedback2.tone) node.dataset.tone = feedback2.tone;
-    const role = feedback2.tone === "error" || feedback2.tone === "uncertain" ? "alert" : "status";
-    if (node.getAttribute("role") !== role) node.setAttribute("role", role);
-    if (node.getAttribute("aria-atomic") !== "true") node.setAttribute("aria-atomic", "true");
-    if (node.textContent !== feedback2.message) node.textContent = feedback2.message;
-    if (node.hidden !== (feedback2.message === "")) node.hidden = feedback2.message === "";
-  }
-
   // src/ui/presentation/category-icons.ts
   var categoryIcons = ["category", "folder", "book", "university", "feather", "code", "mail", "network", "home", "sites", "vault", "search", "pin", "brain", "atom", "calculator", "flask", "globe", "cloud", "tools", "music", "camera", "heart", "calendar", "chart", "leaf", "coffee", "game", "film"];
   var categoryIconNames = { category: "Grid", folder: "Folder", book: "Book", university: "University", feather: "Writing", code: "Code", mail: "Mail", network: "Connections", home: "Home", sites: "Browser", vault: "Archive", search: "Search", pin: "Pin", brain: "Brain", atom: "Atom", calculator: "Calculator", flask: "Science", globe: "World", cloud: "Cloud", tools: "Tools", music: "Music", camera: "Photography", heart: "Health", calendar: "Calendar", chart: "Chart", leaf: "Nature", coffee: "Coffee", game: "Games", film: "Film" };
@@ -4956,7 +4961,7 @@
       const draft = session?.draft != null;
       const unavailable = failed || session?.failure === "UNAVAILABLE";
       const message = session?.conflict ? "Another Atlas page saved a newer layout. Your arrangement is retained here. Load the saved layout before making further changes." : unavailable ? "Home preferences could not be verified. Saved policy is unaffected. Retry loading preferences." : session?.failure ? "Your arrangement is not verified as saved. It is retained in this page; retry before closing the page. Home still uses the acknowledged layout." : session?.busy ? session.draft ? "Saving Home layout\u2026" : "Loading Home preferences\u2026" : draft ? "Your arrangement is awaiting a verified save. Home still uses the acknowledged layout." : session?.saved ? "Category order saved. Hidden categories remain in All sites and search; pins are unchanged." : "Loading Home preferences\u2026";
-      renderFeedback(el("home-layout-status"), { message: session?.conflict || session?.failure || failed ? message : "", tone: session?.conflict || session?.failure || failed ? "error" : "status" });
+      renderFeedback(el("home-layout-status"), { message: session?.conflict || session?.failure || failed ? message : "", tone: session?.conflict || session?.failure === "UNCERTAIN" ? "uncertain" : "error" });
       setProperty(warning, "hidden", !unavailable && !session?.failure && !session?.conflict);
       setProperty(warning, "textContent", message);
       setProperty(el("retry-home-layout"), "hidden", !failed && !session?.failure);
@@ -4964,7 +4969,7 @@
       setProperty(el("load-saved-home-layout"), "hidden", !session?.conflict);
       setProperty(el("load-saved-home-layout"), "disabled", session?.busy === true);
       const iconMessage = icons?.conflict ? "Another Atlas page saved newer icons. Your choices are retained here. Load saved icons to reconcile." : iconOpenFailed || icons?.failure === "UNAVAILABLE" ? "Category icons could not be loaded. Retry; saved order and access rules are unchanged." : icons?.failure ? "Icon changes are not verified as saved. Your choices are retained here; retry before closing." : icons?.busy ? "Saving category icon\u2026" : icons?.saved ? "Icons save automatically. Automatic uses the category name." : "Loading category icons\u2026";
-      renderFeedback(el("category-icon-status"), { message: icons?.conflict || icons?.failure || iconOpenFailed ? iconMessage : "", tone: iconOpenFailed || icons?.failure || icons?.conflict ? "error" : "status" });
+      renderFeedback(el("category-icon-status"), { message: icons?.conflict || icons?.failure || iconOpenFailed ? iconMessage : "", tone: icons?.conflict || icons?.failure === "UNCERTAIN" ? "uncertain" : "error" });
       setProperty(el("retry-category-icons"), "hidden", !iconOpenFailed && !icons?.failure);
       setProperty(el("retry-category-icons"), "disabled", iconsOpening || icons?.busy === true || icons?.conflict === true);
       setProperty(el("load-saved-category-icons"), "hidden", !icons?.conflict);
@@ -5362,7 +5367,7 @@
         labelParent = session.parentId;
         labelBefore = savedLabel;
         el("bookmark-label").value = labelBefore ?? entry()?.label ?? "";
-        el("bookmark-label-status").textContent = "";
+        renderInlineFeedback(el("bookmark-label-status"), "");
       }
       setProperty(el("save-bookmark-label"), "disabled", labelBusy || !entry());
       for (const direction of ["up", "down"]) setProperty(el(`pin-${direction}`), "disabled", labelBusy || !pins.includes(session.parentId ?? "") || pins.indexOf(session.parentId) === (direction === "up" ? 0 : pins.length - 1));
@@ -5407,7 +5412,7 @@
           for (const [action, label] of [["up", "Move up"], ["down", "Move down"], ["remove", "Remove"]]) {
             const button = document.createElement("button");
             button.type = "button";
-            button.className = "text-button";
+            button.className = action === "remove" ? "text-button destructive" : "text-button";
             button.dataset.action = action;
             button.textContent = label;
             button.addEventListener("click", () => {
@@ -5443,8 +5448,9 @@
       for (const [id] of rows) if (!session.draft.some((p) => p.id === id)) rows.delete(id);
       setProperty(el("bookmark-parent-note"), "textContent", !entry() ? "This site is unavailable. Its saved pages are retained, but no active pin is shown. Remove all pages and save to clear them." : "Pages belong to this site only. Saving pages does not change access rules or pin order.");
       setProperty(el("bookmark-empty"), "hidden", session.draft.length > 0);
-      const message = session.busy ? "Saving pages\u2026" : session.conflict ? "Another Atlas page saved newer bookmarks. Your edits are retained. Review the saved version before overwriting it." : session.failure === "INVALID" ? "Give every page a name and a supported full HTTP(S) URL without embedded credentials. Maximum 100 pages per site." : session.failure ? "Pages are not verified as saved. Your edits remain here; retry before closing this page." : session.dirty ? "Unsaved page edits. Home still uses saved bookmarks." : "Saved pages. Browsing permission is unchanged.";
-      setProperty(el("bookmark-status"), "textContent", message);
+      const message = session.busy ? "Saving pages\u2026" : session.conflict ? "Another Atlas page saved newer bookmarks. Your edits are retained. Review the saved version before overwriting it." : session.failure === "INVALID" ? "Give every page a name and a supported full HTTP(S) URL without embedded credentials. Maximum 100 pages per site." : session.failure === "UNAVAILABLE" ? "Saved pages are unavailable. Retry when storage is available." : session.failure === "UNCERTAIN" ? "Atlas could not verify the save. Your edits are still here." : session.failure === "FAILED" ? "Pages could not be saved. Your edits are still here. Retry to save them." : session.dirty ? "Unsaved page edits. Home still uses saved bookmarks." : "Saved pages. Browsing permission is unchanged.";
+      const tone = session.busy ? null : session.conflict || session.failure === "UNCERTAIN" ? "uncertain" : session.failure === "UNAVAILABLE" ? "unavailable" : session.failure ? "error" : null;
+      renderInlineFeedback(el("bookmark-status"), message, tone);
       setProperty(el("save-bookmarks"), "disabled", session.busy || !session.dirty || session.conflict || !session.saved);
       setProperty(el("save-bookmarks"), "textContent", session.failure && session.failure !== "INVALID" ? "Retry save" : "Save pages");
       setProperty(el("add-bookmark-page"), "disabled", session.busy || !entry() || session.draft.length >= 100);
@@ -5485,9 +5491,9 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
       void presentationCommand({ kind: "PIN_LABEL", id: session.parentId, label: el("bookmark-label").value, before: labelBefore }).then(() => {
         labelDirty = false;
         labelBefore = presentationView()?.sync.labels[session.parentId] ?? null;
-        el("bookmark-label-status").textContent = "Shortcut name saved. Site access is unchanged.";
+        renderInlineFeedback(el("bookmark-label-status"), "Shortcut name saved. Site access is unchanged.");
       }).catch(() => {
-        el("bookmark-label-status").textContent = "Name not saved. Your text is retained. If another window changed this shortcut, close and reopen this editor to compare before retrying.";
+        renderInlineFeedback(el("bookmark-label-status"), "Name not saved. Your text is retained. If another window changed this shortcut, close and reopen this editor to compare before retrying.", "error");
       }).finally(() => {
         labelBusy = false;
         render2();
@@ -5502,9 +5508,9 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
       render2();
       void presentationCommand({ kind: "PIN_ORDER", before, pins: next }).then(() => {
         pins = next;
-        el("bookmark-label-status").textContent = "Pin order saved.";
+        renderInlineFeedback(el("bookmark-label-status"), "Pin order saved.");
       }).catch(() => {
-        el("bookmark-label-status").textContent = "Pin order not saved. Another window may have changed it. Review the current order and retry.";
+        renderInlineFeedback(el("bookmark-label-status"), "Pin order not saved. Another window may have changed it. Review the current order and retry.", "error");
       }).finally(() => {
         labelBusy = false;
         render2();
@@ -6020,6 +6026,18 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
     return "No saved access rule \xB7 checked when opened";
   }
 
+  // src/ui/components/search-results.ts
+  function siteResultCopy(name, hostname2) {
+    const copy = document.createElement("span");
+    copy.className = "result-copy";
+    const label = document.createElement("strong");
+    label.textContent = name;
+    const host2 = document.createElement("small");
+    host2.textContent = hostname2;
+    copy.append(label, host2);
+    return copy;
+  }
+
   // src/ui/pages/home/search.ts
   function initializeHomeSearch(root, options) {
     const element2 = within(root);
@@ -6055,14 +6073,7 @@ ${searchInput.value}`;
             button.addEventListener("mousedown", (event) => {
               event.preventDefault();
             });
-            const copy = document.createElement("span");
-            copy.className = "result-copy";
-            const label = document.createElement("strong");
-            setProperty(label, "textContent", entry.label);
-            const host2 = document.createElement("small");
-            setProperty(host2, "textContent", hostname2);
-            copy.append(label, host2);
-            button.append(copy, icon("arrow"));
+            button.append(siteResultCopy(entry.label, hostname2), icon("arrow"));
             const action = () => {
               searchOpen = false;
               renderSearch();
@@ -6081,7 +6092,7 @@ ${searchInput.value}`;
             button.tabIndex = -1;
             button.className = "search-category";
             button.setAttribute("role", "option");
-            button.textContent = `${category.label} ? Category`;
+            button.textContent = `${category.label} \xB7 Category`;
             const action = () => {
               searchOpen = false;
               options.chooseCategory(category.key);
@@ -7077,7 +7088,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
           const heading = document.createElement("div");
           heading.className = "site-host-heading";
           const address = document.createElement("strong"), status = document.createElement("span");
-          status.className = "pill";
+          status.className = "policy-result";
           address.textContent = hostname2;
           status.textContent = result.outcome === "DENY" ? uiText.blocked : result.outcome === "ALLOW" ? uiText.allowed : uiText.greylist;
           heading.append(address, status);
@@ -7214,7 +7225,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
             node.dataset.destinationId = id;
             const name = document.createElement("strong"), category = document.createElement("span"), badge = document.createElement("span");
             category.className = "note";
-            badge.className = "pill";
+            badge.className = "policy-result";
             const mark = options.siteMark?.(entry.hostname);
             if (mark) node.append(mark);
             node.append(name, category, badge);
@@ -7477,7 +7488,8 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         const button = (label, action, wrap) => {
           const node = document.createElement("button");
           node.type = "button";
-          node.textContent = label;
+          if (typeof label === "string") node.textContent = label;
+          else node.append(label);
           node.addEventListener("click", action);
           node.disabled = !ready;
           node.className = "directory-result";
@@ -7488,7 +7500,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
           chooseCategory(category.key);
           remember();
         }, (node) => categoryItem(node, category.key, category.label));
-        for (const entry of matches.slice(0, 12)) button(`${entry.label} \xB7 ${entry.hostname}`, () => openSite(destinationId(entry)), (node) => siteItem(node, destinationId(entry), entry.label));
+        for (const entry of matches.slice(0, 12)) button(siteResultCopy(entry.label, entry.hostname), () => openSite(destinationId(entry)), (node) => siteItem(node, destinationId(entry), entry.label));
         if (matches.length) button(`View all ${matches.length} results`, () => chooseDirectory("all"));
         else {
           const message = document.createElement("p");
@@ -7741,6 +7753,21 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
   }
 
   // src/ui/pages/sites/site-editor.ts
+  function siteFieldsForReview(editor) {
+    const hosts = explicitDestinationHosts(editor.hostname.trim(), commonWwwCounterpart(editor.hostname) !== null && editor.www, editor.extra);
+    const name = editor.name.trim() || (editor.id === null ? hosts?.[0]?.slice(0, 100) ?? "" : "");
+    if (editor.id !== null && !name || name.length > 100)
+      return { error: { field: "site-name", message: "Enter a site name of 1\u2013100 characters." } };
+    const invalidScope = editor.includeSubdomains && editor.access === "WHITELIST" && !canUseSubdomainScope(editor.hostname);
+    if (invalidScope || !explicitDestinationHosts(editor.hostname.trim(), false, "")) {
+      const message = invalidScope ? "For all-subdomain access, enter a registered hostname or one of its subdomains. Public and private suffixes cannot be allowed as a whole." : "Enter a website such as example.com or paste an HTTP(S) link without sign-in details.";
+      return { error: { field: "site-hostname", message } };
+    }
+    if (!hosts) return { error: { field: "site-extra", message: "Enter valid additional exact hostnames, separated by commas. URLs and wildcards are unsupported." } };
+    if (!editor.category.trim() || editor.category.trim().length > 64)
+      return { error: { field: "site-category", message: "Enter a category of 1\u201364 characters." } };
+    return { hosts, name };
+  }
   function createSiteEditor(dialog, options, workflow, page2) {
     const element2 = within(dialog), input = (id) => element2(id);
     const text2 = (id, value) => setProperty(element2(id), "textContent", value);
@@ -7784,7 +7811,6 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     }
     function persistEditor(event) {
       if (!workflow.session?.value.draft || workflow.submitting || workflow.activeReceipt() || workflow.session.conflict) return;
-      clearFieldError();
       const website = input("site-hostname");
       if (event?.target === website) {
         const pastedLink = /^https?:\/\//i.test(website.value) && editorHostname(website.value);
@@ -7798,6 +7824,13 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       scope();
       const editor = currentEditor();
       if (!editor) return;
+      const feedback2 = element2("site-field-error");
+      if (!feedback2.hidden) {
+        const { error } = siteFieldsForReview(editor);
+        if (error && input(error.field).getAttribute("aria-invalid") === "true") {
+          renderFeedback(feedback2, { message: error.message, tone: "error" });
+        } else clearFieldError();
+      }
       editorControls.remember(editor);
       workflow.session.setEditor(editor);
     }
@@ -7868,20 +7901,12 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     async function stage(immediateDisplay = false) {
       const state = page2.getViewSnapshot(), editor = currentEditor(), draft = workflow.session?.value.draft;
       if (!state || !editor || !draft || !workflow.session || workflow.submitting || workflow.session.conflict || workflow.activeReceipt()) return;
-      const hosts = explicitDestinationHosts(editor.hostname.trim(), commonWwwCounterpart(editor.hostname) !== null && editor.www, editor.extra);
-      const name = editor.name.trim() || (editor.id === null ? hosts?.[0]?.slice(0, 100) ?? "" : "");
-      const invalid = editor.id !== null && !name || name.length > 100 ? "site-name" : !explicitDestinationHosts(editor.hostname.trim(), false, "") || editor.includeSubdomains && editor.access === "WHITELIST" && !canUseSubdomainScope(editor.hostname) ? "site-hostname" : !hosts ? "site-extra" : !editor.category.trim() || editor.category.trim().length > 64 ? "site-category" : null;
-      if (invalid !== null || !hosts) {
-        const messages = {
-          "site-name": "Enter a site name of 1\u2013100 characters.",
-          "site-hostname": "Enter a website such as example.com or paste an HTTP(S) link without sign-in details.",
-          "site-extra": "Enter valid additional exact hostnames, separated by commas. URLs and wildcards are unsupported.",
-          "site-category": "Enter a category of 1\u201364 characters."
-        };
-        const field = input(invalid ?? "site-hostname");
+      const { hosts, name, error } = siteFieldsForReview(editor);
+      if (error) {
+        clearFieldError();
+        const field = input(error.field);
         setAttribute(field, "aria-invalid", "true");
-        const message = invalid === "site-hostname" && editor.includeSubdomains && editor.access === "WHITELIST" && !canUseSubdomainScope(editor.hostname) ? "For all-subdomain access, enter a registered hostname or one of its subdomains. Public and private suffixes cannot be allowed as a whole." : messages[invalid ?? "site-hostname"];
-        renderFeedback(element2("site-field-error"), { message, tone: "error" });
+        renderFeedback(element2("site-field-error"), { message: error.message, tone: "error" });
         const disclosure = field.closest("details");
         if (disclosure) disclosure.open = true;
         field.closest("label")?.after?.(element2("site-field-error"));
@@ -8427,7 +8452,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
             const removeRule = document.createElement("button");
             removeRule.type = "button";
             removeRule.textContent = "Stage removal";
-            removeRule.className = "text-button";
+            removeRule.className = "text-button destructive";
             removeRule.dataset.draftAction = "REMOVE_RULE";
             removeRule.addEventListener("click", () => void stageRemoval(change.id));
             actions.append(edit, remove, removeRule);

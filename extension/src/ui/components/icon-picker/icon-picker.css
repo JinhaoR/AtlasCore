@@ -24,7 +24,7 @@
 
 .icon-option .icon { width: 28px; height: 28px; }
 
-.icon-option[aria-pressed="true"], .icon-option:hover {
+.icon-option[aria-pressed="true"], .icon-option:hover:enabled {
   border-color: var(--accent-muted);
   background: var(--surface);
 }

@@ -10,10 +10,6 @@
 
 .sites-list { display: grid; }
 
-@media (max-width: 1050px) {
-  .sites-layout { grid-template-columns: minmax(0, 1fr); }
-}
-
 @media (max-width: 700px) {
   .sites-toolbar input { flex-basis: 100%; }
 
@@ -47,8 +43,6 @@
 }
 
 @media (max-width: 1050px) {
-  #sites-section .sites-layout { grid-template-columns: minmax(0, 1fr); }
-
   #sites-section .sites-list { max-height: 65vh; }
 }
 

@@ -35,7 +35,7 @@ export function initializeHomeGreylist(root, options) {
             actions.className = 'temporary-actions';
             const cancel = document.createElement('button');
             cancel.type = 'button';
-            cancel.className = 'access-cancel size-small';
+            cancel.className = item.id.startsWith('context:') ? 'access-cancel size-small secondary' : 'access-cancel size-small destructive';
             cancel.textContent = 'Cancel';
             const status = document.createElement('button');
             status.type = 'button';

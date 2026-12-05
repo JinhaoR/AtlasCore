@@ -1,3 +1,4 @@
+import { setAttribute, setProperty } from '../dom.js';
 import type { AtlasControllerResponse } from '@atlas/core';
 
 export type FeedbackTone = 'status' | 'success' | 'error' | 'uncertain';
@@ -54,6 +55,13 @@ export function actionFeedback(kind: string, response: ActionResponse | undefine
     ? { tone: 'success', message: 'Saved state verified. Recovery has not confirmed any proposal or reset your policy.' }
     : { tone: 'error', message: 'Saved state is still unavailable. Your policy has not been reset. Check the recovery details.' };
   return { tone: 'status', message: '' };
+}
+
+/** Local outcomes keep their message beside the control, including acknowledged saves. */
+export function renderInlineFeedback(node: HTMLElement, message: string, tone: 'error' | 'uncertain' | 'unavailable' | null = null): void {
+  setAttribute(node, 'data-tone', tone);
+  setAttribute(node, 'role', tone === 'error' || tone === 'uncertain' ? 'alert' : 'status');
+  setProperty(node, 'textContent', message);
 }
 
 export function renderFeedback(node: HTMLElement, feedback: ActionFeedback): void {

@@ -1,12 +1,6 @@
-.change-list { font-size: 13px; padding-left: 20px; overflow-wrap: anywhere; }
+.change-list { font-size: var(--text-small); line-height: 1.5; padding-left: var(--space-4); overflow-wrap: anywhere; }
 
 .change-list li { padding: 4px 0; }
-
-.settings-comparison { font: 13px/1.6 system-ui, sans-serif; }
-
-.settings-comparison caption { text-align: left; font-weight: var(--weight-control); margin: 8px 0; }
-
-.settings-comparison td:nth-child(3) { color: var(--accent); font-weight: var(--weight-control); }
 
 .deadline { font-size: 16px; font-variant-numeric: tabular-nums; color: var(--accent-muted); }
 
@@ -26,19 +20,8 @@
 
 .vault-intro { margin-bottom: 24px; }
 
-.vault-intro h1 { font-size: 40px; line-height: 1.15; margin: 0 0 12px; }
-
 /* Navigation focuses this heading after the page changes. */
 #vault-heading:focus { outline: none; }
-
-.vault-protection { border-top: 1px solid var(--border); padding-top: 20px; margin-top: 20px; }
-
-.vault-protection .actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin: 16px 0;
-}
 
 .vault-page { padding-bottom: 24px; }
 
@@ -90,6 +73,4 @@
   .vault-state { grid-template-columns: minmax(0, 1fr); }
 
   #vault-deadline { text-align: left; }
-
-  .vault-protection .actions > button { flex: 1 1 auto; }
 }

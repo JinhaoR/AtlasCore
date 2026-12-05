@@ -25,6 +25,24 @@ interface EditorPage {
   disposed(): boolean;
 }
 
+function siteFieldsForReview(editor: DestinationEditor) {
+  const hosts = explicitDestinationHosts(editor.hostname.trim(), commonWwwCounterpart(editor.hostname) !== null && editor.www, editor.extra);
+  const name = editor.name.trim() || (editor.id === null ? hosts?.[0]?.slice(0, 100) ?? '' : '');
+  if ((editor.id !== null && !name) || name.length > 100)
+    return { error: { field: 'site-name', message: 'Enter a site name of 1–100 characters.' } };
+  const invalidScope = editor.includeSubdomains && editor.access === 'WHITELIST' && !canUseSubdomainScope(editor.hostname);
+  if (invalidScope || !explicitDestinationHosts(editor.hostname.trim(), false, '')) {
+    const message = invalidScope
+      ? 'For all-subdomain access, enter a registered hostname or one of its subdomains. Public and private suffixes cannot be allowed as a whole.'
+      : 'Enter a website such as example.com or paste an HTTP(S) link without sign-in details.';
+    return { error: { field: 'site-hostname', message } };
+  }
+  if (!hosts) return { error: { field: 'site-extra', message: 'Enter valid additional exact hostnames, separated by commas. URLs and wildcards are unsupported.' } };
+  if (!editor.category.trim() || editor.category.trim().length > 64)
+    return { error: { field: 'site-category', message: 'Enter a category of 1–64 characters.' } };
+  return { hosts, name };
+}
+
 /** Controls and events for one editor dialog. Draft storage is owned by the shared workspace. */
 export function createSiteEditor(dialog: HTMLDialogElement, options: SitesOptions, workflow: SiteWorkflow, page: EditorPage) {
   const element = within(dialog), input = (id: string) => element<HTMLInputElement>(id);
@@ -62,7 +80,6 @@ export function createSiteEditor(dialog: HTMLDialogElement, options: SitesOption
   }
   function persistEditor(event?: Event): void {
     if (!workflow.session?.value.draft || workflow.submitting || workflow.activeReceipt() || workflow.session.conflict) return;
-    clearFieldError();
     const website = input('site-hostname');
     if (event?.target === website) {
       const pastedLink = /^https?:\/\//i.test(website.value) && editorHostname(website.value);
@@ -75,6 +92,13 @@ export function createSiteEditor(dialog: HTMLDialogElement, options: SitesOption
       if (hostname) setProperty(website, 'value', hostname);
     }
     scope(); const editor = currentEditor(); if (!editor) return;
+    const feedback = element('site-field-error');
+    if (!feedback.hidden) {
+      const { error } = siteFieldsForReview(editor);
+      if (error && input(error.field).getAttribute('aria-invalid') === 'true') {
+        renderFeedback(feedback, { message: error.message, tone: 'error' });
+      } else clearFieldError();
+    }
     editorControls.remember(editor); workflow.session.setEditor(editor);
   }
   function initialEditor(draft: NonNullable<DestinationWorkspaceSession['value']['draft']>, id?: string): DestinationEditor {
@@ -135,23 +159,12 @@ export function createSiteEditor(dialog: HTMLDialogElement, options: SitesOption
   async function stage(immediateDisplay = false): Promise<void> {
     const state = page.getViewSnapshot(), editor = currentEditor(), draft = workflow.session?.value.draft;
     if (!state || !editor || !draft || !workflow.session || workflow.submitting || workflow.session.conflict || workflow.activeReceipt()) return;
-    const hosts = explicitDestinationHosts(editor.hostname.trim(), commonWwwCounterpart(editor.hostname) !== null && editor.www, editor.extra);
-    const name = editor.name.trim() || (editor.id === null ? hosts?.[0]?.slice(0, 100) ?? '' : '');
-    const invalid = (editor.id !== null && !name) || name.length > 100 ? 'site-name'
-      : !explicitDestinationHosts(editor.hostname.trim(), false, '')
-        || editor.includeSubdomains && editor.access === 'WHITELIST' && !canUseSubdomainScope(editor.hostname) ? 'site-hostname'
-        : !hosts ? 'site-extra' : !editor.category.trim() || editor.category.trim().length > 64 ? 'site-category' : null;
-    if (invalid !== null || !hosts) {
-      const messages: Record<string, string> = {
-        'site-name': 'Enter a site name of 1–100 characters.',
-        'site-hostname': 'Enter a website such as example.com or paste an HTTP(S) link without sign-in details.',
-        'site-extra': 'Enter valid additional exact hostnames, separated by commas. URLs and wildcards are unsupported.',
-        'site-category': 'Enter a category of 1–64 characters.',
-      };
-      const field = input(invalid ?? 'site-hostname'); setAttribute(field, 'aria-invalid', 'true');
-      const message = invalid === 'site-hostname' && editor.includeSubdomains && editor.access === 'WHITELIST'
-        && !canUseSubdomainScope(editor.hostname) ? 'For all-subdomain access, enter a registered hostname or one of its subdomains. Public and private suffixes cannot be allowed as a whole.' : messages[invalid ?? 'site-hostname']!;
-      renderFeedback(element('site-field-error'), { message, tone: 'error' });
+    const { hosts, name, error } = siteFieldsForReview(editor);
+    if (error) {
+      clearFieldError();
+      const field = input(error.field);
+      setAttribute(field, 'aria-invalid', 'true');
+      renderFeedback(element('site-field-error'), { message: error.message, tone: 'error' });
       const disclosure = field.closest('details'); if (disclosure) disclosure.open = true;
       field.closest('label')?.after?.(element('site-field-error'));
       field.focus(); return;

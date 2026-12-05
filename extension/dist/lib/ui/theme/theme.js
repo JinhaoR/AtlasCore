@@ -1,3 +1,4 @@
+import { renderInlineFeedback } from '../components/feedback.js';
 import { savePresentation } from '../presentation/presentation-storage.js';
 import { themeText } from '../ui-text.js';
 /** Closed, bundled presentation IDs. A value from storage can never become a URL or CSS. */
@@ -26,6 +27,7 @@ export function initializeTheme(doc, win, storage = () => win.localStorage) {
     let saved = initial.theme;
     let draft = null;
     let message = initial.available ? '' : themeText.unavailable;
+    let tone = initial.available ? null : 'unavailable';
     function apply() {
         if (doc.documentElement.dataset.theme !== saved)
             doc.documentElement.dataset.theme = saved;
@@ -35,8 +37,8 @@ export function initializeTheme(doc, win, storage = () => win.localStorage) {
         if (select && select.value !== (draft ?? saved))
             select.value = draft ?? saved;
         const status = doc.getElementById('theme-save-status');
-        if (status && status.textContent !== message)
-            status.textContent = message;
+        if (status)
+            renderInlineFeedback(status, message, tone);
         const retry = doc.getElementById('theme-retry');
         if (retry)
             retry.hidden = draft === null;
@@ -53,6 +55,7 @@ export function initializeTheme(doc, win, storage = () => win.localStorage) {
         }
         else
             message = outcome === 'FAILED' ? themeText.failed : themeText.uncertain;
+        tone = outcome === 'SAVED' ? null : outcome === 'FAILED' ? 'error' : 'uncertain';
         controls();
     }
     function change(event) {
@@ -83,6 +86,7 @@ export function initializeTheme(doc, win, storage = () => win.localStorage) {
         const current = readTheme(storage);
         if (!current.available) {
             message = themeText.readFailed;
+            tone = 'unavailable';
             controls();
             return;
         }
@@ -91,6 +95,7 @@ export function initializeTheme(doc, win, storage = () => win.localStorage) {
             message = themeText.otherWindow;
         else
             message = '';
+        tone = draft === null ? null : 'uncertain';
         apply();
         controls();
     }

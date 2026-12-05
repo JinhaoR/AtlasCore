@@ -20,7 +20,7 @@ export function createSiteRows(list: HTMLElement, options: SitesOptions, openSit
         if (!row) {
           const node = document.createElement('button'); node.type = 'button'; node.className = 'site-row'; node.dataset.destinationId = id;
           const name = document.createElement('strong'), category = document.createElement('span'), badge = document.createElement('span');
-          category.className = 'note'; badge.className = 'pill';
+          category.className = 'note'; badge.className = 'policy-result';
           const mark = options.siteMark?.(entry.hostname); if (mark) node.append(mark);
           node.append(name, category, badge);
           node.addEventListener('click', () => openSite(id));

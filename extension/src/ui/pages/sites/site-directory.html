@@ -31,13 +31,13 @@
       </select>
     </label>
   </div>
-  <p id="category-order-error" class="note" role="status" hidden><span id="category-order-message"></span> <button id="retry-category-order" type="button" class="text-button">Retry</button><button id="reload-category-order" type="button" class="text-button" hidden>Load saved order</button></p>
-  <p id="home-layout-status" class="note" role="status"></p>
+  <p id="category-order-error" class="note inline-feedback" data-tone="uncertain" role="status" hidden><span id="category-order-message"></span> <button id="retry-category-order" type="button" class="text-button">Retry</button><button id="reload-category-order" type="button" class="text-button" hidden>Load saved order</button></p>
+  <p id="home-layout-status" class="note inline-feedback" role="status"></p>
   <div class="actions">
     <button id="retry-home-layout" type="button" class="secondary compact" hidden>{{retryCategoryOrder}}</button>
     <button id="load-saved-home-layout" type="button" class="secondary compact" hidden>{{loadSavedLayout}}</button>
   </div>
-  <p id="category-icon-status" class="note" role="status"></p>
+  <p id="category-icon-status" class="note inline-feedback" role="status"></p>
   <div class="actions">
     <button id="retry-category-icons" type="button" class="secondary compact" hidden>{{retryCategoryIcons}}</button>
     <button id="load-saved-category-icons" type="button" class="secondary compact" hidden>{{loadSavedIcons}}</button>

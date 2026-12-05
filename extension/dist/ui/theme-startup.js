@@ -1,5 +1,22 @@
 "use strict";
 (() => {
+  // src/ui/dom.ts
+  function setProperty(node, key, value) {
+    if (node[key] !== value) node[key] = value;
+  }
+  function setAttribute(node, name, value) {
+    if (node.getAttribute(name) === value) return;
+    if (value === null) node.removeAttribute(name);
+    else node.setAttribute(name, value);
+  }
+
+  // src/ui/components/feedback.ts
+  function renderInlineFeedback(node, message, tone = null) {
+    setAttribute(node, "data-tone", tone);
+    setAttribute(node, "role", tone === "error" || tone === "uncertain" ? "alert" : "status");
+    setProperty(node, "textContent", message);
+  }
+
   // src/ui/presentation/presentation-storage.ts
   function savePresentation(source, key, value) {
     let storage;
@@ -58,6 +75,7 @@
     let saved = initial.theme;
     let draft = null;
     let message = initial.available ? "" : themeText.unavailable;
+    let tone = initial.available ? null : "unavailable";
     function apply() {
       if (doc.documentElement.dataset.theme !== saved) doc.documentElement.dataset.theme = saved;
     }
@@ -65,7 +83,7 @@
       const select = doc.getElementById("atlas-theme");
       if (select && select.value !== (draft ?? saved)) select.value = draft ?? saved;
       const status = doc.getElementById("theme-save-status");
-      if (status && status.textContent !== message) status.textContent = message;
+      if (status) renderInlineFeedback(status, message, tone);
       const retry = doc.getElementById("theme-retry");
       if (retry) retry.hidden = draft === null;
     }
@@ -78,6 +96,7 @@
         message = "";
         apply();
       } else message = outcome === "FAILED" ? themeText.failed : themeText.uncertain;
+      tone = outcome === "SAVED" ? null : outcome === "FAILED" ? "error" : "uncertain";
       controls();
     }
     function change(event) {
@@ -101,12 +120,14 @@
       const current = readTheme(storage);
       if (!current.available) {
         message = themeText.readFailed;
+        tone = "unavailable";
         controls();
         return;
       }
       saved = current.theme;
       if (draft !== null) message = themeText.otherWindow;
       else message = "";
+      tone = draft === null ? null : "uncertain";
       apply();
       controls();
     }

@@ -15,7 +15,7 @@ export function createSiteDetails(root: HTMLElement) {
       element('site-detail-hosts').replaceChildren(...selected.hostnames.map(hostname => {
         const row = document.createElement('li'), result = evaluate({ hostname }, policy);
         const heading = document.createElement('div'); heading.className = 'site-host-heading';
-        const address = document.createElement('strong'), status = document.createElement('span'); status.className = 'pill';
+        const address = document.createElement('strong'), status = document.createElement('span'); status.className = 'policy-result';
         address.textContent = hostname;
         status.textContent = result.outcome === 'DENY' ? uiText.blocked : result.outcome === 'ALLOW' ? uiText.allowed : uiText.greylist;
         heading.append(address, status); row.append(heading);

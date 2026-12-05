@@ -72,19 +72,10 @@
 }
 
 .settings-card > details > summary, #settings .technical-review > summary {
-  min-height: var(--control-small);
   color: var(--accent);
 }
 
-.settings-card > details[open] > summary, #settings .technical-review[open] > summary {
-  margin-block-end: var(--space-2);
-}
-
 .timing-fields > div, .theme-setting { min-width: 0; max-width: var(--settings-field-width); }
-
-.timing-fields label, .theme-setting label { margin: 0 0 var(--space-1); }
-
-.timing-fields :is(input, select), .theme-setting select { margin: 0; }
 
 @media (max-width: 800px) {
   #settings { grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }

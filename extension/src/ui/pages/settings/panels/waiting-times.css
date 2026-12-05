@@ -1,10 +1,4 @@
-.field-current {
-  display: block;
-  font-size: var(--text-small);
-  color: var(--muted);
-  font-weight: 400;
-  margin-top: var(--space-1);
-}
+.timing-fields .field-help { margin-bottom: 0; }
 
 #settings-form fieldset { border: 0; margin: 0 0 var(--space-5); padding: 0; }
 
@@ -25,7 +19,7 @@
 
 .duration-input { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: var(--space-1); }
 
-#settings-form input[data-edited="true"] { border-color: var(--accent-muted); }
+#settings-form input[data-edited="true"]:not([aria-invalid="true"]) { border-color: var(--accent-muted); }
 
 .timing-actions {
   display: flex;

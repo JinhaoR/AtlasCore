@@ -4,6 +4,56 @@ import json
 import time
 
 
+def check_control_states(client):
+    """Measure production selectors under a real pointer with the native icon picker open."""
+    picker = '.category-icon-picker:popover-open'
+    original = client.script('return document.documentElement.dataset.theme;')
+    original_top = client.script('return document.querySelector(arguments[0]).style.top;', picker)
+    client.script("""
+        const panel = document.querySelector(arguments[0]);
+        const sample = document.createElement('div');
+        sample.id = 'control-state-sample';
+        sample.style.gridColumn = '1 / -1';
+        // Keep specimens inside the open popover so they receive pointer events.
+        sample.innerHTML = '<button>Primary</button><button class="secondary">Other</button>'
+          + '<button class="text-button">Edit</button><button class="text-button destructive">Discard</button>'
+          + '<button class="bookmark-open">Shortcut</button><div class="access-box"><button class="access-signal" data-tone="neutral">Request access</button></div>'
+          + '<div class="search-dropdown" style="position:static"><button class="directory-result" disabled>Unavailable</button></div>';
+        panel.style.top = '8px';
+        panel.append(sample);
+    """, picker)
+    try:
+        cases = [
+            (picker + ' .icon-option', '--accent', '--surface'),
+            ('#control-state-sample > button:first-child', '--on-accent', '--accent-hover'),
+            ('.secondary', '--accent', '--hover'), ('.text-button:not(.destructive)', '--ink', None),
+            ('.destructive', '--error', None), ('.bookmark-open', '--ink', '--hover'),
+            ('.access-signal', '--ink', '--hover'), ('.directory-result', '--ink', None),
+        ]
+        for palette in ('parchment', 'celestial'):
+            client.script('document.documentElement.dataset.theme=arguments[0];', palette)
+            for selector, ink, surface in cases:
+                target = selector if selector.startswith((picker, '#')) else '#control-state-sample ' + selector
+                x, y = client.script("""
+                    const node = document.querySelector(arguments[0]);
+                    node.scrollIntoView({block:'nearest'});
+                    const r=node.getBoundingClientRect();
+                    return [Math.floor(r.x+r.width/2), Math.floor(r.y+r.height/2)];
+                """, target)
+                client.call('WebDriver:PerformActions', actions=[{'type':'pointer','id':'state-probe','parameters':{'pointerType':'mouse'},
+                    'actions':[{'type':'pointerMove','duration':0,'origin':'viewport','x':x,'y':y}]}])
+                result = client.script("""
+                    const n=document.querySelector(arguments[0]), s=getComputedStyle(n);
+                    const probe=document.createElement('span'); n.append(probe);
+                    const color = key => {probe.style.color=key ? 'var('+key+')' : 'transparent'; return getComputedStyle(probe).color;};
+                    const expected=[color(arguments[1]),color(arguments[2])]; probe.remove();
+                    return {hover:n.matches(':hover'), actual:[s.color,s.backgroundColor], expected};
+                """, target, ink, surface)
+                assert result['hover'] and result['actual'] == result['expected'], (palette, target, result)
+    finally:
+        client.script("document.querySelector('#control-state-sample').remove();document.documentElement.dataset.theme=arguments[0];document.querySelector(arguments[1]).style.top=arguments[2];", original, picker, original_top)
+
+
 def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
     def state():
         return c.message({'kind': 'GET_VIEW'})['view']['controller']
@@ -91,6 +141,8 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
         shot('category-actions-parchment')
         click('category-icon-action')
         wait("return !!document.querySelector('.category-icon-picker:popover-open');", 'category icon picker')
+        if not baseline:
+            check_control_states(c)
         c.script("document.querySelector('.category-icon-picker:popover-open [data-icon=feather]').click();")
         wait("return tile.querySelector('use').getAttribute('href')==='#icon-feather' && document.activeElement===categoryMore;", 'saved icon and focus')
         c.script("window.navigationTop=document.querySelector('.directory-navigation').getBoundingClientRect().top;tile.click();")
@@ -171,9 +223,14 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
         shot('directory-two-pending')
         # Both launch surfaces go through the browser adapter. Only open a local fixture.
         def open_local(selector):
-            wait_for(lambda:c.script("const e=document.querySelector(arguments[0]);return !!e && !e.disabled && e.checkVisibility();",selector),'enabled site launcher')
             handles=set(c.call('WebDriver:GetWindowHandles'))
-            c.script("document.querySelector(arguments[0]).click();",selector)
+            # A refresh can replace a suggestion between separate WebDriver commands.
+            # Dispatch once, on the same enabled element that was checked.
+            wait_for(lambda:c.script("""
+                const e=document.querySelector(arguments[0]);
+                if (!e || e.disabled || !e.checkVisibility()) return false;
+                e.click(); return true;
+            """,selector),'enabled site launcher')
             opened=wait_for(lambda:next((h for h in c.call('WebDriver:GetWindowHandles') if h not in handles),None),'gated site tab')
             # The adapter first creates a blank tab. Wait for its gated navigation
             # before closing it or starting the next user action.
@@ -204,6 +261,19 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
         click('resume-destination-editor')
         wait("return document.getElementById('sites-editor').open && document.getElementById('site-hostname').value==='archive.example';",'resume exact unfinished site')
         c.script('document.getElementById("site-form").requestSubmit();')
+        batch_count(3)
+        click('sites-show-all')
+        wait("""return document.querySelector('.site-row[title="root.localhost"]')?.checkVisibility();""", 'browse after staging three sites')
+        open_local('.site-row[title="root.localhost"]')
+        click('add-site')
+        wait("return document.getElementById('sites-editor').open;", 'new edit after three staged sites')
+        fields({'site-hostname':'unfinished.example'})
+        click('keep-site-edit')
+        wait("return document.getElementById('resume-destination-editor').checkVisibility();", 'unfinished edit beside three staged sites')
+        batch_count(3)
+        click('resume-destination-editor')
+        wait("return document.getElementById('site-hostname').value==='unfinished.example' && !document.getElementById('cancel-site-draft').disabled;", 'resume fourth site separately')
+        click('cancel-site-draft')
         batch_count(3)
         click('review-destination-draft')
         wait("return document.getElementById('draft-review-workspace').checkVisibility();",'batch Review')

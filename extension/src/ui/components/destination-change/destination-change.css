@@ -4,42 +4,21 @@
   overflow-wrap: anywhere;
 }
 
-.change-kind { color: var(--accent); margin: 0 0 12px; font-size: 14px; }
+.change-kind { color: var(--accent); margin: 0 0 12px; font-size: var(--text-small); line-height: 1.5; }
 
 .change-comparison, .scope-note, .technical-review { grid-column: 1 / -1; }
 
-.change-comparison { width: 100%; table-layout: fixed; font: 16px/1.5 var(--font-body); }
+.scope-note { font-size: var(--text-small); line-height: 1.5; color: var(--accent); margin: var(--space-2) 0; }
 
-.change-comparison th, .change-comparison td {
-  padding: 12px 8px;
-  text-align: left;
-  overflow-wrap: anywhere;
-  font-family: var(--font-body);
-}
-
-.change-comparison th { background: transparent; color: var(--muted); font-weight: 400; }
-
-.change-comparison td:nth-child(2) { color: var(--muted); }
-
-.change-comparison td:nth-child(3) { color: var(--ink); }
-
-.scope-note { font-size: 14px; color: var(--accent); margin: 10px 0; }
-
-.technical-review { font-size: 13px; }
+.technical-review { font-size: var(--text-small); }
 
 .technical-review p { white-space: pre-wrap; overflow-wrap: anywhere; }
-
-@media (max-width: 800px) {
-  .change-comparison { font-size: 14px; }
-
-  .change-comparison td, .change-comparison th { padding: 10px 4px; }
-}
 
 .change-access { font-size: 16px; margin: 8px 0 4px; }
 
 .change-hosts { margin: 0; overflow-wrap: anywhere; }
 
-.change-display { color: var(--muted); font-size: 14px; margin: 6px 0 0; }
+.change-display { color: var(--muted); font-size: var(--text-small); line-height: 1.5; margin: var(--space-1) 0 0; }
 
 .technical-review { margin-top: 12px; }
 

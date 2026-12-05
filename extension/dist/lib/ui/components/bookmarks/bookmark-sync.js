@@ -1,3 +1,4 @@
+import { renderInlineFeedback } from '../feedback.js';
 import { presentationCommand, presentationView } from '../../presentation/presentation-client.js';
 import { setProperty, within } from '../../dom.js';
 export function initializeBookmarkSync(dialog, connection, warning, changed) {
@@ -7,7 +8,7 @@ export function initializeBookmarkSync(dialog, connection, warning, changed) {
     function render() {
         const state = presentationView()?.sync;
         const message = state?.enabled ? labels[state.issue] : 'Connect your Firefox toolbar and Atlas pins.';
-        setProperty(el('bookmark-sync-status'), 'textContent', message);
+        renderInlineFeedback(el('bookmark-sync-status'), message, state?.enabled && state.issue !== 'NONE' ? 'uncertain' : null);
         setProperty(warning, 'hidden', true);
         const connected = state?.enabled && state.scope === 'toolbar';
         setProperty(connection, 'textContent', connected && state.issue !== 'NONE' ? 'Bookmarks need attention' : connected ? 'Manage bookmark connection' : 'Connect Firefox bookmarks');
@@ -37,13 +38,13 @@ export function initializeBookmarkSync(dialog, connection, warning, changed) {
         }));
     }
     async function action(work) { if (busy)
-        return; busy = true; render(); el('bookmark-sync-feedback').textContent = ''; try {
+        return; busy = true; render(); renderInlineFeedback(el('bookmark-sync-feedback'), ''); try {
         await work();
         changed();
     }
     catch {
         open();
-        el('bookmark-sync-feedback').textContent = 'Could not complete bookmark sync. Your edits and access rules are preserved. Retry, or reconnect if the folder changed.';
+        renderInlineFeedback(el('bookmark-sync-feedback'), 'Could not complete bookmark sync. Your edits and access rules are preserved. Retry, or reconnect if the folder changed.', 'error');
     }
     finally {
         busy = false;
@@ -61,7 +62,7 @@ export function initializeBookmarkSync(dialog, connection, warning, changed) {
         void action(async () => {
             if (!await permission) {
                 open();
-                el('bookmark-sync-feedback').textContent = 'Bookmark permission was not granted. Your Atlas pins are unchanged.';
+                renderInlineFeedback(el('bookmark-sync-feedback'), 'Bookmark permission was not granted. Your Atlas pins are unchanged.', 'error');
                 return;
             }
             await presentationCommand({ kind: 'SYNC_TOOLBAR' });
@@ -80,7 +81,7 @@ export function initializeBookmarkSync(dialog, connection, warning, changed) {
     el('close-bookmark-sync').addEventListener('click', close);
     dialog.addEventListener('cancel', e => { e.preventDefault(); close(); });
     el('grant-bookmark-permission').addEventListener('click', connect);
-    el('disconnect-bookmark-sync').addEventListener('click', () => void action(async () => { await presentationCommand({ kind: 'SYNC_DISABLE' }); el('bookmark-sync-feedback').textContent = 'Disconnected. Both copies remain saved.'; }));
+    el('disconnect-bookmark-sync').addEventListener('click', () => void action(async () => { await presentationCommand({ kind: 'SYNC_DISABLE' }); renderInlineFeedback(el('bookmark-sync-feedback'), 'Disconnected. Both copies remain saved.'); }));
     el('retry-bookmark-sync').addEventListener('click', () => void action(async () => { await presentationCommand({ kind: 'SYNC_RETRY' }); }));
     el('compare-bookmark-sync').addEventListener('click', () => void action(async () => {
         const r = await presentationCommand({ kind: 'SYNC_COMPARE' });

@@ -87,7 +87,7 @@
 
             <div id="workspace" class="workspace">
         <section id="destinations" class="destinations" aria-label="Your sites">
-          <div class="destination-state-slot"><div id="destination-state" class="pending-notice" hidden><span id="destination-state-message" role="status">Loading your sites…</span><button id="retry-destinations" class="text-button" hidden>Retry loading</button><button id="open-destination-recovery" class="text-button" hidden>Troubleshooting</button></div></div>
+          <div class="destination-state-slot"><div id="destination-state" class="pending-notice" data-tone="unavailable" hidden><span id="destination-state-message" role="status">Loading your sites…</span><button id="retry-destinations" class="text-button" hidden>Retry loading</button><button id="open-destination-recovery" class="text-button" hidden>Troubleshooting</button></div></div>
           <div class="home-intro"><img src="atlas.svg" width="64" height="64" alt=""><h1>Atlas</h1></div>
           <form id="search-form" role="search"><label for="destination-search" class="sr-only">Search your sites</label>
             <div class="search-field"><svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg><input id="destination-search" type="search" placeholder="Search your sites…" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="search-results" aria-expanded="false"></div>
@@ -123,12 +123,12 @@
             <div class="access-rows" role="region" aria-label="Greylist requests and temporary access" tabindex="0">
             <ul id="pending-access-list" class="temporary-list"></ul>
             <p id="temporary-empty" class="note" hidden>No requests or temporary access.</p>
-            <p id="temporary-unavailable" class="note" hidden>Current access cannot be verified right now.</p>
+            <p id="temporary-unavailable" class="note inline-feedback" data-tone="unavailable" hidden>Current access cannot be verified right now.</p>
             </div>
           </section>
           <section id="home-journeys-section" class="access-box" aria-labelledby="home-journeys-title">
             <h2 id="home-journeys-title">Journeys <span id="home-journeys-count" class="access-count"></span></h2>
-            <div class="access-rows" role="region" aria-label="Active Journeys" tabindex="0"><ul id="other-journeys" class="temporary-list"></ul><p id="journeys-empty" class="note" hidden>No Journeys are active.</p><p id="journeys-unavailable" class="note" hidden>Current Journeys cannot be verified right now.</p></div>
+            <div class="access-rows" role="region" aria-label="Active Journeys" tabindex="0"><ul id="other-journeys" class="temporary-list"></ul><p id="journeys-empty" class="note" hidden>No Journeys are active.</p><p id="journeys-unavailable" class="note inline-feedback" data-tone="unavailable" hidden>Current Journeys cannot be verified right now.</p></div>
           </section>
           </div>
       </section>
@@ -140,7 +140,7 @@
   <p id="draft-problem-copy"></p>
   <div class="actions">
     <button id="retry-destination-draft" class="secondary compact" type="button" hidden>Retry saving edits</button>
-    <button id="discard-damaged-draft" class="text-button" type="button" hidden>Discard damaged local draft data</button>
+    <button id="discard-damaged-draft" class="text-button destructive" type="button" hidden>Discard damaged local draft data</button>
     <button id="reload-shared-draft" class="secondary compact" type="button" hidden>Load newer edits</button>
   </div>
   <details class="technical-review">
@@ -186,13 +186,13 @@
       </select>
     </label>
   </div>
-  <p id="category-order-error" class="note" role="status" hidden><span id="category-order-message"></span> <button id="retry-category-order" type="button" class="text-button">Retry</button><button id="reload-category-order" type="button" class="text-button" hidden>Load saved order</button></p>
-  <p id="home-layout-status" class="note" role="status"></p>
+  <p id="category-order-error" class="note inline-feedback" data-tone="uncertain" role="status" hidden><span id="category-order-message"></span> <button id="retry-category-order" type="button" class="text-button">Retry</button><button id="reload-category-order" type="button" class="text-button" hidden>Load saved order</button></p>
+  <p id="home-layout-status" class="note inline-feedback" role="status"></p>
   <div class="actions">
     <button id="retry-home-layout" type="button" class="secondary compact" hidden>Retry category order</button>
     <button id="load-saved-home-layout" type="button" class="secondary compact" hidden>Load saved layout</button>
   </div>
-  <p id="category-icon-status" class="note" role="status"></p>
+  <p id="category-icon-status" class="note inline-feedback" role="status"></p>
   <div class="actions">
     <button id="retry-category-icons" type="button" class="secondary compact" hidden>Retry category icons</button>
     <button id="load-saved-category-icons" type="button" class="secondary compact" hidden>Load saved icons</button>
@@ -210,7 +210,7 @@
   <h2 id="site-draft-title">Add a site</h2>
   <form id="site-form" novalidate>
     <label>Website<input id="site-hostname" autofocus aria-describedby="site-address-note site-field-error" required placeholder="example.com" spellcheck="false" autocomplete="off"></label>
-    <p id="site-address-note" class="note" hidden></p>
+    <p id="site-address-note" class="field-help" hidden></p>
     <div class="columns">
       <label>Name<input id="site-name" aria-describedby="site-field-error" maxlength="100" autocomplete="off"></label>
       <label>Category<input id="site-category" aria-describedby="site-field-error" maxlength="64" list="site-categories" required autocomplete="off"></label>
@@ -221,11 +221,11 @@
     <details><summary>Advanced addresses</summary>
       <label class="checkbox-label"><input id="site-www" type="checkbox"><span id="site-www-label"></span></label>
       <label class="checkbox-label"><input id="site-subdomains" type="checkbox" aria-describedby="site-subdomains-help"><span id="site-subdomains-label"></span></label>
-      <p id="site-subdomains-help" class="note"></p>
+      <p id="site-subdomains-help" class="field-help"></p>
       <label>Additional websites<input id="site-extra" aria-describedby="site-scope-preview site-field-error" maxlength="4000" spellcheck="false" autocomplete="off" placeholder="one.example, two.example"></label>
-      <p id="site-scope-preview" class="note"></p>
+      <p id="site-scope-preview" class="field-help"></p>
     </details>
-    <p id="site-field-error" class="feedback" role="alert" hidden></p>
+    <p id="site-field-error" class="field-help feedback" role="alert" hidden></p>
     <p id="site-next-step" class="note"></p>
     <p class="note" id="keep-edit-note">Close keeps your unfinished edit for later.</p><div class="actions dialog-actions"><button id="cancel-site-draft" type="button" class="text-button destructive">Discard this edit</button>
       <button id="keep-site-edit" type="button" class="secondary" aria-describedby="keep-edit-note">Close</button>
@@ -248,10 +248,10 @@
   <div id="destination-draft-conflicts" class="draft-conflict"></div>
   <button id="reconcile-destination-draft" class="secondary compact" type="button" disabled>Review newer changes</button>
   <div id="draft-review-workspace">
-    <header class="review-intro"><h1 id="draft-review-title" tabindex="-1">Review changes</h1></header>
+    <header class="review-intro"><h1 class="workflow-title" id="draft-review-title" tabindex="-1">Review changes</h1></header>
     <div class="review-layout">
       <ul id="destination-draft-items" class="batch-items" tabindex="0" aria-label="Prepared changes"></ul>
-      <aside class="review-actions">
+      <aside class="workflow-footer">
         <h2 id="draft-review-count" class="sr-only"></h2>
         <p id="draft-submit-help" class="note"></p>
         <div class="actions">
@@ -310,40 +310,40 @@
             <fieldset><legend>Temporary access</legend>
               <div class="timing-fields">
                 <div><label for="access-wait">Waiting period</label>
-                  <div class="duration-input"><input id="access-wait" type="number" min="0" step="any" required><select id="access-wait-unit" aria-label="Temporary access waiting period unit"></select></div>
-                  <span id="active-access-wait" class="field-current" hidden></span>
+                  <div class="duration-input"><input id="access-wait" aria-describedby="active-access-wait" type="number" min="0" step="any" required><select id="access-wait-unit" aria-label="Temporary access waiting period unit"></select></div>
+                  <span id="active-access-wait" class="field-help" hidden></span>
                 </div>
                 <div><label for="access-window">Confirmation window</label>
-                  <div class="duration-input"><input id="access-window" type="number" min="0" step="any" required><select id="access-window-unit" aria-label="Temporary access confirmation window unit"></select></div>
-                  <span id="active-access-window" class="field-current" hidden></span>
+                  <div class="duration-input"><input id="access-window" aria-describedby="active-access-window" type="number" min="0" step="any" required><select id="access-window-unit" aria-label="Temporary access confirmation window unit"></select></div>
+                  <span id="active-access-window" class="field-help" hidden></span>
                 </div>
                 <div><label for="grant-duration">Access duration</label>
-                  <div class="duration-input"><input id="grant-duration" type="number" min="0" step="any" required><select id="grant-duration-unit" aria-label="Temporary access duration unit"></select></div>
-                  <span id="active-grant-duration" class="field-current" hidden></span>
+                  <div class="duration-input"><input id="grant-duration" aria-describedby="active-grant-duration" type="number" min="0" step="any" required><select id="grant-duration-unit" aria-label="Temporary access duration unit"></select></div>
+                  <span id="active-grant-duration" class="field-help" hidden></span>
                 </div>
               </div>
             </fieldset>
             <fieldset><legend>Vault protection</legend>
               <div class="timing-fields">
                 <div><label for="vault-wait">Waiting period</label>
-                  <div class="duration-input"><input id="vault-wait" type="number" min="0" step="any" required><select id="vault-wait-unit" aria-label="Vault waiting period unit"></select></div>
-                  <span id="active-vault-wait" class="field-current" hidden></span>
+                  <div class="duration-input"><input id="vault-wait" aria-describedby="active-vault-wait" type="number" min="0" step="any" required><select id="vault-wait-unit" aria-label="Vault waiting period unit"></select></div>
+                  <span id="active-vault-wait" class="field-help" hidden></span>
                 </div>
                 <div><label for="vault-window">Confirmation window</label>
-                  <div class="duration-input"><input id="vault-window" type="number" min="0" step="any" required><select id="vault-window-unit" aria-label="Vault confirmation window unit"></select></div>
-                  <span id="active-vault-window" class="field-current" hidden></span>
+                  <div class="duration-input"><input id="vault-window" aria-describedby="active-vault-window" type="number" min="0" step="any" required><select id="vault-window-unit" aria-label="Vault confirmation window unit"></select></div>
+                  <span id="active-vault-window" class="field-help" hidden></span>
                 </div>
               </div>
             </fieldset>
             <fieldset><legend>Journey limits</legend>
               <div class="timing-fields">
                 <div><label for="journey-lifetime">Lifetime</label>
-                  <div class="duration-input"><input id="journey-lifetime" type="number" min="0" step="any" required><select id="journey-lifetime-unit" aria-label="Journey lifetime unit"></select></div>
-                  <span id="active-journey-lifetime" class="field-current" hidden></span>
+                  <div class="duration-input"><input id="journey-lifetime" aria-describedby="active-journey-lifetime" type="number" min="0" step="any" required><select id="journey-lifetime-unit" aria-label="Journey lifetime unit"></select></div>
+                  <span id="active-journey-lifetime" class="field-help" hidden></span>
                 </div>
                 <div><label for="journey-hops">Maximum hops</label>
-                  <input id="journey-hops" type="number" min="1" step="1" required>
-                  <span id="active-journey-hops" class="field-current" hidden></span>
+                  <input id="journey-hops" aria-describedby="active-journey-hops" type="number" min="1" step="1" required>
+                  <span id="active-journey-hops" class="field-help" hidden></span>
                 </div>
               </div>
             </fieldset>
@@ -354,7 +354,7 @@
         <details id="appearance-settings" class="settings-card">
           <summary><h2>Appearance</h2></summary>
           <div class="theme-setting"><label for="atlas-theme">Theme</label><select id="atlas-theme"><option value="celestial">Celestial</option><option value="parchment">Parchment</option></select></div>
-          <p id="theme-save-status" class="note" role="status"></p><button id="theme-retry" type="button" class="secondary compact" hidden>Retry appearance save</button>
+          <p id="theme-save-status" class="note inline-feedback" role="status"></p><button id="theme-retry" type="button" class="secondary compact" hidden>Retry appearance save</button>
         </details>
 
         <details id="home-settings" class="settings-card">
@@ -385,23 +385,23 @@
         <details id="diagnostics" class="settings-card">
           <summary><h2>Diagnostics</h2></summary>
           <p class="note">The last 200 navigation events are kept on this device. Hostnames clear on restart. The latest fault report can survive a restart. Exports include visited hostnames.</p><p id="managed-conflicts" class="note"></p>
-          <div class="actions"><label class="inline-label">Scope<select id="diagnostic-scope"><option value="selected">Selected tab</option><option value="all">All tabs</option></select></label><button id="export-diagnostics" class="secondary compact">Export JSON</button><button id="clear-diagnostics" class="secondary compact">Clear log</button></div>
+          <div class="actions"><label class="inline-label">Scope<select id="diagnostic-scope" class="size-small"><option value="selected">Selected tab</option><option value="all">All tabs</option></select></label><button id="export-diagnostics" class="secondary compact">Export JSON</button><button id="clear-diagnostics" class="secondary compact destructive">Clear log</button></div>
           <div class="table-scroll"><table><caption class="sr-only">Recent navigation events</caption><thead><tr><th>Sequence</th><th>Event</th><th>Tab / navigation</th><th>Hostname</th><th>Core result</th><th>Journey</th></tr></thead><tbody id="diagnostic-rows"></tbody></table></div>
           <p id="diagnostic-empty" class="note">No events in this view.</p>
           <p id="startup-diagnostic" class="note"></p><p id="action-diagnostic" class="mono"></p>
         </details>
 
       <section id="vault-section" class="vault-page" hidden aria-label="Vault"><span id="vault-section-title" class="sr-only">Vault</span>
-        <header class="vault-intro"><h1 id="vault-heading" tabindex="-1">Vault</h1></header>
+        <header class="vault-intro"><h1 class="workflow-title" id="vault-heading" tabindex="-1">Vault</h1></header>
         <p id="vault-empty" class="note" role="status"></p><div id="vault-empty-actions"></div>
         <div id="vault-panel" hidden>
           <div class="vault-state"><div><h2 id="vault-phase"></h2><p id="vault-ready-at"></p></div><p id="vault-deadline" class="deadline"></p><p id="vault-summary"></p></div>
           <section id="vault-contents" class="vault-contents" tabindex="0" aria-label="Proposed changes"><h2 class="sr-only">Your proposed changes</h2><ul id="vault-changes" class="change-list"></ul>
-            <div id="vault-settings-comparison" class="table-scroll" hidden><table class="settings-comparison"><caption>Timing changes</caption><thead><tr><th>Setting</th><th>Active</th><th>Proposed</th></tr></thead><tbody id="vault-settings-rows"></tbody></table></div>
+            <div id="vault-settings-comparison" class="table-scroll" hidden><table class="change-comparison"><caption>Timing changes</caption><thead><tr><th>Setting</th><th>Active</th><th>Proposed</th></tr></thead><tbody id="vault-settings-rows"></tbody></table></div>
             <section id="vault-destination-review" hidden><ul id="vault-destination-items" class="batch-items"></ul></section>
             <p id="vault-impact" class="note"></p><details class="technical-review"><summary>Technical details</summary><pre id="vault-review"></pre></details>
           </section>
-          <div class="vault-protection"><div id="vault-protection-actions" class="actions"><button id="confirm-policy" disabled>Confirm change</button><button id="return-to-sites" type="button" class="secondary">Back to sites</button><button id="cancel-policy" class="text-button destructive">Cancel change</button></div></div>
+          <div class="workflow-footer"><div id="vault-protection-actions" class="actions"><button id="confirm-policy" disabled>Confirm change</button><button id="return-to-sites" type="button" class="secondary">Back to sites</button><button id="cancel-policy" class="text-button destructive">Cancel change</button></div></div>
         </div>
       </section>
 
@@ -412,18 +412,18 @@
     <div id="pin-chooser" popover="auto" role="dialog" aria-labelledby="pin-chooser-title">
     <h3 id="pin-chooser-title"></h3><div id="pin-chooser-pages"></div>
     <details id="pin-service-entry-points" hidden><summary>Service entry points</summary><div id="pin-service-pages"></div></details>
-    <p id="pin-folder-note" class="note" hidden>Manage these pages in Firefox bookmarks.</p><p id="pin-folder-error" class="note" role="alert"></p><button id="retry-folder-icon" type="button" class="text-button" hidden>Retry</button><button id="edit-folder-icon" type="button" class="text-button" hidden>Choose folder icon</button><button id="edit-pin-pages" type="button" class="text-button">Edit pages</button>
+    <p id="pin-folder-note" class="note" hidden>Manage these pages in Firefox bookmarks.</p><p id="pin-folder-error" class="note inline-feedback" data-tone="error" role="alert"></p><button id="retry-folder-icon" type="button" class="text-button" hidden>Retry</button><button id="edit-folder-icon" type="button" class="text-button" hidden>Choose folder icon</button><button id="edit-pin-pages" type="button" class="text-button">Edit pages</button>
   </div>
 
     <dialog id="bookmark-editor" class="dialog-large" hidden aria-labelledby="bookmark-editor-title">
     <h2 id="bookmark-editor-title" tabindex="-1">Edit pins and pages</h2>
     <label>Site<select id="bookmark-parent"></select></label>
     <div class="actions"><button id="pin-bookmark-parent" type="button" class="text-button">Pin site</button><span class="note">Pin changes save separately.</span></div>
-    <label>Shortcut name<input id="bookmark-label" maxlength="100"></label><div class="actions"><button type="button" id="save-bookmark-label" class="secondary compact">Save shortcut name</button><button type="button" id="pin-up" class="text-button">Move pin earlier</button><button type="button" id="pin-down" class="text-button">Move pin later</button></div><p id="bookmark-label-status" class="note" role="status"></p><p id="bookmark-parent-note" class="note"></p>
+    <label>Shortcut name<input id="bookmark-label" maxlength="100"></label><div class="actions"><button type="button" id="save-bookmark-label" class="secondary compact">Save shortcut name</button><button type="button" id="pin-up" class="text-button">Move pin earlier</button><button type="button" id="pin-down" class="text-button">Move pin later</button></div><p id="bookmark-label-status" class="note inline-feedback" role="status"></p><p id="bookmark-parent-note" class="note"></p>
     <details id="bookmark-service-entry-points"><summary>Open normal service entry points</summary><div id="bookmark-service-pages" class="actions"></div></details>
     <ol id="bookmark-pages"></ol><p id="bookmark-empty" class="note" hidden>No saved pages. Saving restores this site&#39;s normal entry points.</p>
     <button id="add-bookmark-page" type="button" class="secondary compact">Add page</button>
-    <p id="bookmark-status" class="note" role="status"></p>
+    <p id="bookmark-status" class="note inline-feedback" role="status"></p>
     <button id="review-bookmark-conflict" type="button" class="secondary compact" hidden>Review newer saved version</button>
     <section id="bookmark-conflict-review" hidden><h3>Newer saved pages</h3><pre id="bookmark-latest"></pre><p class="note">Your editable pages above will replace this site&#39;s reviewed list. Other sites are preserved.</p><button id="save-reviewed-bookmarks" type="button" class="secondary">Save my pages over this reviewed version</button></section>
     <div class="actions dialog-actions bookmark-editor-actions"><button id="save-bookmarks" type="button">Save pages</button><button id="cancel-bookmarks" type="button" class="secondary">Cancel</button></div>
@@ -431,11 +431,11 @@
 
   <dialog id="bookmark-sync-dialog" class="dialog-large" hidden aria-labelledby="bookmark-sync-heading">
 <div class="section-heading"><h2 id="bookmark-sync-heading" tabindex="-1">Firefox bookmarks</h2></div>
-<p id="bookmark-sync-status" role="status"></p><p>Firefox toolbar bookmarks and Atlas pins stay in sync. Folder contents are managed in Firefox.</p><p class="note">Bookmarks never change site access rules.</p>
+<p id="bookmark-sync-status" class="inline-feedback" role="status"></p><p>Firefox toolbar bookmarks and Atlas pins stay in sync. Folder contents are managed in Firefox.</p><p class="note">Bookmarks never change site access rules.</p>
 <p class="note">Unpinning a site deletes its synchronized toolbar bookmarks. Folders are displayed without changing their contents.</p>
 <button id="grant-bookmark-permission" type="button">Connect Firefox bookmarks</button>
-<section id="sync-comparison" hidden><h3>Choose the copy to keep</h3><p>Both copies are shown below. Choosing one replaces the connected copy with these values; access rules are unchanged.</p><div class="columns"><section><h4>Atlas</h4><ul id="sync-local-groups"></ul><button type="button" data-sync-side="ATLAS">Keep these Atlas shortcuts</button></section><section><h4>Firefox</h4><ul id="sync-remote-groups"></ul><button type="button" data-sync-side="FIREFOX">Keep these Firefox bookmarks</button></section></div></section>
-<div class="actions dialog-actions"><button id="close-bookmark-sync" class="secondary" type="button">Close</button><button id="compare-bookmark-sync" type="button" hidden>Compare conflicting changes</button><button id="retry-bookmark-sync" type="button" hidden>Retry sync</button><button id="disconnect-bookmark-sync" type="button" class="text-button" hidden>Disconnect, keeping both copies</button></div><p id="sync-ongoing-warnings" class="note"></p><p id="bookmark-sync-feedback" role="status"></p>
+<section id="sync-comparison" hidden><h3>Choose the copy to keep</h3><p>Both copies are shown below. Choosing one replaces the connected copy with these values; access rules are unchanged.</p><div class="columns"><section><h4>Atlas</h4><ul id="sync-local-groups"></ul><button type="button" class="secondary" data-sync-side="ATLAS">Keep these Atlas shortcuts</button></section><section><h4>Firefox</h4><ul id="sync-remote-groups"></ul><button type="button" class="secondary" data-sync-side="FIREFOX">Keep these Firefox bookmarks</button></section></div></section>
+<div class="actions dialog-actions"><button id="close-bookmark-sync" class="secondary" type="button">Close</button><button id="compare-bookmark-sync" type="button" hidden>Compare conflicting changes</button><button id="retry-bookmark-sync" type="button" hidden>Retry sync</button><button id="disconnect-bookmark-sync" type="button" class="text-button" hidden>Disconnect, keeping both copies</button></div><p id="sync-ongoing-warnings" class="note"></p><p id="bookmark-sync-feedback" class="inline-feedback" role="status"></p>
 </dialog>
 
 </body>

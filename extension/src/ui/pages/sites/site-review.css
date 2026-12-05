@@ -140,8 +140,6 @@
 
 .review-intro { margin-bottom: 24px; }
 
-.review-intro h1 { font-size: 40px; line-height: 1.15; margin: 0 0 12px; }
-
 /* Navigation focuses this heading after the page changes. */
 #draft-review-title:focus { outline: none; }
 
@@ -151,21 +149,10 @@
 
 #destination-draft-items { overflow: visible; padding: 0; }
 
-.review-actions { border-top: 1px solid var(--border); padding-top: 20px; margin-top: 20px; }
-
-.review-actions .actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin: 16px 0;
-}
-
 .draft-item { display: block; }
 
-.draft-item > .actions { margin: 12px 0 0; gap: 14px; }
+.draft-item > .actions { margin: var(--space-3) 0 0; gap: var(--space-3); }
 
-@media (max-width: 550px) {
-  .review-actions .actions > button { flex: 1 1 auto; }
-}
+#destination-draft-items > li:last-child { border-bottom: 0; }
 
 #destination-draft-status:empty { display: none; }

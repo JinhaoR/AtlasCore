@@ -4,6 +4,7 @@ import { searchDestinationTargets, type DestinationEntry, type DestinationSearch
 import { presentationView } from '../../presentation/presentation-client.js';
 import { hasCommittedCollection } from '../../app/data-view.js';
 import { within, setAttribute, setProperty } from '../../dom.js';
+import { siteResultCopy } from '../../components/search-results.js';
 import { icon } from '../../components/icon/icon.js';
 
 export function initializeHomeSearch(root: HTMLElement, options: {
@@ -35,17 +36,14 @@ export function initializeHomeSearch(root: HTMLElement, options: {
           // The combobox keeps one keyboard focus; arrows select its active descendant.
           button.tabIndex = -1;
           button.addEventListener('mousedown', (event) => { event.preventDefault(); });
-          const copy = document.createElement('span'); copy.className = 'result-copy';
-          const label = document.createElement('strong'); setProperty(label, 'textContent', entry.label);
-          const host = document.createElement('small'); setProperty(host, 'textContent', hostname);
-          copy.append(label, host); button.append(copy, icon('arrow'));
+          button.append(siteResultCopy(entry.label, hostname), icon('arrow'));
           const action = () => { searchOpen = false; renderSearch(); options.open(`https://${hostname}/`); };
           searchActions.push(action); button.addEventListener('click', () => { if (!button.disabled) action(); });
           return button;
         }));
         if (searching) for (const category of homeCatalog.filter(c => c.members.length && searchInput.value.toLowerCase().trim().split(/\s+/).every(w => c.label.toLowerCase().includes(w)))) {
           const button = document.createElement('button'); button.type = 'button'; button.id = `search-result-${searchActions.length}`; button.tabIndex = -1;
-          button.className = "search-category"; button.setAttribute("role","option"); button.textContent = `${category.label} ? Category`;
+          button.className = "search-category"; button.setAttribute("role","option"); button.textContent = `${category.label} · Category`;
           const action = () => { searchOpen = false; options.chooseCategory(category.key); };
           searchActions.push(action); button.addEventListener('mousedown', e => e.preventDefault());
           button.addEventListener('click', () => { if (!button.disabled) action(); }); element('search-results').append(button);

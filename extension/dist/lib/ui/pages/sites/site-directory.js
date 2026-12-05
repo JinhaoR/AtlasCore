@@ -8,6 +8,7 @@ import { readDestinationUsage, usagePreferencesKey } from '../../destinations/de
 import { emptySitesPosition } from '../../app/navigation-state.js';
 import { collectionPresentation } from '../../app/data-view.js';
 import { directoryCategories, directoryView, matchesSite } from './directory-model.js';
+import { siteResultCopy } from '../../components/search-results.js';
 import { createSiteRows } from './site-row.js';
 import { createCategoryGrid } from './category-grid.js';
 export function createSiteDirectory(root, options, workflow, view, actions, page) {
@@ -74,7 +75,10 @@ export function createSiteDirectory(root, options, workflow, view, actions, page
             const button = (label, action, wrap) => {
                 const node = document.createElement('button');
                 node.type = 'button';
-                node.textContent = label;
+                if (typeof label === 'string')
+                    node.textContent = label;
+                else
+                    node.append(label);
                 node.addEventListener('click', action);
                 node.disabled = !ready;
                 node.className = 'directory-result';
@@ -83,7 +87,7 @@ export function createSiteDirectory(root, options, workflow, view, actions, page
             for (const category of matchingCategories)
                 button(`${category.label} · ${category.count} sites`, () => { input('sites-search').value = ''; chooseCategory(category.key); remember(); }, node => categoryItem(node, category.key, category.label));
             for (const entry of matches.slice(0, 12))
-                button(`${entry.label} · ${entry.hostname}`, () => openSite(destinationId(entry)), node => siteItem(node, destinationId(entry), entry.label));
+                button(siteResultCopy(entry.label, entry.hostname), () => openSite(destinationId(entry)), node => siteItem(node, destinationId(entry), entry.label));
             if (matches.length)
                 button(`View all ${matches.length} results`, () => chooseDirectory('all'));
             else {

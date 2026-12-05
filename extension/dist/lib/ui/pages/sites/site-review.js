@@ -79,7 +79,7 @@ export function createSiteReview(root, problemRoot, options, workflow, editor, v
                     const removeRule = document.createElement('button');
                     removeRule.type = 'button';
                     removeRule.textContent = 'Stage removal';
-                    removeRule.className = 'text-button';
+                    removeRule.className = 'text-button destructive';
                     removeRule.dataset.draftAction = 'REMOVE_RULE';
                     removeRule.addEventListener('click', () => void stageRemoval(change.id));
                     actions.append(edit, remove, removeRule);

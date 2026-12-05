@@ -72,7 +72,7 @@ export function createSiteReview(root: HTMLElement, problemRoot: HTMLElement, op
           edit.addEventListener('click', () => begin(change.id));
           const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Remove from draft'; remove.className = 'text-button destructive'; remove.dataset.draftAction = 'REMOVE';
           remove.addEventListener('click', () => { if (session?.value.draft) void session.setDraft(unstageDestination(session.value.draft, change.id)); });
-          const removeRule = document.createElement('button'); removeRule.type = 'button'; removeRule.textContent = 'Stage removal'; removeRule.className = 'text-button'; removeRule.dataset.draftAction = 'REMOVE_RULE';
+          const removeRule = document.createElement('button'); removeRule.type = 'button'; removeRule.textContent = 'Stage removal'; removeRule.className = 'text-button destructive'; removeRule.dataset.draftAction = 'REMOVE_RULE';
           removeRule.addEventListener('click', () => void stageRemoval(change.id));
           actions.append(edit, remove, removeRule); node.append(content, actions);
           row = { node, content, edit, removeRule, key: '' }; draftRows.set(change.id, row);
