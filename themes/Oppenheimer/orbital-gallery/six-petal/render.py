@@ -38,8 +38,8 @@ ORBITS = np.array([
 ])
 
 
-def bake_surface(dest):
-    source = (HERE / "surface.glsl").read_text(encoding="utf-8")
+def bake_surface(dest, shader_path=HERE / "surface.glsl"):
+    source = shader_path.read_text(encoding="utf-8")
     constants = dict(EDGE_LOW=EDGE_LOW, EDGE_HIGH=EDGE_HIGH, FRONT_TAU=FRONT_TAU,
                      BACK_TAU=BACK_TAU, BODY_TAU=BODY_TAU)
     shader = "\n".join(f"#define {key} {value}" for key, value in constants.items()) + "\n" + source
