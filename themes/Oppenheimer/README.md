@@ -1,6 +1,8 @@
 # Oppenheimer
 
-The current [six-petal comparison](orbital-gallery/six-petal/index.html) shows the
+The [static six-petal material comparison](orbital-gallery/six-petal/material/comparison.png)
+shows the current surface beside the proposed luminous field. The
+[earlier motion comparison](orbital-gallery/six-petal/index.html) shows the
 translucent orbital alone, with moving points, and with short trails. The
 [orbital sculpture gallery](orbital-gallery/index.html) contains the ten forms
 and the [earlier field materials](orbital-gallery/material-comparison.mp4).

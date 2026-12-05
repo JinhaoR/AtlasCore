@@ -2,10 +2,16 @@
 vec3 screen = 1.09 * (uv.x * horizontal + uv.y * vertical);
 vec3 light = vec3(0.);
 float transmission = 1.;
+float previousWall = 0., peak = 0.;
+vec3 tangentLight = vec3(0.);
+const float boundary = .5 * (EDGE_LOW + EDGE_HIGH);
 const float stepSize = .01025;
 for (int i = 0; i < 232; i++) {
     vec3 p = screen + eye * (1.18 - float(i) * stepSize);
     float d = density(p);
+    float wall = smoothstep(boundary-.032, boundary+.032, d);
+    float crossed = abs(wall-previousWall);
+    previousWall = wall;
     if (d < .012) continue;
 
     float r = length(p);
@@ -33,15 +39,26 @@ for (int i = 0; i < 232; i++) {
     float ribbon = exp(-ribbonOffset*ribbonOffset);
     float silk = noiseAt(vec3(fan*.54 + .23, .017*along + .45, .076*p.y + .31));
     float seam = pow(smoothstep(.33,.90,silk), 2.);
-    float inward = exp(-9.*(along-.38)*(along-.38));
+    float inward = exp(-12.*(along-.30)*(along-.30));
     float core = pow(d, 1.7) * (.10 + .90*pocket) * (.27 + .73*inward);
     vec3 source = body * mix(dusk, tint, smoothstep(.2,.8,d)) * .73;
-    source += core * (1.2 + 5.8*ribbon + 1.2*seam)
+    source += core * (.95 + 5.4*ribbon + 1.2*seam)
             * mix(tint, pearl, .60*ribbon*inward) * (.48 + 1.8*warm);
+    float rootOffset = (along-.32)/.19;
+    float gathered = exp(-rootOffset*rootOffset) * ribbon*ribbon * d * (.4 + .6*pocket);
+    source += gathered * (.7 + 13.*warm*warm) * mix(pearl, vec3(1.,.945,.81), warm);
+
+    // Radial optical striations on the front and back folds are continuous in
+    // azimuth. Their bend and spacing vary along each petal.
+    float bearing = atan(p.y, across + .00001);
+    float twist = bearing + .38*along + .11*sin(5.*along + 2.*bearing);
+    vec3 silkUV = vec3(.61*cos(twist), .61*sin(twist), .13*along) + vec3(.17,.61,.28);
+    float strand = smoothstep(.55,.88,noiseAt(silkUV));
+    light += transmission * crossed * strand * (.008 + .045*pocket + .075*ribbon)
+           * mix(tint, pearl, .40);
 
     // At a grazing angle the eye sees a longer path through the thin luminous veil.
     // A broad shoulder and a finer fold share the clean material's boundary density.
-    float boundary = .5 * (EDGE_LOW + EDGE_HIGH);
     float offset = (d - boundary) / (EDGE_HIGH - EDGE_LOW);
     float shoulder = exp(-2.*offset*offset);
     if (shoulder > .008) {
@@ -54,13 +71,22 @@ for (int i = 0; i < 232; i++) {
         float fineFold = noiseAt(flow*vec3(.22,.37,.26) + .23);
         float veil = shoulder * (.06 + .57*grazing);
         float lip = exp(-48.*offset*offset) * grazing;
-        float edgeLight = .18 + .65*pocket + .52*ribbon + .36*inward;
+        float side = smoothstep(-.30,.35, across + .11*sin(4.*along + .6));
+        float edgeLight = (.18 + .60*pocket + .48*ribbon + .60*inward) * (.29 + .71*side);
         source += edgeLight * (.61 + .55*fineFold + .38*seam)
                 * (veil*tint + 4.0*lip*mix(tint,pearl,.47));
+        if (d > peak) {
+            tangentLight = transmission * edgeLight * (.24 + .13*strand)
+                         * mix(tint, pearl, .68);
+        }
     }
+    peak = max(peak,d);
 
     float tau = stepSize * (.13*d + 1.62*body + .32*core);
     light += transmission * source * stepSize;
     transmission *= exp(-tau);
 }
+// A narrow grazing caustic catches only selected parts of the silhouette.
+float tangentOffset = (peak-boundary)/.017;
+light += tangentLight * exp(-tangentOffset*tangentOffset);
 pixel = vec4(transmission*plate() + (1.-exp(-light)), 1.);

@@ -1,6 +1,6 @@
 # Orbital sculpture gallery
 
-[Open the six-petal material comparison](six-petal/index.html) to judge the fixed translucent orbital alone, with moving points, and with short trails.
+[Compare the two six-petal materials](six-petal/material/comparison.png) at the same fixed pose. The [earlier motion study](six-petal/index.html) compares moving points and short trails.
 
 [Compare the fixed-camera geometry study](geometry-study/README.md) for all ten preferred views, the proposed loop, and the handoffs worth keeping or cutting.
 

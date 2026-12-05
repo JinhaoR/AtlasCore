@@ -1,4 +1,4 @@
-"""Export the static A/B proof. A is the approved particle-free still."""
+"""Export the static A/B proof. A is the existing particle-free still."""
 from pathlib import Path
 import sys
 import tempfile

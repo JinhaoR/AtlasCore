@@ -1,5 +1,14 @@
 # Six petals in transmission
 
+## Static material comparison
+
+[Compare A and B at the same scale](material/comparison.png) or [open B at 720 px](material/field.png).
+A is the existing particle-free still. In B, two diagonal petals concentrate amber light toward their inner ends. Look through the upper-left petal for the faint engraved arc and the rim of the petal behind it. The glow comes from a filtered copy of the brightest parts of the field.
+
+The [field shader](material/field.glsl) uses the same density volume and fixed camera as A. To regenerate the static proof, run `python -B themes/Oppenheimer/orbital-gallery/six-petal/material/compare.py` from the repository root.
+
+## Earlier motion comparison
+
 [Open the comparison](index.html) and switch between A, B and C while it plays. All three are in one film, so switching views preserves the position of every point. The [720 px still](orbital.png) lets you inspect the six petals and their overlaps on their own.
 
 | View | What to watch |
