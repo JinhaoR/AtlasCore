@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { initializeSites } from '../../dist/lib/ui/sites.js';
-import { openDraftRepository } from '../../dist/lib/ui/draft-storage.js';
+import { initializeSites } from '../../dist/lib/ui/pages/sites/sites-page.js';
+import { openDraftRepository } from '../../dist/lib/ui/destinations/draft-storage.js';
 import { fixture } from './fixture.mjs';
 
 export const metadataKey = 'atlas-destinations-v1';
 export const original = { id: 'host:root.example', label: 'Original', category: 'Your destinations', primaryHostname: 'root.example', hostnames: ['root.example'] };
 export class Node {
+  constructor(tag = '') { this.tag = tag; }
+  classList = { add: name => { this.className = [this.className, name].filter(Boolean).join(' '); } };
   value = ''; checked = false; hidden = false; disabled = false; ownText = ''; dataset = {}; children = []; attrs = {}; listeners = {};
   get textContent() { return this.ownText + this.children.map(node => node.textContent).join(''); }
   set textContent(value) { this.replaceChildren(); this.ownText = String(value); }
@@ -20,6 +22,14 @@ export class Node {
   remove() { if (this.parentElement) this.parentElement.children = this.parentElement.children.filter(n => n !== this); this.parentElement = null; }
   insertBefore(node, before) { node.remove(); node.parentElement = this; this.children.splice(before === null ? this.children.length : this.children.indexOf(before), 0, node); }
   replaceChildren(...nodes) { for (const child of [...this.children]) child.remove(); this.append(...nodes); }
+  querySelector(selector) {
+    for (const child of this.children) {
+      if (child.tag === selector || selector.startsWith('.') && child.className?.split(' ').includes(selector.slice(1))) return child;
+      const nested = child.querySelector(selector);
+      if (nested) return nested;
+    }
+    return null;
+  }
   querySelectorAll(selector) { return selector === '.site-row' ? this.children.map(row => row.children[0]) : []; }
   matches(selector) { return selector === ':popover-open' && !!this.popoverOpen; }
   showPopover() { this.popoverOpen = true; }
@@ -31,8 +41,19 @@ export class Node {
 export function dom(t, saved = new Map([[metadataKey, JSON.stringify({ version: 1, destinations: [original], pending: null })]])) {
   const previous = Object.fromEntries(['document', 'window', 'localStorage', 'matchMedia'].map(name => [name, globalThis[name]]));
   const nodes = new Map();
-  const el = id => { if (!nodes.has(id)) nodes.set(id, new Node()); return nodes.get(id); };
-  globalThis.document = { getElementById: el, createElement: () => new Node() };
+  const el = id => {
+    if (!nodes.has(id)) {
+      const node = new Node();
+      node.id = id;
+      const findChild = node.querySelector.bind(node);
+      node.querySelector = selector => selector.startsWith('#') ? el(selector.slice(1)) : findChild(selector);
+      nodes.set(id, node);
+    }
+    return nodes.get(id);
+  };
+  globalThis.document = Object.assign(new Node('document'), {
+    getElementById: el, createElement: tag => new Node(tag), createElementNS: (_namespace, tag) => new Node(tag),
+  });
   globalThis.window = { innerWidth: 1200, innerHeight: 800, confirm: () => true, listeners: {}, addEventListener(type, callback) { (this.listeners[type] ??= []).push(callback); } };
   globalThis.matchMedia = () => ({ matches: false });
   let mode = 'OK', writes = 0;
@@ -64,7 +85,7 @@ export async function sitesFixture(t, options = {}) {
       }
       return context.firefox.send(command);
     }, vault() {}, changed() {}, feedback: (message, tone) => feedback.push({ message, tone }) };
-  const sites = initializeSites(settings); await sites.initialized; sites.render(true);
+  const sites = initializeSites(d.el('sites-section'), settings); await sites.initialized; sites.render(true);
   const edit = (id = original.id) => { sites.render(true); d.el('sites-list').children.find(n => n.dataset.destinationId === id).children[1].click(); d.el('edit-site').fire('click'); };
   const flush = async (target = sites) => { for (let i = 0; i < 12; i++) { await target.refresh(); await target.idle(); await context.adapter.whenIdle(); await new Promise(resolve => setImmediate(resolve)); } };
   const stage = async () => { d.el('site-form').fire('submit'); await flush(); sites.render(true); };

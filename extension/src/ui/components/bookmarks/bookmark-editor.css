@@ -1,0 +1,34 @@
+#bookmark-editor h2 { margin-top: 0; }
+
+#bookmark-pages { padding: 0; list-style: none; }
+
+.bookmark-edit-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: 10px 16px;
+  padding-block: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.bookmark-row-actions { grid-column: 1 / -1; display: flex; gap: 16px; }
+
+.bookmark-row-actions button { font-size: 14px; }
+
+.bookmark-editor-actions {
+  position: sticky;
+  bottom: calc(0px - var(--dialog-padding));
+  margin: var(--space-3) calc(0px - var(--dialog-padding)) calc(0px - var(--dialog-padding));
+  padding: var(--space-4) var(--dialog-padding);
+  background: var(--page);
+}
+
+#bookmark-latest {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+@media (max-width: 600px) {
+  .bookmark-edit-row { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fixture, deferred } from './support/fixture.mjs';
-import { accessContextCopy } from '../dist/lib/ui/presentation.js';
+import { accessContextCopy } from '../dist/lib/ui/app/presentation.js';
 
 const context = (f, tabId) => f.adapter.view().contexts.find(c => c.tabId === tabId);
 

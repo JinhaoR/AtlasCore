@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  // src/ui/navigation-state.ts
+  // src/ui/app/navigation-state.ts
   function atlasPage(value) {
     return ["home", "sites", "settings", "vault", "access"].includes(value) ? value : null;
   }

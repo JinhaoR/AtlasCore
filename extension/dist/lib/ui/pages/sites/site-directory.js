@@ -1,0 +1,188 @@
+import { evaluateMany } from '@atlas/core';
+import { within, setProperty, setAttribute, reconcileChildren } from '../../dom.js';
+import { destinationId } from '../../presentation/home-model.js';
+import { policyDestinationIndex } from '../../destinations/destinations.js';
+import { categoryKey } from '../../destinations/categories.js';
+import { orderCategories } from '../../presentation/category-order.js';
+import { readDestinationUsage, usagePreferencesKey } from '../../destinations/destination-usage.js';
+import { emptySitesPosition } from '../../app/navigation-state.js';
+import { collectionPresentation } from '../../app/data-view.js';
+import { directoryCategories, directoryView, matchesSite } from './directory-model.js';
+import { createSiteRows } from './site-row.js';
+import { createCategoryGrid } from './category-grid.js';
+export function createSiteDirectory(root, options, workflow, view, actions, page) {
+    const element = within(root), input = (id) => element(id);
+    const text = (id, value) => setProperty(element(id), 'textContent', value);
+    const json = JSON.stringify;
+    const { openSite } = page;
+    const { siteItem, categoryItem } = actions;
+    const rows = createSiteRows(element('sites-list'), options, openSite, siteItem);
+    const position = options.position ?? emptySitesPosition();
+    let restoredList = false;
+    let directory = directoryView(options.initialDirectory), searchFocused = false, suggestionKey = '';
+    const renderCategories = createCategoryGrid(element('sites-categories'), chooseCategory, options.reorderCategory, categoryItem);
+    let entriesKey = '', savedEntries = [];
+    // Display-only projection, invalidated with the collection's policy/metadata key.
+    // Opening or changing a destination still requires the controller.
+    let savedOutcomes = new Map();
+    function chooseDirectory(value, record = true) {
+        if (directory === directoryView(value) && !searchFocused)
+            return;
+        directory = directoryView(value);
+        searchFocused = false;
+        element('sites-list').scrollTop = 0;
+        if (record)
+            options.directoryChanged?.();
+        options.changed();
+    }
+    function chooseCategory(key) {
+        const next = 'category:' + key;
+        chooseDirectory(next);
+        queueMicrotask(() => {
+            if (directory === next && !root.hidden)
+                element('sites-directory-title').focus({ preventScroll: true });
+        });
+    }
+    setProperty(input('sites-search'), 'value', position.search);
+    setProperty(element('sites-filter'), 'value', position.filter);
+    const navigation = () => ({ selection: view.selection, search: input('sites-search').value,
+        filter: element('sites-filter').value, scroll: element('sites-list').scrollTop ?? 0 });
+    const remember = () => options.positionChanged?.(navigation());
+    const entries = () => {
+        const policy = page.display()?.policy;
+        const key = json([policy, workflow.preferences.destinations, options.pins()]);
+        if (key !== entriesKey) {
+            entriesKey = key;
+            savedEntries = policy ? policyDestinationIndex(policy, workflow.preferences.destinations, options.pins()) : [];
+            const hosts = [...new Set(savedEntries.flatMap(entry => entry.hostnames))];
+            const decisions = evaluateMany(hosts, policy);
+            savedOutcomes = new Map(hosts.map((host, index) => [host, decisions[index].outcome]));
+        }
+        return savedEntries;
+    };
+    const classification = (entry) => {
+        const outcomes = new Set(entry.hostnames.map(hostname => savedOutcomes.get(hostname)));
+        return outcomes.size > 1 ? 'MIXED' : outcomes.has('DENY') ? 'BLACKLIST' : outcomes.has('ALLOW') ? 'WHITELIST' : 'GREYLIST';
+    };
+    function renderSuggestions(matches, categories, query, ready) {
+        const panel = element('sites-search-results');
+        const matchingCategories = query ? categories.filter(c => query.toLowerCase().split(/\s+/).every(w => c.label.toLowerCase().includes(w))) : [];
+        const key = json([query, matches, matchingCategories, ready]);
+        if (key !== suggestionKey) {
+            suggestionKey = key;
+            const nodes = [];
+            const button = (label, action, wrap) => {
+                const node = document.createElement('button');
+                node.type = 'button';
+                node.textContent = label;
+                node.addEventListener('click', action);
+                node.disabled = !ready;
+                node.className = 'directory-result';
+                nodes.push(wrap ? wrap(node) : node);
+            };
+            for (const category of matchingCategories)
+                button(`${category.label} · ${category.count} sites`, () => { input('sites-search').value = ''; chooseCategory(category.key); remember(); }, node => categoryItem(node, category.key, category.label));
+            for (const entry of matches.slice(0, 12))
+                button(`${entry.label} · ${entry.hostname}`, () => openSite(destinationId(entry)), node => siteItem(node, destinationId(entry), entry.label));
+            if (matches.length)
+                button(`View all ${matches.length} results`, () => chooseDirectory('all'));
+            else {
+                const message = document.createElement('p');
+                message.className = 'note';
+                message.textContent = ready ? 'No matching sites. Add a site to prepare new access rules.' : 'Sites cannot be verified right now.';
+                nodes.push(message);
+            }
+            reconcileChildren(panel, nodes);
+        }
+        setProperty(panel, 'hidden', !searchFocused || !query);
+        setAttribute(input('sites-search'), 'aria-expanded', String(searchFocused && !!query));
+    }
+    function render(ready, controller) {
+        const display = page.display(), session = workflow.session;
+        const all = entries(), query = input('sites-search').value.trim(), filter = element('sites-filter').value;
+        const allowedByFilter = all.filter(entry => (filter === 'ALL' || classification(entry) === filter
+            || filter === 'WHITELIST' && entry.hostnames.some(host => savedOutcomes.get(host) === 'ALLOW')
+            || filter === 'BLACKLIST' && entry.hostnames.some(host => savedOutcomes.get(host) === 'DENY')));
+        const matches = allowedByFilter.filter(entry => matchesSite(entry, query));
+        const visible = directory?.startsWith('category:') ? allowedByFilter.filter(entry => categoryKey(entry.category || 'Uncategorized') === directory.slice(9)) : matches;
+        let usage = {};
+        try {
+            usage = readDestinationUsage(JSON.parse(localStorage.getItem(usagePreferencesKey) ?? 'null'));
+        }
+        catch { /* No usage is not missing authority. */ }
+        const categories = orderCategories(directoryCategories(allowedByFilter), options.categoryOrderMode?.() ?? 'custom', options.categoryOrder?.() ?? [], allowedByFilter, usage, Date.now());
+        renderCategories(categories.map(category => ({ ...category, icon: options.categoryIcon?.(category.key, category.label) ?? 'category' })), null, options.canMoveCategories?.() ?? false);
+        setProperty(element('sites-categories'), 'hidden', directory !== null);
+        setProperty(element('sites-category-order-label'), 'hidden', directory !== null);
+        setProperty(element('sites-list'), 'hidden', directory === null);
+        setAttribute(element('sites-categories-back'), 'aria-pressed', String(directory === null));
+        setAttribute(element('sites-show-all'), 'aria-pressed', String(directory === 'all'));
+        text('sites-directory-title', directory?.startsWith('category:') ? categories.find(c => c.key === directory.slice(9))?.label ?? 'Category' : directory === 'all' ? 'All sites' : 'Categories');
+        renderSuggestions(matches, categories, query, ready);
+        const phase = collectionPresentation(controller, all.length, options.attempted?.() === true || controller != null, display != null);
+        setProperty(root.dataset, 'phase', phase.phase);
+        setProperty(element('sites-recovery'), 'hidden', phase.phase !== 'UNAVAILABLE');
+        text('sites-status', phase.phase === 'READY' || phase.phase === 'EMPTY' ? `${all.length} sites` : phase.message);
+        const marked = new Set(session?.value.draft?.changes.map(change => change.id));
+        rows.render(all, visible, display?.policy, marked, classification, ready);
+        if (!restoredList && all.length && !root.hidden) {
+            element('sites-list').scrollTop = position.scroll;
+            restoredList = true;
+        }
+        setProperty(element('sites-empty'), 'hidden', (directory === null ? categories.length : visible.length) !== 0 || phase.phase === 'LOADING' || phase.phase === 'UNAVAILABLE');
+        return all;
+    }
+    for (const id of ['sites-search', 'sites-filter'])
+        element(id).addEventListener('input', () => { searchFocused = true; page.render(options.canEdit()); remember(); });
+    element('sites-search').addEventListener('focus', () => { searchFocused = true; page.render(options.canEdit()); });
+    element('sites-categories-back').addEventListener('click', () => { chooseDirectory(null); });
+    element('sites-show-all').addEventListener('click', () => { chooseDirectory('all'); });
+    const searchKey = (event) => {
+        const panel = element('sites-search-results');
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            searchFocused = false;
+            panel.hidden = true;
+            input('sites-search').focus();
+            searchFocused = false;
+            panel.hidden = true;
+            setAttribute(input('sites-search'), 'aria-expanded', 'false');
+            return;
+        }
+        if (panel.hidden || !['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key))
+            return;
+        const buttons = [...panel.querySelectorAll('.directory-result:not(:disabled)')];
+        if (!buttons.length)
+            return;
+        if (event.key === 'Enter' && document.activeElement === input('sites-search')) {
+            event.preventDefault();
+            buttons[0].click();
+            return;
+        }
+        if (event.key !== 'Enter') {
+            event.preventDefault();
+            const index = buttons.indexOf(document.activeElement);
+            buttons[(index + (event.key === 'ArrowDown' ? 1 : buttons.length - 1)) % buttons.length].focus();
+        }
+    };
+    input('sites-search').addEventListener('keydown', searchKey);
+    element('sites-search-results').addEventListener('keydown', searchKey);
+    window.addEventListener('pointerdown', event => {
+        const target = event.target;
+        if (!element('directory-actions').contains(target) && target !== input('sites-search') && !element('sites-search-results').contains(target)) {
+            searchFocused = false;
+            element('sites-search-results').hidden = true;
+            setAttribute(input('sites-search'), 'aria-expanded', 'false');
+        }
+    });
+    element('sites-list').addEventListener('scroll', remember, { passive: true });
+    return { entries, render, chooseCategory, navigation, remember,
+        directory: () => directory, search: () => input('sites-search').value,
+        restoreDirectory(value) { directory = directoryView(value); },
+        leave() { searchFocused = false; },
+        focusSelection() {
+            const row = [...element('sites-list').querySelectorAll('.site-row')].find(r => r.dataset.destinationId === view.selection);
+            (directory !== null && row ? row : input('sites-search')).focus({ preventScroll: true });
+        },
+        clear: rows.clear, };
+}

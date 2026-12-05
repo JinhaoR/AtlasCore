@@ -8,9 +8,9 @@ import { curatedScopeHosts, curatedScopeKey, curatedScopeRoots, initialCuratedSc
   readCuratedScopeReceipt, planCuratedScopes } from '../dist/lib/presets/curated-scopes.js';
 import { curatedUpgradeKey, initialCuratedReceipt } from '../dist/lib/presets/curated-upgrade.js';
 import { createAdapterHost } from '../dist/lib/background/startup.js';
-import { destinationIndex, policyDestinationIndex, searchDestinationTargets } from '../dist/lib/ui/destinations.js';
-import { destinationId, pinnedDestinations } from '../dist/lib/ui/home-model.js';
-import { draftBaseline, newDestinationDraft, stageDestination, assessDraft, readDestinationDraft } from '../dist/lib/ui/destination-draft.js';
+import { destinationIndex, policyDestinationIndex, searchDestinationTargets } from '../dist/lib/ui/destinations/destinations.js';
+import { destinationId, pinnedDestinations } from '../dist/lib/ui/presentation/home-model.js';
+import { draftBaseline, newDestinationDraft, stageDestination, assessDraft, readDestinationDraft } from '../dist/lib/ui/destinations/destination-draft.js';
 import { configuration } from './support/fixture.mjs';
 
 async function fixture(t, policy = { whitelist: ['kth.se', 'www.physics.kth.se', 'my-custom.example'], blacklist: [] }) {

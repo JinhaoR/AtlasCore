@@ -12,6 +12,8 @@ The All Sites images show the final Phase 2 menu and row highlight in Firefox 16
 
 Keep the latest representative screenshot for each screen and theme here. Replace it when that view changes. Routine test captures belong with the local run in `.tools/`.
 
+The [Add Site labels](ui-ownership-form.png) and [narrow bookmark dialog footer](ui-ownership.png) show the two visible foundation corrections in both themes. The crops are from native Firefox.
+
 ## Settings
 
 These are full-size captures of the same seven panels in an isolated Firefox profile. Select an image to inspect it.

@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  // src/ui/presentation-storage.ts
+  // src/ui/presentation/presentation-storage.ts
   function savePresentation(source, key, value) {
     let storage;
     try {
@@ -36,7 +36,7 @@
     otherWindow: "Another window changed the saved appearance. Your unsaved choice is kept; retry to use it."
   };
 
-  // src/ui/theme.ts
+  // src/ui/theme/theme.ts
   var themeIds = ["parchment", "celestial"];
   var themeKey = "atlas-theme-v1";
   function themeId(value) {

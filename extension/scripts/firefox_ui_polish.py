@@ -1,6 +1,7 @@
 """Measured UI polish; probes exist exclusively in disposable runtime copies."""
 import json, shutil, time
 from pathlib import Path
+from firefox_render_probe import instrument_page_renders
 
 def instrument(source, target):
     shutil.copytree(source,target)
@@ -8,13 +9,10 @@ def instrument(source, target):
     html=target/'ui/index.html'
     html.write_text(html.read_text(encoding='utf8').replace('<head>','<head><script src="ui-polish-probe.js"></script>',1),encoding='utf8')
     js=target/'ui/main.js';code=js.read_text(encoding='utf8')
-    for name,args,next_name in [('renderHome','policy, ready','updateDestinationLayout'),('renderSettings','controller, ready, now','renderHome')]:
-        start=code.index('  function '+name+'('+args+') {')
-        end=code.index('\n  function '+next_name+'(',start)
-        block=code[start:end];tail=block.rfind('  }')
-        block=block[:tail]+'  } finally { (window.__polish.costs.'+name+' ??= []).push(performance.now()-__start); }\n'+block[tail:]
-        block=block.replace('('+args+') {','('+args+') { const __start=performance.now(); try {',1)
-        code=code[:start]+block+code[end:]
+    code = instrument_page_renders(code, {
+        page: '(window.__polish.costs.'+counter+'??=[]).push(performance.now()-started);'
+        for page, counter in [('home', 'renderHome'), ('settings', 'renderSettings')]
+    })
     js.write_text(code,encoding='utf8')
     return target
 

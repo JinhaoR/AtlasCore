@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fixture } from './support/fixture.mjs';
-import { authorityInterruptionCopy } from '../dist/lib/ui/presentation.js';
+import { authorityInterruptionCopy } from '../dist/lib/ui/app/presentation.js';
 
 async function loaded(t) {
   const f = await fixture(t);

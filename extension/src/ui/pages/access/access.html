@@ -1,0 +1,16 @@
+      <section id="access-section" hidden aria-labelledby="access-title">
+        <header class="directory-intro"><h1 id="access-title" tabindex="-1">{{greylistAndJourneys}}</h1></header>
+        <div class="access-grid"><section id="temporary-section" class="access-box" aria-labelledby="temporary-title">
+            <h2 id="temporary-title" tabindex="-1">{{greylist}} <span id="temporary-count" class="access-count"></span></h2>
+            <div class="access-rows" role="region" aria-label="Greylist requests and temporary access" tabindex="0">
+            <ul id="pending-access-list" class="temporary-list"></ul>
+            <p id="temporary-empty" class="note" hidden>{{noTemporaryAccessIsActive}}</p>
+            <p id="temporary-unavailable" class="note" hidden>{{currentAccessCannotBeVerifiedRight}}</p>
+            </div>
+          </section>
+          <section id="home-journeys-section" class="access-box" aria-labelledby="home-journeys-title">
+            <h2 id="home-journeys-title">{{journeys}} <span id="home-journeys-count" class="access-count"></span></h2>
+            <div class="access-rows" role="region" aria-label="Active Journeys" tabindex="0"><ul id="other-journeys" class="temporary-list"></ul><p id="journeys-empty" class="note" hidden>{{noJourneysActive}}</p><p id="journeys-unavailable" class="note" hidden>{{currentJourneysUnavailable}}</p></div>
+          </section>
+          </div>
+      </section>

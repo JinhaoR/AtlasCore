@@ -1,0 +1,95 @@
+.change-list { font-size: 13px; padding-left: 20px; overflow-wrap: anywhere; }
+
+.change-list li { padding: 4px 0; }
+
+.settings-comparison { font: 13px/1.6 system-ui, sans-serif; }
+
+.settings-comparison caption { text-align: left; font-weight: var(--weight-control); margin: 8px 0; }
+
+.settings-comparison td:nth-child(3) { color: var(--accent); font-weight: var(--weight-control); }
+
+.deadline { font-size: 16px; font-variant-numeric: tabular-nums; color: var(--accent-muted); }
+
+#confirm-policy { order: 0; }
+
+#return-to-sites { order: 1; }
+
+#cancel-policy { order: 2; }
+
+.vault-page {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+}
+
+.vault-intro { margin-bottom: 24px; }
+
+.vault-intro h1 { font-size: 40px; line-height: 1.15; margin: 0 0 12px; }
+
+/* Navigation focuses this heading after the page changes. */
+#vault-heading:focus { outline: none; }
+
+.vault-protection { border-top: 1px solid var(--border); padding-top: 20px; margin-top: 20px; }
+
+.vault-protection .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.vault-page { padding-bottom: 24px; }
+
+#vault-heading:focus { outline-offset: 6px; }
+
+#vault-panel { margin: 0; padding: 0; border: 0; }
+
+.vault-state {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 16px;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+#vault-phase { font: var(--weight-heading) 26px/1.2 var(--font-title); margin: 0 0 6px; }
+
+#vault-ready-at { font-size: 14px; color: var(--muted); margin: 0; }
+
+#vault-deadline {
+  margin: 0;
+  align-self: center;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  min-width: 5.5em;
+  text-align: right;
+}
+
+#vault-summary {
+  grid-column: 1 / -1;
+  min-height: 2.8em;
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+#vault-changes { list-style: none; padding: 0; margin: 0; }
+
+#vault-changes > li { padding: 16px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+
+#vault-destination-review { padding: 0; border: 0; }
+
+#vault-impact { margin-top: 20px; }
+
+#confirm-policy { min-width: 150px; }
+
+@media (max-width: 550px) {
+  .vault-state { grid-template-columns: minmax(0, 1fr); }
+
+  #vault-deadline { text-align: left; }
+
+  .vault-protection .actions > button { flex: 1 1 auto; }
+}

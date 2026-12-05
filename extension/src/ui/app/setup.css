@@ -1,0 +1,9 @@
+#setup { max-width: 800px; margin: 0 auto 30px; }
+
+#setup h2 { margin-bottom: 15px; }
+
+.preset-group { border-top: 1px solid var(--border); padding: 12px 0; }
+
+.preset-group p { font-size: var(--text-small); color: var(--muted); }
+
+#setup details { margin-bottom: 20px; }

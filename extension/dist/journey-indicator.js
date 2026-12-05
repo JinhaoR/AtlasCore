@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  // src/ui/presentation.ts
+  // src/ui/app/presentation.ts
   function countdown(deadline, now) {
     const seconds = Math.max(0, Math.ceil((deadline - now) / 1e3));
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;

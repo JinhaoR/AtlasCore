@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { IDBFactory } from 'fake-indexeddb';
-import { CategoryOrderSession, openCategoryOrderRepository, readCategoryOrder, orderCategories, categoryOrderKeys } from '../dist/lib/ui/category-order.js';
-import { openHomeLayoutRepository } from '../dist/lib/ui/home-layout-storage.js';
+import { CategoryOrderSession, openCategoryOrderRepository, readCategoryOrder, orderCategories, categoryOrderKeys } from '../dist/lib/ui/presentation/category-order.js';
+import { openHomeLayoutRepository } from '../dist/lib/ui/presentation/home-layout-storage.js';
 const value = (mode='custom',keys=['research','university']) => ({version:1,mode,keys});
 const categories = [{key:'university',label:'University'},{key:'research',label:'Research'},{key:'tools',label:'Tools'}];
 const entry = (host,category) => ({id:`host:${host}`,hostname:host,hostnames:[host],label:host,category});

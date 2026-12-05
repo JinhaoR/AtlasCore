@@ -1,168 +1,10 @@
 "use strict";
 (() => {
-  // src/ui/presentation-client.ts
-  var current = null;
-  var presentationView = () => current;
-  async function presentationCommand(command) {
-    const r = await browser.runtime.sendMessage(command);
-    if (!r || r.error) throw new Error(r?.error ?? "PRESENTATION_UNAVAILABLE");
-    if (r.pins && r.bookmarks && r.sync) current = r;
-    return r;
-  }
-  var remoteBookmarks = {
-    async load() {
-      return (await presentationCommand({ kind: "PRESENTATION_READ" })).bookmarks;
-    },
-    async save(revision, value) {
-      return presentationCommand({ kind: "BOOKMARK_SAVE", revision, value });
-    },
-    close() {
-    }
-  };
-  async function setPin(id, pinned, hosts = []) {
-    try {
-      return (await presentationCommand({ kind: "PIN_SET", id, pinned, hosts })).type;
-    } catch {
-      return "UNCERTAIN";
-    }
-  }
-
-  // src/ui/dom.ts
-  function setProperty(node, key2, value) {
-    if (node[key2] !== value) node[key2] = value;
-  }
-  function setAttribute(node, name, value) {
-    if (node.getAttribute(name) === value) return;
-    if (value === null) node.removeAttribute(name);
-    else node.setAttribute(name, value);
-  }
-  function reconcileChildren(parent, children) {
-    const keep = new Set(children);
-    for (const child of [...parent.children]) if (!keep.has(child)) child.remove();
-    children.forEach((child, index) => {
-      if (parent.children[index] !== child) parent.insertBefore(child, parent.children[index] ?? null);
-    });
-  }
-
-  // src/ui/bookmark-sync.ts
-  var el = (id) => document.getElementById(id);
-  function initializeBookmarkSync(changed) {
-    const dialog = el("bookmark-sync-dialog");
-    let busy2 = false, comparisonToken = null, trigger = null;
-    const labels = { NONE: "Bookmarks are connected.", CONFLICT: "Changes overlap. Compare both copies before continuing.", ROOT_MISSING: "Bookmark connection needs to be reconnected.", PERMISSION: "Firefox bookmark permission is off. Reconnect to resume.", STORAGE: "Bookmark sync could not finish. Your saved access rules are unchanged.", UNSUPPORTED: "Some bookmarks exceed supported limits. Review the folder before retrying.", DUPLICATE: "Two folders identify the same site. Combine them in Firefox, then retry." };
-    function render2() {
-      const state = presentationView()?.sync;
-      const message = state?.enabled ? labels[state.issue] : "Connect your Firefox toolbar and Atlas pins.";
-      setProperty(el("bookmark-sync-status"), "textContent", message);
-      setProperty(el("bookmark-sync-warning"), "hidden", true);
-      const connected = state?.enabled && state.scope === "toolbar";
-      const connection = el("settings-connect-bookmarks");
-      setProperty(connection, "textContent", connected && state.issue !== "NONE" ? "Bookmarks need attention" : connected ? "Manage bookmark connection" : "Connect Firefox bookmarks");
-      setProperty(connection, "title", connected ? "Manage bookmark connection" : "Sync toolbar bookmarks and Atlas pins. Unpinning deletes the synchronized toolbar bookmarks; folders are untouched.");
-      setProperty(el("grant-bookmark-permission"), "hidden", !!state?.enabled && state.scope === "toolbar" && state.issue !== "PERMISSION" && state.issue !== "ROOT_MISSING");
-      setProperty(el("sync-ongoing-warnings"), "textContent", state?.warnings.join(" ") ?? "");
-      setProperty(el("bookmark-sync-warning-text"), "textContent", state?.issue === "NONE" && state.warnings.length ? "Some Firefox entries are not included in Atlas shortcuts." : message);
-      setProperty(el("disconnect-bookmark-sync"), "hidden", !state?.enabled);
-      setProperty(el("compare-bookmark-sync"), "hidden", state?.issue !== "CONFLICT");
-      setProperty(el("retry-bookmark-sync"), "hidden", !state?.enabled || state.issue === "NONE" || state.issue === "CONFLICT" || state.issue === "ROOT_MISSING");
-      for (const b of dialog.querySelectorAll("button")) setProperty(b, "disabled", busy2);
-      for (const b of dialog.querySelectorAll("[data-sync-side]")) setProperty(b, "disabled", busy2 || !comparisonToken);
-    }
-    function showGroups(container, groups) {
-      container.replaceChildren(...groups.map((g) => {
-        const li = document.createElement("li"), title = document.createElement("strong"), list = document.createElement("ul");
-        title.textContent = `${g.label}${g.pinned ? "" : " \xB7 unpinned"}`;
-        for (const p of g.pages) {
-          const item = document.createElement("li");
-          item.textContent = `${p.label} \u2014 ${p.url}`;
-          list.append(item);
-        }
-        li.append(title, list);
-        return li;
-      }));
-    }
-    async function action(work) {
-      if (busy2) return;
-      busy2 = true;
-      render2();
-      el("bookmark-sync-feedback").textContent = "";
-      try {
-        await work();
-        changed();
-      } catch {
-        open();
-        el("bookmark-sync-feedback").textContent = "Could not complete bookmark sync. Your edits and access rules are preserved. Retry, or reconnect if the folder changed.";
-      } finally {
-        busy2 = false;
-        render2();
-      }
-    }
-    function open() {
-      trigger = document.activeElement;
-      dialog.hidden = false;
-      dialog.showModal();
-      el("bookmark-sync-heading").focus();
-      render2();
-    }
-    function close() {
-      if (busy2) return;
-      dialog.close();
-      dialog.hidden = true;
-      comparisonToken = null;
-      el("sync-comparison").hidden = true;
-      trigger?.focus({ preventScroll: true });
-    }
-    function connect() {
-      const bookmarks = { permissions: ["bookmarks"] };
-      const permission = browser.runtime.getManifest().permissions?.includes("bookmarks") ? browser.permissions.contains(bookmarks) : browser.permissions.request(bookmarks);
-      void action(async () => {
-        if (!await permission) {
-          open();
-          el("bookmark-sync-feedback").textContent = "Bookmark permission was not granted. Your Atlas pins are unchanged.";
-          return;
-        }
-        await presentationCommand({ kind: "SYNC_TOOLBAR" });
-        if (presentationView()?.sync.issue !== "NONE") open();
-      });
-    }
-    for (const id of ["settings-connect-bookmarks", "open-bookmark-sync"]) el(id).addEventListener("click", () => {
-      const state = presentationView()?.sync;
-      if (state?.enabled && state.scope === "toolbar") open();
-      else connect();
-    });
-    el("close-bookmark-sync").addEventListener("click", close);
-    dialog.addEventListener("cancel", (e) => {
-      e.preventDefault();
-      close();
-    });
-    el("grant-bookmark-permission").addEventListener("click", connect);
-    el("disconnect-bookmark-sync").addEventListener("click", () => void action(async () => {
-      await presentationCommand({ kind: "SYNC_DISABLE" });
-      el("bookmark-sync-feedback").textContent = "Disconnected. Both copies remain saved.";
-    }));
-    el("retry-bookmark-sync").addEventListener("click", () => void action(async () => {
-      await presentationCommand({ kind: "SYNC_RETRY" });
-    }));
-    el("compare-bookmark-sync").addEventListener("click", () => void action(async () => {
-      const r = await presentationCommand({ kind: "SYNC_COMPARE" });
-      comparisonToken = r.comparison.token;
-      showGroups(el("sync-local-groups"), r.comparison.local);
-      showGroups(el("sync-remote-groups"), r.comparison.remote);
-      el("sync-comparison").hidden = false;
-    }));
-    for (const b of dialog.querySelectorAll("[data-sync-side]")) b.addEventListener("click", () => void action(async () => {
-      await presentationCommand({ kind: "SYNC_RESOLVE", side: b.dataset.syncSide, token: comparisonToken });
-      comparisonToken = null;
-      el("sync-comparison").hidden = true;
-    }));
-    return { render: render2 };
-  }
-
   // ../packages/core/dist/target.js
-  function normalizeHostname(input2) {
-    if (typeof input2 !== "string")
+  function normalizeHostname(input) {
+    if (typeof input !== "string")
       return null;
-    const value = input2.trim();
+    const value = input.trim();
     const length = value.length - (value.endsWith(".") ? 1 : 0);
     if (length === 0 || length > 253)
       return null;
@@ -197,10 +39,10 @@
     }
     return hostname2;
   }
-  function normalizeTarget(input2) {
+  function normalizeTarget(input) {
     let hostname2;
-    if (typeof input2 === "string") {
-      const value = input2.trim();
+    if (typeof input === "string") {
+      const value = input.trim();
       if (/^https?:\/\//i.test(value)) {
         const authority = /^https?:\/\/([^/?#]+)/i.exec(value)?.[1];
         if (authority === void 0 || !/^[a-z0-9.-]+(?::[0-9]+)?$/i.test(authority) || /[\u0000-\u0020\u007f\\]/.test(value)) {
@@ -214,8 +56,8 @@
       } else {
         hostname2 = normalizeHostname(value);
       }
-    } else if (input2 !== null && typeof input2 === "object" && !Array.isArray(input2) && Object.keys(input2).length === 1 && Object.hasOwn(input2, "hostname") && "hostname" in input2) {
-      hostname2 = normalizeHostname(input2.hostname);
+    } else if (input !== null && typeof input === "object" && !Array.isArray(input) && Object.keys(input).length === 1 && Object.hasOwn(input, "hostname") && "hostname" in input) {
+      hostname2 = normalizeHostname(input.hostname);
     } else {
       return null;
     }
@@ -224,39 +66,39 @@
 
   // ../packages/core/dist/managed-blacklist.js
   var contents = /* @__PURE__ */ new WeakMap();
-  function isManagedBlacklist(input2) {
-    return input2 !== null && typeof input2 === "object" && contents.has(input2);
+  function isManagedBlacklist(input) {
+    return input !== null && typeof input === "object" && contents.has(input);
   }
-  function managedBlacklistContains(input2, hostname2) {
-    return isManagedBlacklist(input2) ? contents.get(input2).has(hostname2) : null;
+  function managedBlacklistContains(input, hostname2) {
+    return isManagedBlacklist(input) ? contents.get(input).has(hostname2) : null;
   }
 
   // ../packages/core/dist/policy.js
-  function normalizeEntries(input2) {
-    if (!Array.isArray(input2))
+  function normalizeEntries(input) {
+    if (!Array.isArray(input))
       return null;
-    const entries2 = [];
-    for (const entry of input2) {
+    const entries = [];
+    for (const entry of input) {
       const hostname2 = normalizeHostname(entry);
       if (hostname2 === null)
         return null;
-      entries2.push(hostname2);
+      entries.push(hostname2);
     }
-    return entries2;
+    return entries;
   }
-  function normalizePolicy(input2) {
-    if (input2 === null || typeof input2 !== "object" || Array.isArray(input2))
+  function normalizePolicy(input) {
+    if (input === null || typeof input !== "object" || Array.isArray(input))
       return null;
-    if (Object.keys(input2).some((key2) => key2 !== "whitelist" && key2 !== "blacklist" && key2 !== "whitelistSubdomains") || !Object.hasOwn(input2, "whitelist") || !Object.hasOwn(input2, "blacklist") || !("whitelist" in input2) || !("blacklist" in input2)) {
+    if (Object.keys(input).some((key2) => key2 !== "whitelist" && key2 !== "blacklist" && key2 !== "whitelistSubdomains") || !Object.hasOwn(input, "whitelist") || !Object.hasOwn(input, "blacklist") || !("whitelist" in input) || !("blacklist" in input)) {
       return null;
     }
-    const whitelist = normalizeEntries(input2.whitelist);
-    const blacklist = normalizeEntries(input2.blacklist);
+    const whitelist = normalizeEntries(input.whitelist);
+    const blacklist = normalizeEntries(input.blacklist);
     if (whitelist === null || blacklist === null)
       return null;
-    if (!Object.hasOwn(input2, "whitelistSubdomains"))
+    if (!Object.hasOwn(input, "whitelistSubdomains"))
       return { whitelist, blacklist };
-    const whitelistSubdomains = normalizeEntries(input2.whitelistSubdomains);
+    const whitelistSubdomains = normalizeEntries(input.whitelistSubdomains);
     if (whitelistSubdomains === null || whitelistSubdomains.some((hostname2) => hostname2.split(".").length < 2))
       return null;
     return { whitelist, blacklist, whitelistSubdomains };
@@ -429,33 +271,33 @@
       policyRevision: value.policyRevision
     };
   }
-  function prepareContext(input2) {
-    if (!hasFields(input2, ["policy", "policyRevision", "state", "now"])) {
+  function prepareContext(input) {
+    if (!hasFields(input, ["policy", "policyRevision", "state", "now"])) {
       return { ok: false, reason: "INVALID_STATE" };
     }
-    const policy = normalizePolicy(input2.policy);
+    const policy = normalizePolicy(input.policy);
     if (policy === null)
       return { ok: false, reason: "INVALID_POLICY" };
-    if (!nonnegativeInteger(input2.policyRevision)) {
+    if (!nonnegativeInteger(input.policyRevision)) {
       return { ok: false, reason: "INVALID_POLICY_REVISION" };
     }
-    const state = readAccessState(input2.state);
+    const state = readAccessState(input.state);
     if (state === null)
       return { ok: false, reason: "INVALID_STATE" };
-    if (!nonnegativeInteger(input2.now))
+    if (!nonnegativeInteger(input.now))
       return { ok: false, reason: "INVALID_TIME" };
-    if (input2.now < state.lastObservedAt)
+    if (input.now < state.lastObservedAt)
       return { ok: false, reason: "CLOCK_ROLLBACK" };
-    if (input2.policyRevision < state.policyRevision) {
+    if (input.policyRevision < state.policyRevision) {
       return { ok: false, reason: "POLICY_ROLLBACK" };
     }
     return {
       ok: true,
       value: {
         policy,
-        policyRevision: input2.policyRevision,
-        now: input2.now,
-        state: { ...state, lastObservedAt: input2.now, policyRevision: input2.policyRevision }
+        policyRevision: input.policyRevision,
+        now: input.now,
+        state: { ...state, lastObservedAt: input.now, policyRevision: input.policyRevision }
       }
     };
   }
@@ -464,8 +306,8 @@
   function reject(reason, nextState) {
     return { ok: false, reason, nextState };
   }
-  function evaluateAccess(requestedSite, input2) {
-    const prepared = prepareContext(input2);
+  function evaluateAccess(requestedSite, input) {
+    const prepared = prepareContext(input);
     if (!prepared.ok) {
       return { decision: { outcome: "DENY", reason: prepared.reason }, nextState: null };
     }
@@ -515,8 +357,8 @@
     }
     return { decision: base, nextState: state };
   }
-  function startAccess(requestedSite, input2, timingInput, scopeInput) {
-    const prepared = prepareContext(input2);
+  function startAccess(requestedSite, input, timingInput, scopeInput) {
+    const prepared = prepareContext(input);
     if (!prepared.ok)
       return reject(prepared.reason, null);
     const { policy, policyRevision, now, state } = prepared.value;
@@ -587,8 +429,8 @@
       return "REQUEST_EXPIRED";
     return request;
   }
-  function confirmAccess(requestId, input2) {
-    const prepared = prepareContext(input2);
+  function confirmAccess(requestId, input) {
+    const prepared = prepareContext(input);
     if (!prepared.ok)
       return reject(prepared.reason, null);
     const context = prepared.value;
@@ -623,8 +465,8 @@
       }
     };
   }
-  function cancelAccess(requestId, input2) {
-    const prepared = prepareContext(input2);
+  function cancelAccess(requestId, input) {
+    const prepared = prepareContext(input);
     if (!prepared.ok)
       return reject(prepared.reason, null);
     const context = prepared.value;
@@ -641,8 +483,8 @@
       }
     };
   }
-  function endAccess(requestId, input2) {
-    const prepared = prepareContext(input2);
+  function endAccess(requestId, input) {
+    const prepared = prepareContext(input);
     if (!prepared.ok)
       return reject(prepared.reason, null);
     const { state, now, policyRevision } = prepared.value;
@@ -793,24 +635,24 @@
       journeys: state.journeys.map((entry) => entry.id === journey.id ? journey : entry)
     });
   }
-  function prepareJourneyContext(input2) {
+  function prepareJourneyContext(input) {
     const invalid = (reason) => ({ ok: false, reason, nextState: null });
-    if (!hasJourneyFields(input2, ["policy", "policyRevision", "state", "now"]))
+    if (!hasJourneyFields(input, ["policy", "policyRevision", "state", "now"]))
       return invalid("INVALID_STATE");
-    const state = readJourneyState(input2.state);
+    const state = readJourneyState(input.state);
     if (state === null)
       return invalid("INVALID_STATE");
-    if (!nonnegativeInteger(input2.now))
+    if (!nonnegativeInteger(input.now))
       return invalid("INVALID_TIME");
-    if (!nonnegativeInteger(input2.policyRevision))
+    if (!nonnegativeInteger(input.policyRevision))
       return invalid("INVALID_POLICY_REVISION");
-    if (input2.now < state.lastObservedAt)
+    if (input.now < state.lastObservedAt)
       return invalid("CLOCK_ROLLBACK");
-    if (input2.policyRevision < state.policyRevision)
+    if (input.policyRevision < state.policyRevision)
       return invalid("POLICY_ROLLBACK");
-    const now = input2.now;
-    const policyRevision = input2.policyRevision;
-    const policy = normalizePolicy(input2.policy);
+    const now = input.now;
+    const policyRevision = input.policyRevision;
+    const policy = normalizePolicy(input.policy);
     const nextState = freezeJourneyState({
       ...state,
       lastObservedAt: now,
@@ -834,17 +676,17 @@
   }
 
   // ../packages/core/dist/configuration.js
-  function readVaultTiming(input2) {
-    if (!hasJourneyFields(input2, ["waitMs", "confirmationWindowMs"]) || !positiveInteger(input2.waitMs) || !positiveInteger(input2.confirmationWindowMs))
+  function readVaultTiming(input) {
+    if (!hasJourneyFields(input, ["waitMs", "confirmationWindowMs"]) || !positiveInteger(input.waitMs) || !positiveInteger(input.confirmationWindowMs))
       return null;
-    return { waitMs: input2.waitMs, confirmationWindowMs: input2.confirmationWindowMs };
+    return { waitMs: input.waitMs, confirmationWindowMs: input.confirmationWindowMs };
   }
-  function readConfiguration(input2) {
-    if (!hasJourneyFields(input2, ["accessTiming", "vaultTiming", "journeyLimits"]))
+  function readConfiguration(input) {
+    if (!hasJourneyFields(input, ["accessTiming", "vaultTiming", "journeyLimits"]))
       return null;
-    const accessTiming = readTiming(input2.accessTiming);
-    const vaultTiming = readVaultTiming(input2.vaultTiming);
-    const journeyLimits = readJourneyLimits(input2.journeyLimits);
+    const accessTiming = readTiming(input.accessTiming);
+    const vaultTiming = readVaultTiming(input.vaultTiming);
+    const journeyLimits = readJourneyLimits(input.journeyLimits);
     return accessTiming && vaultTiming && journeyLimits ? { accessTiming, vaultTiming, journeyLimits } : null;
   }
   function sameConfiguration(left, right) {
@@ -947,9 +789,9 @@
       lastApplied
     };
   }
-  function prepareVaultContext(input2) {
-    const protectedFields = input2 !== null && typeof input2 === "object" && Object.hasOwn(input2, "configuration");
-    if (!hasFields2(input2, [
+  function prepareVaultContext(input) {
+    const protectedFields = input !== null && typeof input === "object" && Object.hasOwn(input, "configuration");
+    if (!hasFields2(input, [
       "policy",
       "policyRevision",
       "state",
@@ -959,52 +801,52 @@
     ])) {
       return { ok: false, reason: "INVALID_STATE" };
     }
-    const configuration = protectedFields ? readConfiguration(input2.configuration) : void 0;
-    if (configuration === null || protectedFields && !nonnegativeInteger(input2.configurationRevision))
+    const configuration = protectedFields ? readConfiguration(input.configuration) : void 0;
+    if (configuration === null || protectedFields && !nonnegativeInteger(input.configurationRevision))
       return { ok: false, reason: "INVALID_CONFIGURATION" };
-    const policy = canonicalPolicy(input2.policy);
+    const policy = canonicalPolicy(input.policy);
     if (policy === null)
       return { ok: false, reason: "INVALID_POLICY" };
-    if (!nonnegativeInteger(input2.policyRevision))
+    if (!nonnegativeInteger(input.policyRevision))
       return { ok: false, reason: "INVALID_POLICY_REVISION" };
-    const state = readVaultState(input2.state);
+    const state = readVaultState(input.state);
     if (state === null)
       return { ok: false, reason: "INVALID_STATE" };
     const proposal = state.pendingProposal;
     if (protectedFields) {
       if (proposal !== null && proposal.candidateConfiguration === void 0 || state.lastApplied !== null && state.lastApplied.configurationRevision === void 0)
         return { ok: false, reason: "INVALID_STATE" };
-      if ((proposal?.baseConfigurationRevision ?? 0) > input2.configurationRevision || (state.lastApplied?.configurationRevision ?? 0) > input2.configurationRevision)
+      if ((proposal?.baseConfigurationRevision ?? 0) > input.configurationRevision || (state.lastApplied?.configurationRevision ?? 0) > input.configurationRevision)
         return { ok: false, reason: "CONFIGURATION_ROLLBACK" };
     } else if (proposal?.candidateConfiguration !== void 0 || state.lastApplied?.configurationRevision !== void 0)
       return { ok: false, reason: "INVALID_STATE" };
-    if (!nonnegativeInteger(input2.now))
+    if (!nonnegativeInteger(input.now))
       return { ok: false, reason: "INVALID_TIME" };
-    if (input2.now < state.lastObservedAt)
+    if (input.now < state.lastObservedAt)
       return { ok: false, reason: "CLOCK_ROLLBACK" };
-    if (input2.policyRevision < state.policyRevision)
+    if (input.policyRevision < state.policyRevision)
       return { ok: false, reason: "POLICY_ROLLBACK" };
     const access = prepareContext({
       policy,
-      policyRevision: input2.policyRevision,
-      state: input2.accessState,
-      now: input2.now
+      policyRevision: input.policyRevision,
+      state: input.accessState,
+      now: input.now
     });
     if (!access.ok) {
       return { ok: false, reason: access.reason === "INVALID_STATE" ? "INVALID_ACCESS_STATE" : access.reason };
     }
-    if (state.pendingProposal !== null && state.pendingProposal.basePolicyRevision === input2.policyRevision && samePolicy(state.pendingProposal.candidatePolicy, policy) && (configuration === void 0 || state.pendingProposal.baseConfigurationRevision === input2.configurationRevision && sameConfiguration(state.pendingProposal.candidateConfiguration, configuration))) {
+    if (state.pendingProposal !== null && state.pendingProposal.basePolicyRevision === input.policyRevision && samePolicy(state.pendingProposal.candidatePolicy, policy) && (configuration === void 0 || state.pendingProposal.baseConfigurationRevision === input.configurationRevision && sameConfiguration(state.pendingProposal.candidateConfiguration, configuration))) {
       return { ok: false, reason: "INVALID_STATE" };
     }
     return {
       ok: true,
       value: {
         policy,
-        policyRevision: input2.policyRevision,
-        now: input2.now,
+        policyRevision: input.policyRevision,
+        now: input.now,
         accessState: access.value.state,
-        ...configuration === void 0 ? {} : { configuration, configurationRevision: input2.configurationRevision },
-        state: { ...state, lastObservedAt: input2.now, policyRevision: input2.policyRevision }
+        ...configuration === void 0 ? {} : { configuration, configurationRevision: input.configurationRevision },
+        state: { ...state, lastObservedAt: input.now, policyRevision: input.policyRevision }
       }
     };
   }
@@ -1013,8 +855,8 @@
   function reject2(reason, nextState) {
     return freezeVaultData({ ok: false, reason, nextState });
   }
-  function createProposal(candidateInput, configurationInput, input2, timingInput) {
-    const prepared = prepareVaultContext(input2);
+  function createProposal(candidateInput, configurationInput, input, timingInput) {
+    const prepared = prepareVaultContext(input);
     if (!prepared.ok)
       return reject2(prepared.reason, null);
     const { policy, policyRevision, state, now, configuration, configurationRevision } = prepared.value;
@@ -1053,16 +895,16 @@
       nextState: { ...state, pendingProposal: proposal, nextProposalId: state.nextProposalId + 1 }
     });
   }
-  function createPolicyProposal(candidateInput, input2, timingInput) {
-    return createProposal(candidateInput, void 0, input2, timingInput);
+  function createPolicyProposal(candidateInput, input, timingInput) {
+    return createProposal(candidateInput, void 0, input, timingInput);
   }
-  function createSettingsProposal(candidateInput, input2) {
-    const prepared = prepareVaultContext(input2);
+  function createSettingsProposal(candidateInput, input) {
+    const prepared = prepareVaultContext(input);
     if (!prepared.ok)
       return reject2(prepared.reason, null);
     if (prepared.value.configuration === void 0)
       return reject2("INVALID_CONFIGURATION", prepared.value.state);
-    return createProposal(prepared.value.policy, candidateInput, input2, void 0);
+    return createProposal(prepared.value.policy, candidateInput, input, void 0);
   }
   function findProposal(proposalId, context) {
     if (!positiveInteger(proposalId))
@@ -1086,8 +928,8 @@
     const decision = evaluate(hostname2, policy);
     return decision.outcome === "ALLOW" ? "WHITELIST" : decision.outcome === "DENY" ? "BLACKLIST" : "GREYLIST";
   }
-  function reviewPolicyProposal(proposalId, input2) {
-    const prepared = prepareVaultContext(input2);
+  function reviewPolicyProposal(proposalId, input) {
+    const prepared = prepareVaultContext(input);
     if (!prepared.ok)
       return { ok: false, reason: prepared.reason };
     const { policy, policyRevision, now, configuration, configurationRevision } = prepared.value;
@@ -1137,8 +979,8 @@
       }
     });
   }
-  function prepareVaultCommit(proposalId, input2) {
-    const prepared = prepareVaultContext(input2);
+  function prepareVaultCommit(proposalId, input) {
+    const prepared = prepareVaultContext(input);
     if (!prepared.ok)
       return reject2(prepared.reason, null);
     const { policy, policyRevision, state, accessState, now, configuration, configurationRevision } = prepared.value;
@@ -1184,8 +1026,8 @@
       }
     });
   }
-  function cancelPolicyProposal(proposalId, input2) {
-    const prepared = prepareVaultContext(input2);
+  function cancelPolicyProposal(proposalId, input) {
+    const prepared = prepareVaultContext(input);
     if (!prepared.ok)
       return reject2(prepared.reason, null);
     const { state } = prepared.value;
@@ -1217,8 +1059,8 @@
       return "JOURNEY_NOT_FOUND";
     return journey.contextId === contextId ? journey : "CONTEXT_MISMATCH";
   }
-  function startJourney(requestedRoot, contextId, input2, limitsInput) {
-    const prepared = prepareJourneyContext(input2);
+  function startJourney(requestedRoot, contextId, input, limitsInput) {
+    const prepared = prepareJourneyContext(input);
     if (!prepared.ok)
       return reject3(prepared.reason, prepared.nextState);
     const { policy, policyRevision, state, now } = prepared.value;
@@ -1261,8 +1103,8 @@
     });
     return { ok: true, type: "STARTED", journey, nextState };
   }
-  function navigate(navigation2, input2, record) {
-    const prepared = prepareJourneyContext(input2);
+  function navigate(navigation2, input, record) {
+    const prepared = prepareJourneyContext(input);
     if (!prepared.ok)
       return deny(prepared.reason, prepared.nextState);
     const { policy, now } = prepared.value;
@@ -1332,18 +1174,18 @@
     }
     return { decision, nextState: state };
   }
-  function evaluateJourneyNavigation(navigation2, input2) {
-    return navigate(navigation2, input2, false);
+  function evaluateJourneyNavigation(navigation2, input) {
+    return navigate(navigation2, input, false);
   }
-  function recordJourneyNavigation(navigation2, input2) {
-    return navigate(navigation2, input2, true);
+  function recordJourneyNavigation(navigation2, input) {
+    return navigate(navigation2, input, true);
   }
-  function observeJourneys(input2) {
-    const prepared = prepareJourneyContext(input2);
+  function observeJourneys(input) {
+    const prepared = prepareJourneyContext(input);
     return prepared.ok ? { ok: true, type: "OBSERVED", nextState: prepared.value.state } : reject3(prepared.reason, prepared.nextState);
   }
-  function endJourney(id, contextId, input2, reason) {
-    const prepared = prepareJourneyContext(input2);
+  function endJourney(id, contextId, input, reason) {
+    const prepared = prepareJourneyContext(input);
     if (!prepared.ok)
       return reject3(prepared.reason, prepared.nextState);
     const { state, now } = prepared.value;
@@ -1355,34 +1197,34 @@
     const journey = finishJourney(existing, reason, now);
     return { ok: true, type: "ENDED", journey, nextState: replaceJourney(state, journey) };
   }
-  function cancelJourney(id, contextId, input2) {
-    return endJourney(id, contextId, input2, "CANCELLED");
+  function cancelJourney(id, contextId, input) {
+    return endJourney(id, contextId, input, "CANCELLED");
   }
-  function closeJourneyContext(id, contextId, input2) {
-    return endJourney(id, contextId, input2, "CONTEXT_CLOSED");
+  function closeJourneyContext(id, contextId, input) {
+    return endJourney(id, contextId, input, "CONTEXT_CLOSED");
   }
 
   // ../packages/core/dist/atlas-state.js
-  function validateAtlasSnapshot(input2) {
+  function validateAtlasSnapshot(input) {
     const invalid = (reason, component) => ({ ok: false, reason, component });
-    if (!hasJourneyFields(input2, ["policy", "policyRevision", "configuration", "configurationRevision", "accessState", "vaultState", "journeyState"])) {
+    if (!hasJourneyFields(input, ["policy", "policyRevision", "configuration", "configurationRevision", "accessState", "vaultState", "journeyState"])) {
       return invalid("INVALID_SNAPSHOT", "snapshot");
     }
-    const policy = normalizePolicy(input2.policy);
+    const policy = normalizePolicy(input.policy);
     if (policy === null)
       return invalid("INVALID_POLICY", "policy");
-    if (!nonnegativeInteger(input2.policyRevision))
+    if (!nonnegativeInteger(input.policyRevision))
       return invalid("INVALID_POLICY_REVISION", "policyRevision");
-    const configuration = readConfiguration(input2.configuration);
-    if (configuration === null || !nonnegativeInteger(input2.configurationRevision))
+    const configuration = readConfiguration(input.configuration);
+    if (configuration === null || !nonnegativeInteger(input.configurationRevision))
       return invalid("INVALID_CONFIGURATION", "configuration");
-    const accessState = readAccessState(input2.accessState);
+    const accessState = readAccessState(input.accessState);
     if (accessState === null)
       return invalid("INVALID_ACCESS_STATE", "accessState");
-    const vaultState = readVaultState(input2.vaultState);
+    const vaultState = readVaultState(input.vaultState);
     if (vaultState === null)
       return invalid("INVALID_VAULT_STATE", "vaultState");
-    const journeyState = readJourneyState(input2.journeyState);
+    const journeyState = readJourneyState(input.journeyState);
     if (journeyState === null)
       return invalid("INVALID_JOURNEY_STATE", "journeyState");
     for (const [component, state] of [
@@ -1390,29 +1232,29 @@
       ["vaultState", vaultState],
       ["journeyState", journeyState]
     ]) {
-      if (state.policyRevision > input2.policyRevision)
+      if (state.policyRevision > input.policyRevision)
         return invalid("POLICY_ROLLBACK", component);
     }
     const proposal = vaultState.pendingProposal;
     if (proposal !== null && proposal.candidateConfiguration === void 0 || vaultState.lastApplied !== null && vaultState.lastApplied.configurationRevision === void 0)
       return invalid("INVALID_VAULT_STATE", "vaultState");
-    if ((proposal?.baseConfigurationRevision ?? 0) > input2.configurationRevision || (vaultState.lastApplied?.configurationRevision ?? 0) > input2.configurationRevision)
+    if ((proposal?.baseConfigurationRevision ?? 0) > input.configurationRevision || (vaultState.lastApplied?.configurationRevision ?? 0) > input.configurationRevision)
       return invalid("CONFIGURATION_ROLLBACK", "configurationRevision");
     const canonical = canonicalPolicy(policy);
-    if (proposal !== null && proposal.basePolicyRevision === input2.policyRevision && proposal.baseConfigurationRevision === input2.configurationRevision && samePolicy(proposal.candidatePolicy, canonical) && sameConfiguration(proposal.candidateConfiguration, configuration)) {
+    if (proposal !== null && proposal.basePolicyRevision === input.policyRevision && proposal.baseConfigurationRevision === input.configurationRevision && samePolicy(proposal.candidatePolicy, canonical) && sameConfiguration(proposal.candidateConfiguration, configuration)) {
       return invalid("INVALID_VAULT_STATE", "vaultState");
     }
     return freezeVaultData({
       ok: true,
-      snapshot: { policy, policyRevision: input2.policyRevision, configuration, configurationRevision: input2.configurationRevision, accessState, vaultState, journeyState }
+      snapshot: { policy, policyRevision: input.policyRevision, configuration, configurationRevision: input.configurationRevision, accessState, vaultState, journeyState }
     });
   }
 
   // ../packages/core/dist/download.js
   var DOWNLOAD_LIFETIME_MS = 3e4;
   var DOWNLOAD_MAX_REDIRECTS = 5;
-  var host = (input2) => typeof input2 === "string" && normalizeTarget({ hostname: input2 })?.hostname === input2;
-  var journeyId = (input2) => input2 === null || nonnegativeInteger(input2) && input2 > 0;
+  var host = (input) => typeof input === "string" && normalizeTarget({ hostname: input })?.hostname === input;
+  var journeyId = (input) => input === null || nonnegativeInteger(input) && input > 0;
   function readDownloadIntent(value) {
     if (!hasJourneyFields(value, [
       "operationId",
@@ -1504,16 +1346,16 @@
   function reject4(reason, observation = null) {
     return makePlan({ type: "REJECTED", reason }, observation);
   }
-  function readTarget(input2) {
-    return hasJourneyFields(input2, ["hostname"]) ? normalizeTarget(input2) : null;
+  function readTarget(input) {
+    return hasJourneyFields(input, ["hostname"]) ? normalizeTarget(input) : null;
   }
   function readOperation(value) {
     const invalid = (reason = "INVALID_OPERATION") => ({ ok: false, reason });
     const valid = (operation) => ({ ok: true, operation });
     if (value === null || typeof value !== "object" || Array.isArray(value))
       return invalid();
-    const input2 = value;
-    const kind = input2.kind;
+    const input = value;
+    const kind = input.kind;
     switch (kind) {
       case "CHECK_DOWNLOAD": {
         const operation = readDownloadOperation(value);
@@ -1523,31 +1365,31 @@
       case "CHECK_NAVIGATION":
       case "RECORD_JOURNEY_NAVIGATION": {
         const fields2 = ["contextId", "journeyId"];
-        if (input2.context !== null && typeof input2.context === "object" && Object.hasOwn(input2.context, "continuation"))
+        if (input.context !== null && typeof input.context === "object" && Object.hasOwn(input.context, "continuation"))
           fields2.push("continuation");
-        if (!hasJourneyFields(input2, ["kind", "target", "context"]) || !hasJourneyFields(input2.context, fields2))
+        if (!hasJourneyFields(input, ["kind", "target", "context"]) || !hasJourneyFields(input.context, fields2))
           return invalid();
-        const target = readTarget(input2.target);
+        const target = readTarget(input.target);
         if (target === null)
           return invalid("INVALID_TARGET");
-        const { contextId, journeyId: journeyId2 } = input2.context;
+        const { contextId, journeyId: journeyId2 } = input.context;
         if (!validContextId(contextId))
           return invalid("INVALID_CONTEXT_ID");
         if (journeyId2 !== null && !positiveInteger(journeyId2))
           return invalid("INVALID_JOURNEY_ID");
-        const continuation = Object.hasOwn(input2.context, "continuation") ? readJourneyContinuation(input2.context.continuation) : void 0;
+        const continuation = Object.hasOwn(input.context, "continuation") ? readJourneyContinuation(input.context.continuation) : void 0;
         if (continuation === null)
           return invalid("INVALID_NAVIGATION");
         return valid({ kind, target, context: { contextId, journeyId: journeyId2, ...continuation === void 0 ? {} : { continuation } } });
       }
       case "START_ACCESS": {
-        const scoped = Object.hasOwn(input2, "scopeHostnames");
-        if (!hasJourneyFields(input2, ["kind", "target", ...scoped ? ["scopeHostnames"] : []]))
+        const scoped = Object.hasOwn(input, "scopeHostnames");
+        if (!hasJourneyFields(input, ["kind", "target", ...scoped ? ["scopeHostnames"] : []]))
           return invalid();
-        const target = readTarget(input2.target);
+        const target = readTarget(input.target);
         if (target === null)
           return invalid("INVALID_TARGET");
-        const scopeHostnames = scoped ? readAccessScope(input2.scopeHostnames, target.hostname) : void 0;
+        const scopeHostnames = scoped ? readAccessScope(input.scopeHostnames, target.hostname) : void 0;
         return scopeHostnames === null ? invalid("INVALID_SCOPE") : valid({
           kind,
           target,
@@ -1557,52 +1399,52 @@
       case "CONFIRM_ACCESS":
       case "CANCEL_ACCESS":
       case "END_ACCESS":
-        if (!hasJourneyFields(input2, ["kind", "requestId"]))
+        if (!hasJourneyFields(input, ["kind", "requestId"]))
           return invalid();
-        return positiveInteger(input2.requestId) ? valid({ kind, requestId: input2.requestId }) : invalid("INVALID_REQUEST_ID");
+        return positiveInteger(input.requestId) ? valid({ kind, requestId: input.requestId }) : invalid("INVALID_REQUEST_ID");
       case "PROPOSE_POLICY": {
-        if (!hasJourneyFields(input2, ["kind", "candidatePolicy"]))
+        if (!hasJourneyFields(input, ["kind", "candidatePolicy"]))
           return invalid();
-        const candidatePolicy = normalizePolicy(input2.candidatePolicy);
+        const candidatePolicy = normalizePolicy(input.candidatePolicy);
         return candidatePolicy === null ? invalid("INVALID_CANDIDATE_POLICY") : valid({ kind, candidatePolicy });
       }
       case "REMOVE_WHITELIST": {
-        if (!hasJourneyFields(input2, ["kind", "candidatePolicy", "basePolicyRevision"]))
+        if (!hasJourneyFields(input, ["kind", "candidatePolicy", "basePolicyRevision"]))
           return invalid();
-        if (!nonnegativeInteger(input2.basePolicyRevision))
+        if (!nonnegativeInteger(input.basePolicyRevision))
           return invalid("INVALID_POLICY_REVISION");
-        const candidatePolicy = normalizePolicy(input2.candidatePolicy);
-        return candidatePolicy === null ? invalid("INVALID_CANDIDATE_POLICY") : valid({ kind, candidatePolicy, basePolicyRevision: input2.basePolicyRevision });
+        const candidatePolicy = normalizePolicy(input.candidatePolicy);
+        return candidatePolicy === null ? invalid("INVALID_CANDIDATE_POLICY") : valid({ kind, candidatePolicy, basePolicyRevision: input.basePolicyRevision });
       }
       case "PROPOSE_SETTINGS": {
-        if (!hasJourneyFields(input2, ["kind", "candidateConfiguration"]))
+        if (!hasJourneyFields(input, ["kind", "candidateConfiguration"]))
           return invalid();
-        const candidateConfiguration = readConfiguration(input2.candidateConfiguration);
+        const candidateConfiguration = readConfiguration(input.candidateConfiguration);
         return candidateConfiguration === null ? invalid("INVALID_CONFIGURATION") : valid({ kind, candidateConfiguration });
       }
       case "REVIEW_POLICY":
       case "CONFIRM_POLICY":
       case "CANCEL_POLICY":
-        if (!hasJourneyFields(input2, ["kind", "proposalId"]))
+        if (!hasJourneyFields(input, ["kind", "proposalId"]))
           return invalid();
-        return positiveInteger(input2.proposalId) ? valid({ kind, proposalId: input2.proposalId }) : invalid("INVALID_PROPOSAL_ID");
+        return positiveInteger(input.proposalId) ? valid({ kind, proposalId: input.proposalId }) : invalid("INVALID_PROPOSAL_ID");
       case "START_JOURNEY": {
-        if (!hasJourneyFields(input2, ["kind", "root", "contextId"]))
+        if (!hasJourneyFields(input, ["kind", "root", "contextId"]))
           return invalid();
-        if (!validContextId(input2.contextId))
+        if (!validContextId(input.contextId))
           return invalid("INVALID_CONTEXT_ID");
-        const root = readTarget(input2.root);
-        return root === null ? invalid("INVALID_TARGET") : valid({ kind, root, contextId: input2.contextId });
+        const root = readTarget(input.root);
+        return root === null ? invalid("INVALID_TARGET") : valid({ kind, root, contextId: input.contextId });
       }
       case "CANCEL_JOURNEY":
       case "CLOSE_JOURNEY_CONTEXT":
-        if (!hasJourneyFields(input2, ["kind", "journeyId", "contextId"]))
+        if (!hasJourneyFields(input, ["kind", "journeyId", "contextId"]))
           return invalid();
-        if (!validContextId(input2.contextId))
+        if (!validContextId(input.contextId))
           return invalid("INVALID_CONTEXT_ID");
-        return positiveInteger(input2.journeyId) ? valid({ kind, journeyId: input2.journeyId, contextId: input2.contextId }) : invalid("INVALID_JOURNEY_ID");
+        return positiveInteger(input.journeyId) ? valid({ kind, journeyId: input.journeyId, contextId: input.contextId }) : invalid("INVALID_JOURNEY_ID");
       case "OBSERVE_TIME":
-        return hasJourneyFields(input2, ["kind"]) ? valid({ kind }) : invalid();
+        return hasJourneyFields(input, ["kind"]) ? valid({ kind }) : invalid();
       default:
         return invalid();
     }
@@ -3164,52 +3006,231 @@
     return { whitelist: [...hostnames], blacklist: [], whitelistSubdomains: curatedScopeRoots([...hostnames]) };
   }
 
-  // src/ui/home-model.ts
-  function destinationId(entry) {
-    if (entry.id !== void 0) return entry.id;
-    for (const group of curatedServiceCatalog) for (const service of group.services) {
-      if (serviceHostnames(service).includes(entry.hostname)) return `service:${service.hostname}`;
-    }
-    return `host:${entry.hostname}`;
+  // src/ui/dom.ts
+  function within(root) {
+    const nodes = /* @__PURE__ */ new Map();
+    return (id) => {
+      let node = nodes.get(id);
+      if (!node) {
+        node = "id" in root && root.id === id ? root : root.querySelector(`#${id}`) ?? void 0;
+        if (!node) throw new Error(`Missing UI element #${id}`);
+        nodes.set(id, node);
+      }
+      return node;
+    };
   }
-  function readPins(value) {
-    if (!Array.isArray(value) || value.length > 200 || value.some((id) => typeof id !== "string" || id.length > 260 || !/^(service|host):[a-z0-9.-]+$/.test(id))) return [];
-    return [...new Set(value)];
+  function setProperty(node, key2, value) {
+    if (node[key2] !== value) node[key2] = value;
   }
-  function pinnedDestinations(entries2, pins2) {
-    const active = new Map(entries2.map((entry) => [destinationId(entry), entry]));
-    const selected2 = /* @__PURE__ */ new Set();
-    return pins2.flatMap((id) => {
-      const entry = active.get(id) ?? (id.startsWith("host:") ? entries2.find((item) => item.hostnames.includes(id.slice(5))) : void 0);
-      if (entry === void 0 || selected2.has(destinationId(entry))) return [];
-      selected2.add(destinationId(entry));
-      return [entry];
+  function setAttribute(node, name, value) {
+    if (node.getAttribute(name) === value) return;
+    if (value === null) node.removeAttribute(name);
+    else node.setAttribute(name, value);
+  }
+  function reconcileChildren(parent, children) {
+    const keep = new Set(children);
+    for (const child of [...parent.children]) if (!keep.has(child)) child.remove();
+    children.forEach((child, index) => {
+      if (parent.children[index] !== child) parent.insertBefore(child, parent.children[index] ?? null);
     });
   }
-  function updateDestinationPin(pins2, id, pinned, hosts = []) {
-    const related = /* @__PURE__ */ new Set([id, ...hosts.map((host2) => `host:${host2}`)]);
-    const next = [];
-    let placed = false;
-    for (const pin of pins2) {
-      if (!related.has(pin)) next.push(pin);
-      else if (pinned && !placed) {
-        next.push(id);
-        placed = true;
-      }
-    }
-    if (pinned && !placed) next.push(id);
-    return next;
-  }
-  function destinationEntryPoints(entry) {
-    for (const group of curatedServiceCatalog) for (const service of group.services) {
-      if (!serviceHostnames(service).includes(entry.hostname)) continue;
-      const active = [service.hostname, ...service.destinations ?? []].filter((hostname2) => entry.hostnames.includes(hostname2));
-      return active.length > 0 ? active : [entry.hostname];
-    }
-    return [entry.hostname];
+
+  // src/ui/app/setup.ts
+  function initializeSetup(root, send2) {
+    const element2 = within(root);
+    element2("preset-preview").replaceChildren(...curatedWhitelist.map((group) => {
+      const detail = document.createElement("details");
+      detail.className = "preset-group";
+      const summary = document.createElement("summary");
+      setProperty(summary, "textContent", group.label);
+      const content = document.createElement("p");
+      setProperty(content, "textContent", group.services.map((service) => service.label).join(" \xB7 "));
+      detail.append(summary, content);
+      return detail;
+    }));
+    element2("setup-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const hosts = (id) => element2(id).value.split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
+      const defaults = element2("use-defaults").checked ? compileCuratedWhitelist() : null;
+      const blacklist = hosts("blacklist");
+      void send2({ kind: "SETUP", policy: {
+        whitelist: [.../* @__PURE__ */ new Set([...defaults?.whitelist ?? [], ...hosts("whitelist")])],
+        blacklist,
+        ...defaults ? { whitelistSubdomains: defaults.whitelistSubdomains?.filter((host2) => !blacklist.includes(host2)) } : {}
+      } });
+    });
+    return { render(uninitialized, busy2) {
+      setProperty(root, "hidden", !uninitialized);
+      setProperty(element2("save-setup"), "disabled", busy2 || !uninitialized);
+    } };
   }
 
-  // src/ui/website-icons.ts
+  // src/ui/app/top-navigation.ts
+  var sections = ["home", "sites", "access", "settings"];
+  function initializeTopNavigation(root, navigate3) {
+    const element2 = within(root);
+    for (const section2 of sections) element2(`show-${section2}`).addEventListener("click", () => navigate3(section2));
+    element2("brand-home").addEventListener("click", (event) => {
+      event.preventDefault();
+      navigate3("home");
+    });
+    function render2(section2, hasProposal, timingPending) {
+      for (const name of sections) {
+        const button = element2(`show-${name}`);
+        setAttribute(button, "aria-pressed", String(section2 === name));
+        setAttribute(button, "aria-current", section2 === name ? "page" : null);
+      }
+      const sitesPending = hasProposal && !timingPending;
+      setProperty(element2("settings-nav-status"), "hidden", !timingPending);
+      setProperty(element2("sites-nav-status"), "hidden", !sitesPending);
+      setAttribute(element2("show-sites"), "aria-label", sitesPending ? "All sites, pending change" : "All sites");
+      const label = timingPending ? "Settings, pending change" : "Settings";
+      setAttribute(element2("show-settings"), "aria-label", label);
+      setProperty(element2("show-settings"), "title", label);
+    }
+    return { render: render2 };
+  }
+
+  // src/ui/presentation/presentation-client.ts
+  var current = null;
+  var presentationView = () => current;
+  async function presentationCommand(command) {
+    const r = await browser.runtime.sendMessage(command);
+    if (!r || r.error) throw new Error(r?.error ?? "PRESENTATION_UNAVAILABLE");
+    if (r.pins && r.bookmarks && r.sync) current = r;
+    return r;
+  }
+  var remoteBookmarks = {
+    async load() {
+      return (await presentationCommand({ kind: "PRESENTATION_READ" })).bookmarks;
+    },
+    async save(revision, value) {
+      return presentationCommand({ kind: "BOOKMARK_SAVE", revision, value });
+    },
+    close() {
+    }
+  };
+  async function setPin(id, pinned, hosts = []) {
+    try {
+      return (await presentationCommand({ kind: "PIN_SET", id, pinned, hosts })).type;
+    } catch {
+      return "UNCERTAIN";
+    }
+  }
+
+  // src/ui/components/bookmarks/bookmark-sync.ts
+  function initializeBookmarkSync(dialog, connection, warning, changed) {
+    const el = within(dialog), warningElement = within(warning);
+    let busy2 = false, comparisonToken = null, trigger = null;
+    const labels = { NONE: "Bookmarks are connected.", CONFLICT: "Changes overlap. Compare both copies before continuing.", ROOT_MISSING: "Bookmark connection needs to be reconnected.", PERMISSION: "Firefox bookmark permission is off. Reconnect to resume.", STORAGE: "Bookmark sync could not finish. Your saved access rules are unchanged.", UNSUPPORTED: "Some bookmarks exceed supported limits. Review the folder before retrying.", DUPLICATE: "Two folders identify the same site. Combine them in Firefox, then retry." };
+    function render2() {
+      const state = presentationView()?.sync;
+      const message = state?.enabled ? labels[state.issue] : "Connect your Firefox toolbar and Atlas pins.";
+      setProperty(el("bookmark-sync-status"), "textContent", message);
+      setProperty(warning, "hidden", true);
+      const connected = state?.enabled && state.scope === "toolbar";
+      setProperty(connection, "textContent", connected && state.issue !== "NONE" ? "Bookmarks need attention" : connected ? "Manage bookmark connection" : "Connect Firefox bookmarks");
+      setProperty(connection, "title", connected ? "Manage bookmark connection" : "Sync toolbar bookmarks and Atlas pins. Unpinning deletes the synchronized toolbar bookmarks; folders are untouched.");
+      setProperty(el("grant-bookmark-permission"), "hidden", !!state?.enabled && state.scope === "toolbar" && state.issue !== "PERMISSION" && state.issue !== "ROOT_MISSING");
+      setProperty(el("sync-ongoing-warnings"), "textContent", state?.warnings.join(" ") ?? "");
+      setProperty(warningElement("bookmark-sync-warning-text"), "textContent", state?.issue === "NONE" && state.warnings.length ? "Some Firefox entries are not included in Atlas shortcuts." : message);
+      setProperty(el("disconnect-bookmark-sync"), "hidden", !state?.enabled);
+      setProperty(el("compare-bookmark-sync"), "hidden", state?.issue !== "CONFLICT");
+      setProperty(el("retry-bookmark-sync"), "hidden", !state?.enabled || state.issue === "NONE" || state.issue === "CONFLICT" || state.issue === "ROOT_MISSING");
+      for (const b of dialog.querySelectorAll("button")) setProperty(b, "disabled", busy2);
+      for (const b of dialog.querySelectorAll("[data-sync-side]")) setProperty(b, "disabled", busy2 || !comparisonToken);
+    }
+    function showGroups(container, groups) {
+      container.replaceChildren(...groups.map((g) => {
+        const li = document.createElement("li"), title = document.createElement("strong"), list = document.createElement("ul");
+        title.textContent = `${g.label}${g.pinned ? "" : " \xB7 unpinned"}`;
+        for (const p of g.pages) {
+          const item = document.createElement("li");
+          item.textContent = `${p.label} \u2014 ${p.url}`;
+          list.append(item);
+        }
+        li.append(title, list);
+        return li;
+      }));
+    }
+    async function action(work) {
+      if (busy2) return;
+      busy2 = true;
+      render2();
+      el("bookmark-sync-feedback").textContent = "";
+      try {
+        await work();
+        changed();
+      } catch {
+        open();
+        el("bookmark-sync-feedback").textContent = "Could not complete bookmark sync. Your edits and access rules are preserved. Retry, or reconnect if the folder changed.";
+      } finally {
+        busy2 = false;
+        render2();
+      }
+    }
+    function open() {
+      trigger = document.activeElement;
+      dialog.hidden = false;
+      dialog.showModal();
+      el("bookmark-sync-heading").focus();
+      render2();
+    }
+    function close() {
+      if (busy2) return;
+      dialog.close();
+      dialog.hidden = true;
+      comparisonToken = null;
+      el("sync-comparison").hidden = true;
+      trigger?.focus({ preventScroll: true });
+    }
+    function connect() {
+      const bookmarks = { permissions: ["bookmarks"] };
+      const permission = browser.runtime.getManifest().permissions?.includes("bookmarks") ? browser.permissions.contains(bookmarks) : browser.permissions.request(bookmarks);
+      void action(async () => {
+        if (!await permission) {
+          open();
+          el("bookmark-sync-feedback").textContent = "Bookmark permission was not granted. Your Atlas pins are unchanged.";
+          return;
+        }
+        await presentationCommand({ kind: "SYNC_TOOLBAR" });
+        if (presentationView()?.sync.issue !== "NONE") open();
+      });
+    }
+    for (const trigger2 of [connection, warningElement("open-bookmark-sync")]) trigger2.addEventListener("click", () => {
+      const state = presentationView()?.sync;
+      if (state?.enabled && state.scope === "toolbar") open();
+      else connect();
+    });
+    el("close-bookmark-sync").addEventListener("click", close);
+    dialog.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      close();
+    });
+    el("grant-bookmark-permission").addEventListener("click", connect);
+    el("disconnect-bookmark-sync").addEventListener("click", () => void action(async () => {
+      await presentationCommand({ kind: "SYNC_DISABLE" });
+      el("bookmark-sync-feedback").textContent = "Disconnected. Both copies remain saved.";
+    }));
+    el("retry-bookmark-sync").addEventListener("click", () => void action(async () => {
+      await presentationCommand({ kind: "SYNC_RETRY" });
+    }));
+    el("compare-bookmark-sync").addEventListener("click", () => void action(async () => {
+      const r = await presentationCommand({ kind: "SYNC_COMPARE" });
+      comparisonToken = r.comparison.token;
+      showGroups(el("sync-local-groups"), r.comparison.local);
+      showGroups(el("sync-remote-groups"), r.comparison.remote);
+      el("sync-comparison").hidden = false;
+    }));
+    for (const b of dialog.querySelectorAll("[data-sync-side]")) b.addEventListener("click", () => void action(async () => {
+      await presentationCommand({ kind: "SYNC_RESOLVE", side: b.dataset.syncSide, token: comparisonToken });
+      comparisonToken = null;
+      el("sync-comparison").hidden = true;
+    }));
+    return { render: render2 };
+  }
+
+  // src/ui/components/site-mark/website-icons.ts
   var maxBytes = 1024 * 1024;
   function publicImageUrl(value, base) {
     try {
@@ -3346,7 +3367,7 @@
     }
   }
 
-  // src/ui/website-icon-cache.ts
+  // src/ui/components/site-mark/website-icon-cache.ts
   var namespace = "atlas-website-icons-v1";
   var lifetime = 7 * 24 * 60 * 60 * 1e3;
   var maximumEntries = 128;
@@ -3392,17 +3413,8 @@
     };
   }
 
-  // src/ui/destination-cards.ts
-  function icon(name) {
-    const node = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    node.classList.add("icon");
-    setAttribute(node, "aria-hidden", "true");
-    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-    setAttribute(use, "href", `#icon-${name}`);
-    node.append(use);
-    return node;
-  }
-  function initializeDestinationCards(options) {
+  // src/ui/components/site-mark/site-mark.ts
+  function initializeSiteMarks(root) {
     let disposed2 = false;
     const websiteIcons = /* @__PURE__ */ new Map();
     const observedIcons = /* @__PURE__ */ new Map();
@@ -3470,63 +3482,6 @@
       iconObserver.observe(image);
       return mark;
     }
-    function makeDestinationCard(entry) {
-      const card = document.createElement("div");
-      card.className = "destination-card";
-      setProperty(card.dataset, "destinationId", destinationId(entry));
-      const points = destinationEntryPoints(entry);
-      const addresses = document.createElement("select");
-      addresses.className = "service-addresses";
-      setAttribute(addresses, "aria-label", `${entry.label} entry point`);
-      points.forEach((hostname2) => addresses.append(new Option(hostname2, hostname2)));
-      setProperty(addresses, "hidden", points.length < 2);
-      const open = document.createElement("button");
-      open.className = "destination-open";
-      open.type = "button";
-      setAttribute(open, "aria-label", `Open ${entry.label}`);
-      setProperty(open.dataset, "destinationId", destinationId(entry));
-      setProperty(open, "title", entry.hostnames.join(", "));
-      const mark = makeSiteMark(addresses.value), image = mark.querySelector("img");
-      const copy = document.createElement("span");
-      copy.className = "destination-copy";
-      const name = document.createElement("span");
-      name.className = "destination-name";
-      setProperty(name, "textContent", entry.label);
-      const host2 = document.createElement("span");
-      host2.className = "destination-host";
-      setProperty(host2, "textContent", addresses.value);
-      addresses.addEventListener("change", () => {
-        setProperty(host2, "textContent", addresses.value);
-        setProperty(open, "title", addresses.value);
-        void displayWebsiteIcon(image, addresses.value);
-      });
-      copy.append(name, host2);
-      open.append(mark, copy);
-      open.addEventListener("click", () => {
-        void options.open(`https://${addresses.value}/`);
-      });
-      const pin = document.createElement("button");
-      pin.type = "button";
-      pin.className = "pin-button";
-      setProperty(pin.dataset, "pinId", destinationId(entry));
-      setProperty(pin.dataset, "label", entry.label);
-      pin.append(icon("pin"));
-      pin.addEventListener("click", () => {
-        options.togglePin(destinationId(entry));
-      });
-      card.append(open, pin);
-      if (points.length > 1) {
-        const details = document.createElement("details");
-        details.className = "entry-points";
-        const summary = document.createElement("summary");
-        setProperty(summary, "title", `Choose ${entry.label} entry point`);
-        setAttribute(summary, "aria-label", summary.title);
-        summary.append(icon("chevron"));
-        details.append(summary, addresses);
-        card.append(details);
-      }
-      return card;
-    }
     function observeWebsiteIcon(_tabId, changes, tab) {
       if (!changes.favIconUrl && !changes.url || !tab.url || !tab.favIconUrl) return;
       try {
@@ -3538,7 +3493,7 @@
         if (previous) void previous.then((url) => {
           if (url) URL.revokeObjectURL(url);
         });
-        for (const image of document.querySelectorAll(".site-icon")) if (image.dataset.hostname === hostname2)
+        for (const image of root.querySelectorAll(".site-icon")) if (image.dataset.hostname === hostname2)
           void displayWebsiteIcon(image, hostname2, true);
       } catch {
       }
@@ -3554,10 +3509,263 @@
       websiteIcons.clear();
       observedIcons.clear();
     }
-    return { create: makeDestinationCard, siteMark: makeSiteMark, dispose };
+    return { siteMark: makeSiteMark, dispose };
   }
 
-  // src/ui/categories.ts
+  // src/ui/pages/access/home-access.ts
+  function accessLink(view2, requestId, hostnames) {
+    const context = view2.contexts.find((c) => c.hostname !== null && hostnames.includes(c.hostname) && c.latest?.type === "ASSESSMENT" && "requestId" in c.latest.decision && c.latest.decision.requestId === requestId);
+    return context ? { kind: "CONTEXT", tabId: context.tabId, contextId: context.contextId } : { kind: "OPEN_DESTINATION", url: `https://${hostnames[0]}/` };
+  }
+  function homeAccessSummary(view2, now) {
+    const available = view2 != null && view2.controller != null && ["READY", "LOADING", "COMMITTING"].includes(view2.controller.status) && view2.temporaryAccess != null && view2.pendingAccess != null;
+    return {
+      available,
+      pending: available ? view2.pendingAccess.filter((p) => p.confirmBy > now).map((p) => ({
+        ...p,
+        // Countdown readiness is display only; the existing workflow asks Core again.
+        outcome: now < p.readyAt ? "WAIT" : "REQUIRE_CONFIRMATION",
+        link: accessLink(view2, p.requestId, p.hostnames)
+      })) : [],
+      grants: available ? view2.temporaryAccess.filter((g) => g.expiresAt > now).map((g) => ({ ...g, link: accessLink(view2, g.requestId, g.hostnames) })) : [],
+      journeys: available ? view2.contexts.flatMap((context) => context.journey && context.journey.phase !== "ENDED" && context.journey.expiresAt > now ? [{ tabId: context.tabId, contextId: context.contextId, journey: context.journey }] : []) : []
+    };
+  }
+
+  // src/ui/app/presentation.ts
+  function authorityInterruptionCopy(issue) {
+    if (!issue) return "";
+    const fault = issue.internalFault;
+    return `Last authority interruption this session: ${issue.reason} \xB7 ${issue.status} (retained across recovery).` + (fault ? ` Core fault ${fault.sequence}: ${fault.operation} \xB7 ${fault.stage} \xB7 ${fault.error}.` + (fault.stateCounts ? ` State counts: ${fault.stateCounts.journeys} Journeys, ${fault.stateCounts.requests} requests, ${fault.stateCounts.grants} grants.` : "") : "");
+  }
+  function storageFailureCopy(storage) {
+    const failure = storage?.lastFailure;
+    if (!failure) return "";
+    const code = `Last storage issue: ${failure.operation} \xB7 ${failure.stage} \xB7 ${failure.cause}.`;
+    if (failure.cause === "QUOTA_EXCEEDED") return `${code} Firefox reported insufficient storage. Free disk space, then reload and reconcile state. Do not clear Atlas data.`;
+    return `${code} If access remains paused, reload and reconcile state. Your saved policy is retained.`;
+  }
+  function storageDiagnosticsCopy(storage) {
+    return storage ? `Storage this background session: ${storage.readTransactions} read transactions, ${storage.writeTransactions} write transactions, ${storage.committedWrites} committed snapshots, ${storage.failedCommits} failed commits. ${storageFailureCopy(storage)}` : "";
+  }
+  function startupCopy(startup) {
+    if (startup?.status !== "FAILED") return "";
+    if (startup.stage === "MANAGED_BLACKLIST") return "Atlas could not verify its bundled safety list. Retry startup in Settings. If this continues, obtain a verified signed Atlas update; keep the extension installed to preserve saved state.";
+    if (startup.stage === "STORAGE") return "Atlas could not open its saved state. Retry startup in Settings. If this continues, check Firefox storage availability.";
+    return "Atlas could not finish startup. Retry startup in Settings. Your saved policy is preserved.";
+  }
+  function canQueueOperation(view2) {
+    return view2?.status === "READY" || view2?.snapshot != null && (view2.status === "LOADING" || view2.status === "COMMITTING");
+  }
+  function accessOutcomeLabel(decision) {
+    if (!decision) return "No decision";
+    return {
+      ALLOW: "Allowed",
+      DENY: decision.reason === "BLACKLISTED" || decision.reason === "MANAGED_BLACKLISTED" ? "Blocked" : "Unavailable",
+      GREYLIST: "Requires access request",
+      WAIT: "Waiting",
+      REQUIRE_CONFIRMATION: "Confirm access"
+    }[decision.outcome];
+  }
+  function accessCopy(decision) {
+    if (decision === null) return { title: "Choose a tab", description: "Select a website to see its access status.", tone: "neutral" };
+    switch (decision.outcome) {
+      case "GREYLIST":
+        return { title: "Take a moment before continuing", description: "This site is outside your allowed sites. Start a request, then return to confirm temporary access.", tone: "wait" };
+      case "WAIT":
+        return { title: "Your waiting period is running", description: "You can leave this page and come back. When the wait ends, you still need to confirm.", tone: "wait" };
+      case "REQUIRE_CONFIRMATION":
+        return { title: "Ready when you are", description: "Confirm to open the website with temporary access.", tone: "ready" };
+      case "DENY":
+        return { title: decision.reason === "BLACKLISTED" || decision.reason === "MANAGED_BLACKLISTED" ? "This site is blocked" : "Access is unavailable", description: decision.reason === "BLACKLISTED" ? "This website is on your block list." : decision.reason === "MANAGED_BLACKLISTED" ? "This website is on the built-in block list." : "Atlas couldn\u2019t verify access to this website.", tone: decision.reason === "BLACKLISTED" || decision.reason === "MANAGED_BLACKLISTED" ? "blocked" : "unavailable" };
+      case "ALLOW":
+        return { title: "You can continue", description: decision.reason === "WHITELISTED" ? "This site is in your allowed sites." : decision.reason === "WHITELISTED_SCOPE" ? `You allow subdomains of ${decision.scopeRoot}.` : decision.reason === "ACTIVE_JOURNEY" ? "Your current Journey includes this site." : "Temporary access is active. After it expires, this site will require another access request.", tone: "ready" };
+    }
+  }
+  function accessContextCopy(context) {
+    const result = context?.latest;
+    const decision = result?.type === "ASSESSMENT" ? result.decision : null;
+    if (!context || decision) return { ...accessCopy(decision), label: accessOutcomeLabel(decision), retryHome: false };
+    if (result?.type === "ADAPTER_ERROR" && (result.reason === "NAVIGATION_FAILED" || result.reason === "NAVIGATION_DID_NOT_START")) {
+      return {
+        title: "The site did not open",
+        label: "Navigation failed",
+        tone: "unavailable",
+        description: "Firefox could not complete this navigation. Try opening the site home again; Atlas will check access as usual.",
+        retryHome: context.hostname !== null && context.effect !== "FAILED" && context.effect !== "REMOVING"
+      };
+    }
+    if (result === null) return {
+      title: "Checking site access",
+      label: "Checking",
+      tone: "neutral",
+      description: "Atlas has not yet received an access decision for this tab.",
+      retryHome: false
+    };
+    return {
+      title: "Access is unavailable",
+      label: "Unavailable",
+      tone: "unavailable",
+      description: "Atlas couldn\u2019t verify access for this tab.",
+      retryHome: false
+    };
+  }
+  function countdown(deadline, now) {
+    const seconds2 = Math.max(0, Math.ceil((deadline - now) / 1e3));
+    return `${Math.floor(seconds2 / 60)}:${String(seconds2 % 60).padStart(2, "0")}`;
+  }
+  function selectedContext(contexts, selected2) {
+    return contexts.find((context) => String(context.tabId) === selected2);
+  }
+
+  // src/ui/pages/access/access.ts
+  function initializeHomeGreylist(root, options) {
+    const el = within(root);
+    const rows = /* @__PURE__ */ new Map();
+    let current2 = null;
+    let selectedTab = "";
+    async function cancelAccess2(kind, requestId, hosts) {
+      const origin = current2?.contexts.find((c) => String(c.tabId) === selectedTab && c.hostname && hosts.includes(c.hostname));
+      const response = await options.send({ kind, requestId });
+      if (response?.result?.type === "COMMITTED" && origin) options.dismiss(origin.contextId, origin.navigationId);
+    }
+    const contextAction = (tabId, contextId, command) => {
+      if (current2?.contexts.some((c) => c.tabId === tabId && c.contextId === contextId)) void options.send(command);
+    };
+    function row(item, disabled) {
+      let record = rows.get(item.id);
+      if (!record) {
+        const node = document.createElement("li");
+        node.className = "temporary-row";
+        const copy = document.createElement("span");
+        copy.className = "temporary-copy";
+        const name = document.createElement("strong");
+        name.className = "temporary-name";
+        const scope2 = document.createElement("span");
+        scope2.className = "temporary-scope";
+        copy.append(name, scope2);
+        const actions = document.createElement("span");
+        actions.className = "temporary-actions";
+        const cancel2 = document.createElement("button");
+        cancel2.type = "button";
+        cancel2.className = "access-cancel size-small";
+        cancel2.textContent = "Cancel";
+        const status2 = document.createElement("button");
+        status2.type = "button";
+        status2.className = "access-signal size-small";
+        record = { node, item };
+        const saved = record;
+        status2.addEventListener("click", () => saved.item.run?.());
+        cancel2.addEventListener("click", () => saved.item.cancel?.());
+        actions.append(cancel2, status2);
+        node.append(copy, actions);
+        rows.set(item.id, record);
+      }
+      record.item = item;
+      setProperty(record.node.querySelector(".temporary-name"), "textContent", item.name);
+      const scope = record.node.querySelector(".temporary-scope");
+      setProperty(scope, "textContent", item.scope);
+      setProperty(scope, "title", item.scope);
+      const status = record.node.querySelector(".access-signal");
+      setProperty(status, "textContent", item.status);
+      setProperty(status.dataset, "tone", item.tone);
+      setProperty(status, "disabled", disabled || !item.run);
+      const cancel = record.node.querySelector(".access-cancel");
+      setProperty(cancel, "textContent", item.id.startsWith("grant:") ? "End access" : item.id.startsWith("context:") ? "Dismiss" : "Cancel request");
+      setProperty(cancel, "hidden", !item.cancel);
+      setProperty(cancel, "disabled", disabled);
+      return record.node;
+    }
+    return { render(view2, now, busy2, selected2) {
+      current2 = view2;
+      selectedTab = selected2;
+      const summary = homeAccessSummary(view2, now), items = [], journeys = [];
+      const disabled = busy2 || !summary.available || !canQueueOperation(view2?.controller);
+      for (const p of summary.pending) {
+        const waiting = p.outcome === "WAIT";
+        items.push({
+          id: `request:${p.requestId}`,
+          name: options.label(p.hostnames[0]),
+          scope: p.hostnames.join(", "),
+          tone: waiting ? "waiting" : "ready",
+          status: waiting ? `Waiting ${countdown(p.readyAt, now)}` : `Allow \xB7 ${countdown(p.confirmBy, now)}`,
+          cancel: () => void cancelAccess2("CANCEL_ACCESS", p.requestId, p.hostnames),
+          ...!waiting ? { run: () => void options.send({ kind: "CONFIRM_ACCESS", requestId: p.requestId }) } : {}
+        });
+      }
+      for (const g of summary.grants) items.push({
+        id: `grant:${g.requestId}`,
+        name: options.label(g.hostnames[0]),
+        scope: g.hostnames.join(", "),
+        tone: "active",
+        status: `Active ${countdown(g.expiresAt, now)} \xB7 Open`,
+        cancel: () => void cancelAccess2("END_ACCESS", g.requestId, g.hostnames),
+        run: () => void options.send({ kind: "OPEN_DESTINATION", url: `https://${g.hostnames[0]}/` })
+      });
+      const context = view2?.contexts.find((c) => String(c.tabId) === selected2);
+      if (context?.hostname && !summary.pending.some((p) => p.hostnames.includes(context.hostname)) && !summary.grants.some((g) => g.hostnames.includes(context.hostname))) {
+        const decision = context.latest?.type === "ASSESSMENT" ? context.latest.decision : null, scope = context.accessScope;
+        const item = { id: `context:${context.contextId}`, name: options.label(context.hostname), scope: context.hostname, status: "Unavailable", tone: "neutral" };
+        if (decision?.outcome === "GREYLIST") {
+          item.cancel = () => options.dismiss(context.contextId, context.navigationId);
+          if (scope?.status === "READY") {
+            item.scope = scope.hostnames.join(", ");
+            item.status = "Request access";
+            item.run = () => contextAction(context.tabId, context.contextId, { kind: "START_ACCESS", tabId: context.tabId, scopeId: scope.id });
+          } else {
+            item.status = "Checking address\u2026";
+            if (!disabled) options.prepare(context);
+          }
+        } else if (decision?.outcome === "ALLOW") {
+          item.status = "Allowed";
+        } else {
+          const copy = accessContextCopy(context);
+          item.status = copy.label;
+          item.scope = copy.description;
+          if (copy.retryHome) {
+            item.status = "Retry site";
+            item.run = () => contextAction(context.tabId, context.contextId, { kind: "OPEN_HOME", tabId: context.tabId });
+          }
+        }
+        if (context.effect === "FAILED") item.scope = "Firefox could not remove this page. Close the affected tab.";
+        if (decision?.outcome !== "ALLOW") items.unshift(item);
+      }
+      if (selected2 && !context) items.unshift({ id: "missing-context", name: "Tab unavailable", scope: "The original tab has closed. Open the site again to request access.", status: "Closed", tone: "neutral" });
+      for (const c of summary.journeys) journeys.push({
+        id: `journey:${c.contextId}:${c.journey.id}`,
+        name: options.label(c.journey.rootHostname),
+        scope: `Journey \xB7 Tab ${c.tabId}`,
+        tone: "active",
+        status: `${countdown(c.journey.expiresAt, now)} \xB7 End`,
+        run: () => contextAction(c.tabId, c.contextId, { kind: "CANCEL_JOURNEY", tabId: c.tabId })
+      });
+      if (context?.retry && !summary.journeys.some((c) => c.tabId === context.tabId)) {
+        const retry = context.retry;
+        journeys.push({
+          id: `retry:${context.contextId}`,
+          name: retry.destinationLabel,
+          scope: "Journey ended",
+          tone: "neutral",
+          status: "Start again",
+          ...context.effect !== "REMOVING" ? { run: () => contextAction(context.tabId, context.contextId, { kind: "RESTART_JOURNEY", tabId: context.tabId, journeyId: retry.journeyId }) } : {}
+        });
+      }
+      const focused = document.activeElement;
+      reconcileChildren(el("pending-access-list"), items.map((i) => row(i, disabled)));
+      reconcileChildren(el("other-journeys"), journeys.map((i) => row(i, disabled)));
+      const retained = new Set([...items, ...journeys].map((i) => i.id));
+      for (const id of rows.keys()) if (!retained.has(id)) rows.delete(id);
+      if (focused && !focused.isConnected) el("temporary-title").focus({ preventScroll: true });
+      setProperty(el("temporary-count"), "textContent", items.length ? `(${items.length})` : "");
+      setProperty(el("home-journeys-count"), "textContent", journeys.length ? `(${journeys.length})` : "");
+      setProperty(el("journeys-empty"), "hidden", !summary.available || !!journeys.length);
+      setProperty(el("journeys-unavailable"), "hidden", summary.available);
+      setProperty(el("temporary-empty"), "hidden", !summary.available || !!items.length);
+      setProperty(el("temporary-unavailable"), "hidden", summary.available);
+    } };
+  }
+
+  // src/ui/destinations/categories.ts
   var categoryKey = (label) => label.trim().replace(/\s+/g, " ").toLocaleLowerCase("en");
   var categoryLabel = (label) => label.trim().replace(/\s+/g, " ");
   var predefinedCategories = [...curatedWhitelist.map((group) => group.label), "Your destinations"];
@@ -3573,7 +3781,144 @@
     return existing.find((value) => categoryKey(value) === categoryKey(label)) ?? categoryLabel(label);
   }
 
-  // src/ui/destination-metadata.ts
+  // src/ui/destinations/destinations.ts
+  function destinationIndex(policy, metadata2 = [], pins = []) {
+    const hosts = [...policy.whitelist, ...policy.whitelistSubdomains ?? []];
+    const decisions = evaluateMany(hosts, policy);
+    const active = new Set(hosts.filter((_, index) => decisions[index].outcome === "ALLOW"));
+    return groupDestinationHosts(active, metadata2, policy, pins);
+  }
+  function groupDestinationHosts(active, metadata2, policy, pins, mergeSubdomains = true) {
+    const entries = [];
+    const scoped = new Set(mergeSubdomains ? policy.whitelistSubdomains ?? [] : []);
+    const initialHosts = new Set(active);
+    const pinnedHost = (host2) => pins.includes(`host:${host2}`) || pins.includes(`service:${host2}`);
+    const catalogHosts = new Set(curatedServiceCatalog.flatMap((group) => group.services.flatMap((service) => serviceHostnames(service))));
+    const possibleParent = (host2) => [...scoped].some((root) => catalogHosts.has(root) && initialHosts.has(root) && !policy.blacklist.includes(root) && host2.endsWith(`.${root}`));
+    for (const item of metadata2) {
+      const hostnames = item.hostnames.filter((host2) => active.has(host2));
+      if (hostnames.length === 0) continue;
+      if (item.label === item.primaryHostname && item.category === "Your destinations" && !pins.includes(item.id) && hostnames.every((host2) => !pinnedHost(host2) && !catalogHosts.has(host2) && !scoped.has(host2) && !policy.blacklist.includes(host2) && possibleParent(host2))) continue;
+      entries.push({
+        id: item.id,
+        label: item.label,
+        category: item.category,
+        hostname: hostnames.includes(item.primaryHostname) ? item.primaryHostname : hostnames[0],
+        hostnames
+      });
+      hostnames.forEach((host2) => active.delete(host2));
+    }
+    for (const group of curatedServiceCatalog) for (const service of group.services) {
+      const hostnames = serviceHostnames(service).filter((hostname2) => active.has(hostname2));
+      if (hostnames.length === 0) continue;
+      entries.push({ id: `service:${service.hostname}`, label: service.label, hostname: hostnames[0], hostnames, category: group.label });
+      hostnames.forEach((hostname2) => active.delete(hostname2));
+    }
+    const parents = entries.flatMap((entry, index) => entry.hostnames.filter((host2) => catalogHosts.has(host2) && scoped.has(host2) && !policy.blacklist.includes(host2)).map((root) => ({ root, index }))).sort((a, b) => b.root.length - a.root.length);
+    for (const host2 of [...active].sort()) {
+      if (pinnedHost(host2) || scoped.has(host2) || policy.blacklist.includes(host2)) continue;
+      const parent = parents.find(({ root, index }) => host2.endsWith(`.${root}`) && entries[index].hostnames.length < 100);
+      if (!parent) continue;
+      const entry = entries[parent.index];
+      entries[parent.index] = { ...entry, hostnames: [...entry.hostnames, host2] };
+      active.delete(host2);
+    }
+    for (const hostname2 of [...active].sort()) entries.push({ label: hostname2, hostname: hostname2, hostnames: [hostname2], category: "Your destinations" });
+    const curatedIds = curatedServiceCatalog.flatMap((group) => group.services.map((service) => `service:${service.hostname}`));
+    const order = (entry) => {
+      const index = curatedIds.indexOf(entry.id ?? "");
+      return index < 0 ? curatedIds.length : index;
+    };
+    const categories = categorySuggestions(metadata2.map((item) => item.category));
+    return entries.sort((a, b) => order(a) - order(b)).map((entry) => ({ ...entry, category: canonicalCategory(entry.category, categories) }));
+  }
+  function policyDestinationIndex(policy, metadata2 = [], pins = [], mergeSubdomains = true) {
+    if (evaluate("presentation-validation.invalid", policy).reason === "INVALID_POLICY") return [];
+    return groupDestinationHosts(/* @__PURE__ */ new Set([...policy.whitelist, ...policy.blacklist, ...policy.whitelistSubdomains ?? []]), metadata2, policy, pins, mergeSubdomains);
+  }
+  function searchDestinations(entries, query) {
+    const words = query.trim().toLocaleLowerCase("en").split(/\s+/).filter(Boolean);
+    if (words.length === 0) return [];
+    return entries.filter((entry) => words.every((word) => `${entry.label} ${entry.hostnames.join(" ")}`.toLocaleLowerCase("en").includes(word)));
+  }
+  function searchDestinationTargets(entries, query) {
+    const term = query.trim().toLocaleLowerCase("en");
+    if (!term) return [];
+    const exact = entries.flatMap((entry) => entry.hostnames.includes(term) ? [{ entry, hostname: term, match: "EXACT_HOST" }] : []);
+    if (exact.length) return exact;
+    const address = parse(term, { allowPrivateDomains: true });
+    if (address.domain !== null && (address.isIcann || address.isPrivate) && !term.endsWith(".")) return [];
+    const words = term.split(/\s+/);
+    return searchDestinations(entries, query).flatMap((entry) => {
+      if (words.every((word) => entry.label.toLocaleLowerCase("en").includes(word))) return [{ entry, hostname: entry.hostname, match: "NAME" }];
+      const service = curatedServiceCatalog.flatMap((group) => group.services).find((item) => serviceHostnames(item).includes(entry.hostname));
+      const points = [service?.hostname ?? entry.hostname, ...service?.destinations ?? []];
+      const hosts = entry.hostnames.filter((host2) => words.every((word) => host2.includes(word)));
+      if (!hosts.length) return [{ entry, hostname: entry.hostname, match: "NAME" }];
+      return hosts.map((hostname2) => ({ entry, hostname: hostname2, match: points.includes(hostname2) ? "ENTRY_POINT" : service?.aliases?.includes(hostname2) ? "ALIAS" : "HOST" }));
+    });
+  }
+
+  // src/ui/app/data-view.ts
+  function hasCommittedCollection(controller) {
+    return controller?.snapshot != null && ["READY", "LOADING", "COMMITTING"].includes(controller.status);
+  }
+  function collectionPresentation(controller, count, attempted, hasLastVerified) {
+    if (hasCommittedCollection(controller)) return { phase: count === 0 ? "EMPTY" : "READY", stale: false, message: "" };
+    const loading = !attempted || controller?.status === "LOADING" || controller?.status === "COMMITTING";
+    return {
+      phase: loading ? "LOADING" : "UNAVAILABLE",
+      stale: hasLastVerified,
+      message: `${loading ? "Loading verified sites." : "Sites are temporarily unavailable. Retry or open Policy & recovery."}${hasLastVerified ? " Showing last verified information; it may be out of date. Browsing actions are unavailable." : ""}`
+    };
+  }
+
+  // src/ui/presentation/home-model.ts
+  function destinationId(entry) {
+    if (entry.id !== void 0) return entry.id;
+    for (const group of curatedServiceCatalog) for (const service of group.services) {
+      if (serviceHostnames(service).includes(entry.hostname)) return `service:${service.hostname}`;
+    }
+    return `host:${entry.hostname}`;
+  }
+  function readPins(value) {
+    if (!Array.isArray(value) || value.length > 200 || value.some((id) => typeof id !== "string" || id.length > 260 || !/^(service|host):[a-z0-9.-]+$/.test(id))) return [];
+    return [...new Set(value)];
+  }
+  function pinnedDestinations(entries, pins) {
+    const active = new Map(entries.map((entry) => [destinationId(entry), entry]));
+    const selected2 = /* @__PURE__ */ new Set();
+    return pins.flatMap((id) => {
+      const entry = active.get(id) ?? (id.startsWith("host:") ? entries.find((item) => item.hostnames.includes(id.slice(5))) : void 0);
+      if (entry === void 0 || selected2.has(destinationId(entry))) return [];
+      selected2.add(destinationId(entry));
+      return [entry];
+    });
+  }
+  function updateDestinationPin(pins, id, pinned, hosts = []) {
+    const related = /* @__PURE__ */ new Set([id, ...hosts.map((host2) => `host:${host2}`)]);
+    const next = [];
+    let placed = false;
+    for (const pin of pins) {
+      if (!related.has(pin)) next.push(pin);
+      else if (pinned && !placed) {
+        next.push(id);
+        placed = true;
+      }
+    }
+    if (pinned && !placed) next.push(id);
+    return next;
+  }
+  function destinationEntryPoints(entry) {
+    for (const group of curatedServiceCatalog) for (const service of group.services) {
+      if (!serviceHostnames(service).includes(entry.hostname)) continue;
+      const active = [service.hostname, ...service.destinations ?? []].filter((hostname2) => entry.hostnames.includes(hostname2));
+      return active.length > 0 ? active : [entry.hostname];
+    }
+    return [entry.hostname];
+  }
+
+  // src/ui/destinations/destination-metadata.ts
   var destinationPreferencesKey = "atlas-destinations-v1";
   var emptyDestinationPreferences = () => ({ version: 1, destinations: [], pending: null });
   var validDestinationId = (id) => typeof id === "string" && /^(host|service):[a-z0-9.-]{1,253}$/.test(id);
@@ -3615,18 +3960,18 @@
     return { version: 1, destinations, pending };
   }
   var samePolicy2 = (a, b) => ["whitelist", "blacklist", "whitelistSubdomains"].every((key2) => JSON.stringify([...a[key2] ?? []].sort()) === JSON.stringify([...b[key2] ?? []].sort()));
-  function replaceDestinationMetadata(entries2, destination, removedId) {
+  function replaceDestinationMetadata(entries, destination, removedId) {
     const claimed = new Set(destination?.hostnames ?? []);
-    const next = entries2.flatMap((item) => {
+    const next = entries.flatMap((item) => {
       if (item.id === removedId || item.id === destination?.id) return [];
       const hostnames = item.hostnames.filter((host2) => !claimed.has(host2));
       if (hostnames.length === 0) return [];
       return [{ ...item, hostnames, primaryHostname: hostnames.includes(item.primaryHostname) ? item.primaryHostname : hostnames[0] }];
     });
     if (destination === null) return next;
-    const index = entries2.findIndex((item) => item.id === removedId || item.id === destination.id);
+    const index = entries.findIndex((item) => item.id === removedId || item.id === destination.id);
     if (index < 0) return [...next, destination];
-    const preceding = entries2.slice(0, index).filter((item) => next.some((entry) => entry.id === item.id)).length;
+    const preceding = entries.slice(0, index).filter((item) => next.some((entry) => entry.id === item.id)).length;
     return [...next.slice(0, preceding), destination, ...next.slice(preceding)];
   }
   function reconcileDestinationPreferences(preferences, snapshot) {
@@ -3639,7 +3984,7 @@
     return { preferences: { version: 1, destinations, pending: null }, pinChange: removedId == null ? null : { id: removedId, pinned: pending.destination !== null && pending.pin } };
   }
 
-  // src/ui/home-layout.ts
+  // src/ui/presentation/home-layout.ts
   var legacyOrder = ["University", "Scholar / Research", "Writing", "Development", "Mail", "AI", "Video"].map(categoryKey);
   var same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   function homeCategories(allowed, all = allowed, definitions = []) {
@@ -3659,9 +4004,9 @@
     };
     return [...groups].map(([key2, group]) => ({ key: key2, label: group.label, count: group.count, members: [...group.members].sort() })).sort((a, b) => Number(b.count > 0) - Number(a.count > 0) || rank(a.key) - rank(b.key));
   }
-  function readHomeLayout(input2) {
-    if (!input2 || typeof input2 !== "object" || Array.isArray(input2)) return null;
-    const value = input2;
+  function readHomeLayout(input) {
+    if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+    const value = input;
     if (Object.keys(value).sort().join(",") !== "categories,version" || value.version !== 1 || !Array.isArray(value.categories) || value.categories.length > 4096) return null;
     const keys = /* @__PURE__ */ new Set();
     for (const c of value.categories) {
@@ -3719,14 +4064,14 @@
     return { version: 1, categories };
   }
 
-  // src/ui/home-bookmarks.ts
+  // src/ui/presentation/home-bookmarks.ts
   var emptyBookmarks = () => ({ version: 1, groups: [] });
   function validBookmarkPage(page2) {
     return !!page2 && typeof page2.id === "string" && /^[a-zA-Z0-9:.-]{1,280}$/.test(page2.id) && typeof page2.label === "string" && page2.label.trim().length > 0 && page2.label.length <= 100 && typeof page2.url === "string" && page2.url.length <= 4096 && page2.url.trim() === page2.url && /^https?:\/\//i.test(page2.url) && normalizeTarget(page2.url) !== null;
   }
-  function readHomeBookmarks(input2) {
-    if (!input2 || typeof input2 !== "object" || Array.isArray(input2)) return null;
-    const value = input2;
+  function readHomeBookmarks(input) {
+    if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+    const value = input;
     if (Object.keys(value).sort().join(",") !== "groups,version" || value.version !== 1 || !Array.isArray(value.groups) || value.groups.length > 2e3) return null;
     let count = 0;
     const parents = /* @__PURE__ */ new Set();
@@ -3882,7 +4227,7 @@
     }
   };
 
-  // src/ui/home-layout-storage.ts
+  // src/ui/presentation/home-layout-storage.ts
   var homeLayoutDatabase = "atlas-home-layout-v1";
   async function openHomeLayoutRepository(factory = indexedDB, name = homeLayoutDatabase) {
     return openRecord(factory, name, "current", readHomeLayout);
@@ -3902,9 +4247,9 @@
       };
     });
     db.onversionchange = () => db.close();
-    const decode = (input2) => {
-      if (input2 === void 0) return { revision: 0, value: null };
-      const record = input2, value = validate(record?.value);
+    const decode = (input) => {
+      if (input === void 0) return { revision: 0, value: null };
+      const record = input, value = validate(record?.value);
       if (!value || Object.keys(record).sort().join(",") !== "revision,value" || !Number.isSafeInteger(record.revision) || record.revision < 1) throw new Error("HOME_LAYOUT_INVALID");
       return { revision: record.revision, value };
     };
@@ -3969,15 +4314,225 @@
     };
   }
 
-  // src/ui/category-icons.ts
+  // src/ui/presentation/home-layout-session.ts
+  var same3 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  var HomeLayoutSession = class {
+    constructor(repository, changed = () => {
+    }) {
+      this.repository = repository;
+      this.changed = changed;
+    }
+    saved = null;
+    draft = null;
+    busy = false;
+    conflict = false;
+    failure = null;
+    catalog = [];
+    refreshing = null;
+    current() {
+      return reconcileHomeLayout(this.saved?.value ?? null, this.catalog);
+    }
+    requested() {
+      return reconcileHomeLayout(this.draft ?? this.saved?.value ?? null, this.catalog);
+    }
+    /** Without a catalog, preload saved preferences without initializing or migrating them. */
+    refresh(catalog) {
+      if (catalog !== void 0) this.catalog = catalog;
+      if (this.refreshing) return this.refreshing;
+      if (this.busy) return this.refreshing ?? Promise.resolve();
+      const pending = this.loadLatest(catalog);
+      this.refreshing = pending;
+      return pending.finally(() => {
+        if (this.refreshing === pending) this.refreshing = null;
+      });
+    }
+    async loadLatest(catalog) {
+      const initial = this.saved === null;
+      if (initial) {
+        this.busy = true;
+        this.changed();
+      }
+      try {
+        const latest = await this.repository.load();
+        if (this.draft && this.saved && latest.revision !== this.saved.revision) {
+          if (same3(latest.value, this.draft)) {
+            this.saved = latest;
+            this.draft = null;
+            this.failure = null;
+            this.conflict = false;
+            this.changed();
+          } else if (!this.conflict) {
+            this.conflict = true;
+            this.changed();
+          }
+          return;
+        }
+        if (this.draft) return;
+        if (!same3(this.saved, latest)) {
+          this.saved = latest;
+          this.failure = null;
+          this.changed();
+        }
+        if (catalog === void 0) return;
+        const reconciled = reconcileHomeLayout(latest.value, catalog);
+        if (!same3(reconciled, latest.value)) {
+          this.draft = reconciled;
+          this.busy = true;
+          this.changed();
+          await this.persist();
+        } else if (this.failure === "UNAVAILABLE") {
+          this.failure = null;
+          this.changed();
+        }
+      } catch {
+        if (this.failure !== "UNAVAILABLE") {
+          this.failure = "UNAVAILABLE";
+          this.changed();
+        }
+      } finally {
+        if (this.busy) {
+          this.busy = false;
+          this.changed();
+        }
+      }
+    }
+    async change(key2, action, available) {
+      if (this.refreshing) await this.refreshing;
+      if (this.busy || !this.saved || this.conflict || this.failure === "UNAVAILABLE") return false;
+      this.draft = changeHomeLayout(this.requested(), key2, action, available ?? this.catalog.map((c) => c.key));
+      this.busy = true;
+      this.changed();
+      try {
+        return await this.persist();
+      } finally {
+        this.busy = false;
+        this.changed();
+      }
+    }
+    async persist() {
+      if (!this.saved || !this.draft || this.conflict) return false;
+      try {
+        const result = await this.repository.save(this.saved.revision, this.draft);
+        if (result.type === "SAVED") {
+          this.saved = result.envelope;
+          this.draft = null;
+          this.failure = null;
+          this.conflict = false;
+          this.changed();
+          return true;
+        }
+        if (result.type === "CONFLICT") this.conflict = true;
+        else this.failure = result.type;
+      } catch {
+        this.failure = "UNCERTAIN";
+      }
+      this.changed();
+      return false;
+    }
+    async retry(catalog) {
+      if (this.refreshing) await this.refreshing;
+      if (this.busy || this.conflict) return false;
+      const draft = this.draft;
+      this.failure = null;
+      await this.refresh(catalog);
+      if (!draft || this.draft === null) return this.failure === null && !this.conflict;
+      if (this.conflict || !this.saved || this.failure) return false;
+      this.busy = true;
+      this.changed();
+      try {
+        return await this.persist();
+      } finally {
+        this.busy = false;
+        this.changed();
+      }
+    }
+    async useSaved(catalog) {
+      if (this.refreshing) await this.refreshing;
+      if (this.busy) return false;
+      this.busy = true;
+      try {
+        const value = await this.repository.load();
+        this.saved = value;
+        this.draft = null;
+        this.failure = null;
+        this.conflict = false;
+        this.catalog = catalog;
+        this.changed();
+        return true;
+      } catch {
+        this.failure = "UNAVAILABLE";
+        this.changed();
+        return false;
+      } finally {
+        this.busy = false;
+        this.changed();
+      }
+    }
+  };
+
+  // src/ui/components/feedback.ts
+  function actionFeedback(kind, response) {
+    if (!response) return { tone: "uncertain", message: "Atlas could not establish the outcome. Check Troubleshooting before repeating this action." };
+    const reason = response.error ?? (response.result?.type === "BLOCKED" || response.result?.type === "REJECTED" ? response.result.reason : void 0);
+    if (reason) {
+      if (reason === "COMMIT_UNKNOWN") return { tone: "uncertain", message: "Atlas could not verify whether the change was saved. Recover saved state before trying again.", detail: reason };
+      const known = {
+        CONTENT_REMOVAL_IN_PROGRESS: "Atlas is closing the previous page. Restart will be available in a moment.",
+        POLICY_DRAFT_STALE: "Your saved rules changed in another window. Review the newer rules before continuing.",
+        PROPOSAL_PENDING: "A change is already waiting in Vault. Confirm or cancel it first.",
+        NO_POLICY_CHANGE: "These changes are already in effect.",
+        PROPOSAL_EXPIRED: "Time ran out. Cancel the expired change in Vault to start again.",
+        REQUEST_EXPIRED: "Time ran out. Request access again if you still need it.",
+        GRANT_NOT_FOUND: "That temporary access is no longer active. Check the refreshed access list.",
+        GRANT_EXPIRED: "That temporary access has already expired.",
+        PROPOSAL_NOT_FOUND: "That change is no longer waiting. Check Vault before trying again.",
+        ALREADY_COMMITTED: "That change was already applied.",
+        POLICY_CHANGED: "Your saved rules changed. Review them before requesting access again.",
+        CONFIGURATION_CHANGED: "Settings changed since this proposal was prepared. Active settings were preserved; review them before proposing again.",
+        INVALID_CANDIDATE_POLICY: "Check the website names and review your changes again.",
+        NOT_READY: "Confirmation is not available yet. Keep the current request and wait for its confirmation window.",
+        EXPIRED: "The confirmation window ended. No new permission was created; start a new request if needed.",
+        WRITE_FAILED: "Atlas couldn\u2019t save this change. Keep your edit open and retry.",
+        STORAGE_CONFLICT: "Another window saved a change. Review the newer version before trying again.",
+        STORAGE_UNAVAILABLE: "Atlas could not open saved state. Use Troubleshooting to retry; no new access has been confirmed.",
+        INVALID_POLICY: "Check the website names and review your changes again."
+      };
+      return { tone: reason === "CONTENT_REMOVAL_IN_PROGRESS" || reason === "NO_POLICY_CHANGE" ? "status" : "error", message: known[reason] ?? "Atlas could not complete this action. Review the current state and Troubleshooting before trying again.", detail: reason };
+    }
+    if (response.initialized === false) return { tone: "error", message: "Initial policy was not saved. Check the hostnames; an existing policy cannot be replaced here." };
+    if (response.opened === false) return { tone: "error", message: "The tab changed before opening. Check the selected tab before continuing." };
+    if (response.result?.type === "COMMITTED") {
+      if (["PROPOSE_POLICY", "PROPOSE_SETTINGS", "PROPOSE_CURATED_DEFAULTS"].includes(kind))
+        return { tone: "success", message: "Vault proposal saved. Active policy and settings are unchanged. Wait, review, then explicitly confirm." };
+      if (kind === "CONFIRM_POLICY") return { tone: "success", message: "Vault change committed. Your confirmed policy and settings are now active." };
+      if (kind === "CANCEL_POLICY") return { tone: "success", message: "Vault proposal cancelled. Active policy and settings are unchanged." };
+      if (kind === "START_ACCESS") return { tone: "success", message: "Access request saved. Wait, then return to confirm temporary access." };
+      if (kind === "CONFIRM_ACCESS") return { tone: "success", message: "Temporary access confirmed and saved. Its original expiry applies." };
+      if (kind === "END_ACCESS") return { tone: "success", message: "Temporary access ended." };
+      if (kind === "CANCEL_ACCESS") return { tone: "success", message: "Access request cancelled." };
+    }
+    if (kind === "RECOVER") return response.view?.controller?.status === "READY" ? { tone: "success", message: "Saved state verified. Recovery has not confirmed any proposal or reset your policy." } : { tone: "error", message: "Saved state is still unavailable. Your policy has not been reset. Check the recovery details." };
+    return { tone: "status", message: "" };
+  }
+  function renderFeedback(node, feedback2) {
+    if (feedback2.tone === "success") feedback2 = { ...feedback2, message: "" };
+    if (node.dataset.tone !== feedback2.tone) node.dataset.tone = feedback2.tone;
+    const role = feedback2.tone === "error" || feedback2.tone === "uncertain" ? "alert" : "status";
+    if (node.getAttribute("role") !== role) node.setAttribute("role", role);
+    if (node.getAttribute("aria-atomic") !== "true") node.setAttribute("aria-atomic", "true");
+    if (node.textContent !== feedback2.message) node.textContent = feedback2.message;
+    if (node.hidden !== (feedback2.message === "")) node.hidden = feedback2.message === "";
+  }
+
+  // src/ui/presentation/category-icons.ts
   var categoryIcons = ["category", "folder", "book", "university", "feather", "code", "mail", "network", "home", "sites", "vault", "search", "pin", "brain", "atom", "calculator", "flask", "globe", "cloud", "tools", "music", "camera", "heart", "calendar", "chart", "leaf", "coffee", "game", "film"];
   var categoryIconNames = { category: "Grid", folder: "Folder", book: "Book", university: "University", feather: "Writing", code: "Code", mail: "Mail", network: "Connections", home: "Home", sites: "Browser", vault: "Archive", search: "Search", pin: "Pin", brain: "Brain", atom: "Atom", calculator: "Calculator", flask: "Science", globe: "World", cloud: "Cloud", tools: "Tools", music: "Music", camera: "Photography", heart: "Health", calendar: "Calendar", chart: "Chart", leaf: "Nature", coffee: "Coffee", game: "Games", film: "Film" };
   function defaultCategoryIcon(label) {
     return /research|scholar|learning/i.test(label) ? "book" : /university|institute/i.test(label) ? "university" : /writing/i.test(label) ? "feather" : /development/i.test(label) ? "code" : /mail|communication/i.test(label) ? "mail" : /^ai$/i.test(label) ? "network" : "category";
   }
-  function readCategoryIcons(input2) {
-    if (!input2 || typeof input2 !== "object") return null;
-    const value = input2, keys = /* @__PURE__ */ new Set();
+  function readCategoryIcons(input) {
+    if (!input || typeof input !== "object") return null;
+    const value = input, keys = /* @__PURE__ */ new Set();
     if (Object.keys(value).sort().join(",") !== "entries,version" || value.version !== 1 || !Array.isArray(value.entries) || value.entries.length > 4096) return null;
     for (const entry of value.entries) {
       if (!entry || Object.keys(entry).sort().join(",") !== "icon,key" || typeof entry.key !== "string" || !entry.key || entry.key.length > 64 || categoryKey(entry.key) !== entry.key || keys.has(entry.key) || !categoryIcons.includes(entry.icon)) return null;
@@ -3986,7 +4541,7 @@
     return structuredClone(value);
   }
   var openCategoryIconRepository = (factory = indexedDB, name = homeLayoutDatabase) => openRecord(factory, name, "category-icons-v1", readCategoryIcons);
-  var same3 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  var same4 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   var CategoryIconSession = class {
     constructor(repository, changed) {
       this.repository = repository;
@@ -4007,7 +4562,7 @@
         try {
           const latest = await this.repository.load(), before = JSON.stringify([this.saved, this.draft, this.conflict, this.failure]);
           if (this.draft && latest.revision !== this.saved?.revision) {
-            if (same3(latest.value, this.draft)) {
+            if (same4(latest.value, this.draft)) {
               this.draft = null;
               this.conflict = false;
               this.failure = null;
@@ -4030,9 +4585,9 @@
     async change(key2, icon2) {
       if (this.loading) await this.loading;
       if (!this.saved || this.busy || this.conflict || this.failure === "UNAVAILABLE") return false;
-      const entries2 = [...(this.draft ?? this.saved.value)?.entries ?? []].filter((e) => e.key !== key2);
-      if (icon2 !== "") entries2.push({ key: key2, icon: icon2 });
-      const draft = readCategoryIcons({ version: 1, entries: entries2 });
+      const entries = [...(this.draft ?? this.saved.value)?.entries ?? []].filter((e) => e.key !== key2);
+      if (icon2 !== "") entries.push({ key: key2, icon: icon2 });
+      const draft = readCategoryIcons({ version: 1, entries });
       if (!draft) return false;
       this.draft = draft;
       return this.persist();
@@ -4083,176 +4638,454 @@
     }
   };
 
-  // src/ui/home-shortcuts.ts
-  function initializeHomeShortcuts(primary, select, reorder = () => {
-  }, controls = "sites-list", wrap) {
-    const buttons = /* @__PURE__ */ new Map();
-    const tiles = /* @__PURE__ */ new Map();
-    let keys = [], suppressClick = false, movable = false;
-    let ghost = null;
-    let settling = false;
-    let latest = [[], null, true];
-    let drag = null;
-    function clearDrag(reset = true) {
-      if (!drag) return;
-      const previous = drag;
-      drag = null;
-      if (previous?.source.hasPointerCapture?.(previous.id)) previous.source.releasePointerCapture(previous.id);
-      ghost?.remove();
-      ghost = null;
-      for (const button of buttons.values()) setAttribute(button, "data-dragging", null);
-      if (reset) for (const tile of tiles.values()) tile.style.removeProperty("transform");
+  // src/ui/components/icon/icon.ts
+  function icon(name) {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    node.classList.add("icon");
+    setAttribute(node, "aria-hidden", "true");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    setAttribute(use, "href", `#icon-${name}`);
+    node.append(use);
+    return node;
+  }
+
+  // src/ui/components/icon-picker/icon-picker.ts
+  function categoryIconPicker(choose, label = "Category icon") {
+    const panel = document.createElement("div");
+    panel.popover = "auto";
+    panel.className = "category-icon-picker";
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-label", label);
+    let trigger = null, key2 = "";
+    function close(restore = false) {
+      if (panel.matches(":popover-open")) panel.hidePopover();
+      if (restore && trigger?.isConnected) trigger.focus({ preventScroll: true });
     }
-    primary.addEventListener("pointermove", (event) => {
-      if (!drag || event.pointerId !== drag.id || !movable) return;
-      if (!drag.active && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
-      if (!drag.active) {
-        drag.active = true;
-        suppressClick = true;
-        drag.source.setPointerCapture(event.pointerId);
-        const rect = drag.source.getBoundingClientRect();
-        drag.dx = drag.x - rect.left;
-        drag.dy = drag.y - rect.top;
-        ghost = drag.source.cloneNode(true);
-        ghost.classList.add("category-drag-ghost");
-        ghost.removeAttribute("id");
-        ghost.setAttribute("aria-hidden", "true");
-        ghost.setAttribute("tabindex", "-1");
-        ghost.style.width = `${rect.width}px`;
-        ghost.style.height = `${rect.height}px`;
-        document.body.append(ghost);
-        setAttribute(drag.source, "data-dragging", "true");
+    for (const value of ["", ...categoryIcons]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "icon-option";
+      button.dataset.icon = value;
+      const name = value ? categoryIconNames[value] : "Automatic";
+      button.title = name;
+      button.setAttribute("aria-label", name);
+      button.append(icon(value || "category"));
+      if (!value) {
+        const label2 = document.createElement("span");
+        label2.textContent = name;
+        button.append(label2);
       }
-      event.preventDefault();
-      ghost.style.left = `${event.clientX - drag.dx}px`;
-      ghost.style.top = `${event.clientY - drag.dy}px`;
-      const bounds = primary.getBoundingClientRect();
-      if (event.clientY < bounds.top + 28) primary.scrollTop -= 12;
-      else if (event.clientY > bounds.bottom - 28) primary.scrollTop += 12;
-      const slots = keys.map((key2) => {
-        const b = tiles.get(key2);
-        return { key: key2, x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight };
+      button.addEventListener("click", () => {
+        const selected2 = key2;
+        close(true);
+        choose(selected2, value);
       });
-      const origin = primary.getBoundingClientRect();
-      const x = event.clientX - origin.left + primary.scrollLeft, y = event.clientY - origin.top + primary.scrollTop;
-      const inside = event.clientX >= bounds.left && event.clientX <= bounds.right && event.clientY >= bounds.top && event.clientY <= bounds.bottom;
-      const closest = inside ? [...slots].sort((a, b) => Math.hypot(x - a.x - a.w / 2, y - a.y - a.h / 2) - Math.hypot(x - b.x - b.w / 2, y - b.y - b.h / 2))[0] : null;
-      drag.target = closest?.key ?? null;
-      const order = [...keys];
-      const from = order.indexOf(drag.key), to = closest ? order.indexOf(closest.key) : from;
-      order.splice(from, 1);
-      order.splice(to, 0, drag.key);
-      for (const [index, key2] of order.entries()) {
-        const old = slots.find((s) => s.key === key2), next = slots[index];
-        tiles.get(key2).style.transform = `translate(${next.x - old.x}px, ${next.y - old.y}px)`;
+      panel.append(button);
+    }
+    panel.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        close(true);
+      }
+      if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) {
+        e.preventDefault();
+        const buttons = [...panel.querySelectorAll("button")], at = buttons.indexOf(document.activeElement);
+        const next = e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 : (at + ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 }[e.key] ?? 0) + buttons.length) % buttons.length;
+        buttons[next]?.focus();
       }
     });
-    primary.addEventListener("pointerup", (event) => {
-      if (!drag || event.pointerId !== drag.id) return;
-      const { key: key2, target, active } = drag;
-      if (!active || !target || target === key2 || !movable) {
-        clearDrag();
+    document.body.append(panel);
+    return (button, category, current2) => {
+      if (trigger === button && panel.matches(":popover-open")) {
+        close(true);
         return;
       }
-      settling = true;
-      clearDrag(false);
-      void Promise.resolve(reorder(key2, target)).finally(() => {
-        settling = false;
-        for (const button of tiles.values()) {
-          button.style.transition = "none";
-          button.style.removeProperty("transform");
-        }
-        render2(...latest);
-        void primary.offsetWidth;
-        for (const button of tiles.values()) button.style.removeProperty("transition");
-      });
-    });
-    primary.addEventListener("pointercancel", () => clearDrag());
-    primary.addEventListener("lostpointercapture", () => clearDrag());
-    primary.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") clearDrag();
-    });
-    if (typeof window !== "undefined") {
-      window.addEventListener("pagehide", () => clearDrag());
-      window.addEventListener("blur", () => clearDrag());
-      window.addEventListener("pointerup", () => clearDrag());
-      document.addEventListener("visibilitychange", () => {
-        if (document.hidden) clearDrag();
-      });
+      close();
+      trigger = button;
+      key2 = category;
+      for (const item of panel.querySelectorAll("button")) item.setAttribute("aria-pressed", String(item.dataset.icon === current2));
+      panel.showPopover({ source: button });
+      const r = button.getBoundingClientRect(), box = panel.getBoundingClientRect();
+      panel.style.left = `${Math.max(12, Math.min(innerWidth - box.width - 12, r.left))}px`;
+      panel.style.top = `${Math.max(12, Math.min(innerHeight - box.height - 12, r.bottom + 8))}px`;
+      panel.querySelector('[aria-pressed="true"]')?.focus();
+    };
+  }
+
+  // src/ui/destinations/destination-usage.ts
+  var usagePreferencesKey = "atlas-destination-usage-v1";
+  var usageHalfLifeMs = 7 * 24 * 60 * 60 * 1e3;
+  function readDestinationUsage(value) {
+    if (value === null || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length > 2e3) return {};
+    const usage = /* @__PURE__ */ Object.create(null);
+    for (const [id, record] of Object.entries(value)) {
+      if (!validDestinationId(id) || record === null || typeof record !== "object") return {};
+      const item = record;
+      if (!Number.isSafeInteger(item.count) || item.count < 1 || !Number.isFinite(item.score) || item.score <= 0 || item.score > 1e6 || !Number.isSafeInteger(item.lastOpenedAt) || item.lastOpenedAt < 0) return {};
+      usage[id] = { count: item.count, score: item.score, lastOpenedAt: item.lastOpenedAt };
     }
-    function render2(groups, selected2 = null, canMove = true) {
-      latest = [groups, selected2, canMove];
-      if (settling) return;
-      const nextKeys = groups.map((g) => g.dataset.categoryKey);
-      if (drag && (keys.length !== nextKeys.length || keys.some((key2, i) => key2 !== nextKeys[i]))) clearDrag();
-      keys = nextKeys;
-      movable = canMove;
-      if (drag && (!keys.includes(drag.key) || !movable)) clearDrag();
-      const focused = document.activeElement;
-      const nodes = groups.map((group) => {
-        const key2 = group.dataset.categoryKey, label = group.dataset.category;
-        let button = buttons.get(key2);
+    return usage;
+  }
+  function usageScore(record, now) {
+    return record === void 0 ? 0 : record.score * 2 ** (-Math.max(0, now - record.lastOpenedAt) / usageHalfLifeMs);
+  }
+
+  // src/ui/presentation/category-order.ts
+  function readCategoryOrder(input) {
+    if (!input || typeof input !== "object") return null;
+    const v = input;
+    if (!["keys,mode,version", "catalog,keys,mode,version"].includes(Object.keys(v).sort().join(",")) || v.version !== 1 || !["custom", "alphabetic", "usage"].includes(v.mode) || !Array.isArray(v.keys) || v.keys.length > 4096 || new Set(v.keys).size !== v.keys.length || v.keys.some((k) => typeof k !== "string" || !k || k.length > 64 || categoryKey(k) !== k)) return null;
+    if (v.catalog !== void 0 && !readHomeLayout(v.catalog)) return null;
+    return structuredClone(v);
+  }
+  function categoryOrderKeys(saved, current2, legacy) {
+    const before = saved?.catalog?.categories ?? [], after = reconcileHomeLayout(saved?.catalog ?? legacy, current2).categories;
+    const renamed = new Map(before.map((c, i) => [c.key, after[i]?.key ?? c.key]));
+    return [.../* @__PURE__ */ new Set([...(saved?.keys ?? legacy.categories.map((c) => c.key)).map((key2) => renamed.get(key2) ?? key2), ...after.map((c) => c.key)])];
+  }
+  function orderCategories(categories, mode, custom, entries = [], usage = {}, now = 0) {
+    const scores = /* @__PURE__ */ new Map(), seen = /* @__PURE__ */ new Set();
+    for (const entry of entries) {
+      const id = destinationId(entry);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const key2 = categoryKey(entry.category || "Uncategorized");
+      scores.set(key2, (scores.get(key2) ?? 0) + usageScore(usage[id], now));
+    }
+    const rank = (key2) => {
+      const i = custom.indexOf(key2);
+      return i < 0 ? custom.length : i;
+    };
+    return [...categories].sort((a, b) => (mode === "custom" ? rank(a.key) - rank(b.key) : mode === "usage" ? (scores.get(b.key) ?? 0) - (scores.get(a.key) ?? 0) : 0) || a.label.localeCompare(b.label, "en"));
+  }
+  var openCategoryOrderRepository = (factory = indexedDB, name = homeLayoutDatabase) => openRecord(factory, name, "category-order-v1", readCategoryOrder);
+  var same5 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  var CategoryOrderSession = class {
+    constructor(repository, changed) {
+      this.repository = repository;
+      this.changed = changed;
+    }
+    saved = null;
+    draft = null;
+    busy = false;
+    conflict = false;
+    failure = null;
+    loading = null;
+    refresh() {
+      if (this.loading || this.busy) return this.loading ?? Promise.resolve();
+      this.loading = (async () => {
+        try {
+          const latest = await this.repository.load(), before = JSON.stringify([this.saved, this.draft, this.conflict, this.failure]);
+          if (this.draft && latest.revision !== this.saved?.revision) {
+            if (same5(latest.value, this.draft)) {
+              this.draft = null;
+              this.conflict = false;
+              this.failure = null;
+            } else this.conflict = true;
+          }
+          if (!this.draft) this.saved = latest;
+          if (this.failure === "UNAVAILABLE") this.failure = null;
+          if (before !== JSON.stringify([this.saved, this.draft, this.conflict, this.failure])) this.changed();
+        } catch {
+          if (this.failure !== "UNAVAILABLE") {
+            this.failure = "UNAVAILABLE";
+            this.changed();
+          }
+        }
+      })().finally(() => {
+        this.loading = null;
+      });
+      return this.loading;
+    }
+    async change(value) {
+      if (this.loading) await this.loading;
+      if (!this.saved || this.busy || this.conflict || this.failure === "UNAVAILABLE") return false;
+      const draft = readCategoryOrder(value);
+      if (!draft) return false;
+      this.draft = draft;
+      return this.persist();
+    }
+    async persist() {
+      if (!this.saved || !this.draft || this.busy || this.conflict) return false;
+      this.busy = true;
+      this.changed();
+      try {
+        const result = await this.repository.save(this.saved.revision, this.draft);
+        if (result.type === "SAVED") {
+          this.saved = result.envelope;
+          this.draft = null;
+          this.failure = null;
+          return true;
+        }
+        if (result.type === "CONFLICT") this.conflict = true;
+        else this.failure = result.type;
+      } catch {
+        this.failure = "UNCERTAIN";
+      } finally {
+        this.busy = false;
+        this.changed();
+      }
+      return false;
+    }
+    async retry() {
+      await this.refresh();
+      if (this.failure === "UNAVAILABLE" || this.conflict) return false;
+      return this.draft ? this.persist() : !this.failure;
+    }
+    async useSaved() {
+      if (this.loading) await this.loading;
+      if (this.busy) return;
+      this.busy = true;
+      this.changed();
+      try {
+        this.saved = await this.repository.load();
+        this.draft = null;
+        this.failure = null;
+        this.conflict = false;
+      } catch {
+        this.failure = "UNAVAILABLE";
+      } finally {
+        this.busy = false;
+        this.changed();
+      }
+    }
+  };
+
+  // src/ui/pages/sites/category-organization.ts
+  var same6 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function initializeHomeOrganization(root, warning, changed, repository = () => openHomeLayoutRepository()) {
+    const el = within(root);
+    let session = null, catalog = [], verified = false;
+    let failed = false, opening = false, disposed2 = false;
+    let storage = null;
+    let ordering = null, orderFailed = false;
+    async function openOrder() {
+      try {
+        const repo = await openCategoryOrderRepository();
+        if (disposed2) {
+          repo.close();
+          return;
+        }
+        ordering = new CategoryOrderSession(repo, changed);
+        orderFailed = false;
+        await ordering.refresh();
+      } catch {
+        orderFailed = true;
+      }
+      if (!disposed2) changed();
+    }
+    const orderKeys = () => categoryOrderKeys(ordering?.saved?.value, catalog, layout());
+    async function reorder(key2, target, visible) {
+      if (!ordering) return;
+      const next = [...visible], from = next.indexOf(key2), to = next.indexOf(target);
+      if (from < 0 || to < 0 || from === to) return;
+      next.splice(to, 0, next.splice(from, 1)[0]);
+      await ordering.change({ version: 1, mode: "custom", keys: [...next, ...orderKeys().filter((k) => !next.includes(k))], catalog: layout() });
+    }
+    let icons = null, iconStorage = null, iconOpenFailed = false, iconsOpening = false;
+    const pickIcon = categoryIconPicker((key2, value) => {
+      void icons?.change(key2, value);
+    });
+    async function openIcons() {
+      if (iconsOpening || disposed2) return;
+      iconsOpening = true;
+      try {
+        iconStorage = await openCategoryIconRepository();
+        if (disposed2) {
+          iconStorage.close();
+          return;
+        }
+        icons = new CategoryIconSession(iconStorage, () => {
+          if (!disposed2) changed();
+        });
+        iconOpenFailed = false;
+        await icons.refresh();
+      } catch {
+        iconOpenFailed = true;
+      } finally {
+        iconsOpening = false;
+        if (!disposed2) changed();
+      }
+    }
+    async function open() {
+      if (opening || disposed2) return;
+      opening = true;
+      try {
+        storage = await repository();
+        if (disposed2) {
+          storage.close();
+          return;
+        }
+        session = new HomeLayoutSession(storage, () => {
+          if (!disposed2) changed();
+        });
+        failed = false;
+        await session.refresh();
+        if (disposed2) return;
+        if (verified) await session.refresh(catalog);
+      } catch {
+        failed = true;
+      } finally {
+        opening = false;
+        changed();
+      }
+    }
+    function observe(next, available) {
+      verified = available;
+      if (!same6(catalog, next)) {
+        catalog = next;
+        if (available) void session?.refresh(catalog);
+      } else if (available && session?.saved === null && !session.busy && !session.failure) void session.refresh(catalog);
+    }
+    const layout = () => session?.current() ?? reconcileHomeLayout(null, catalog);
+    async function change(key2, action, completeDirectory = false) {
+      if (!session) return;
+      const visible = layout().categories.filter((c) => (completeDirectory || c.visible) && catalog.some((item) => item.key === c.key && (completeDirectory ? item.members.length > 0 : item.count > 0))).map((c) => c.key);
+      await session.change(key2, action, typeof action === "object" ? visible : void 0);
+      changed();
+    }
+    function render2() {
+      const sort = el("sites-category-order");
+      setProperty(sort, "value", ordering?.saved?.value?.mode ?? "custom");
+      setProperty(sort, "disabled", !ordering?.saved || ordering.busy || ordering.conflict || !!ordering.failure || !!ordering.draft);
+      const orderIssue = orderFailed || !!ordering?.failure || !!ordering?.conflict;
+      setProperty(el("category-order-error"), "hidden", !orderIssue);
+      setProperty(el("category-order-message"), "textContent", ordering?.conflict ? "Another window saved a newer order. Your change is retained; load the saved order to reconcile." : "Category order could not be saved or verified. Your change is retained; retry.");
+      setProperty(el("retry-category-order"), "hidden", !!ordering?.conflict);
+      setProperty(el("reload-category-order"), "hidden", !ordering?.conflict);
+      const draft = session?.draft != null;
+      const unavailable = failed || session?.failure === "UNAVAILABLE";
+      const message = session?.conflict ? "Another Atlas page saved a newer layout. Your arrangement is retained here. Load the saved layout before making further changes." : unavailable ? "Home preferences could not be verified. Saved policy is unaffected. Retry loading preferences." : session?.failure ? "Your arrangement is not verified as saved. It is retained in this page; retry before closing the page. Home still uses the acknowledged layout." : session?.busy ? session.draft ? "Saving Home layout\u2026" : "Loading Home preferences\u2026" : draft ? "Your arrangement is awaiting a verified save. Home still uses the acknowledged layout." : session?.saved ? "Category order saved. Hidden categories remain in All sites and search; pins are unchanged." : "Loading Home preferences\u2026";
+      renderFeedback(el("home-layout-status"), { message: session?.conflict || session?.failure || failed ? message : "", tone: session?.conflict || session?.failure || failed ? "error" : "status" });
+      setProperty(warning, "hidden", !unavailable && !session?.failure && !session?.conflict);
+      setProperty(warning, "textContent", message);
+      setProperty(el("retry-home-layout"), "hidden", !failed && !session?.failure);
+      setProperty(el("retry-home-layout"), "disabled", opening || session?.busy === true || session?.conflict === true);
+      setProperty(el("load-saved-home-layout"), "hidden", !session?.conflict);
+      setProperty(el("load-saved-home-layout"), "disabled", session?.busy === true);
+      const iconMessage = icons?.conflict ? "Another Atlas page saved newer icons. Your choices are retained here. Load saved icons to reconcile." : iconOpenFailed || icons?.failure === "UNAVAILABLE" ? "Category icons could not be loaded. Retry; saved order and access rules are unchanged." : icons?.failure ? "Icon changes are not verified as saved. Your choices are retained here; retry before closing." : icons?.busy ? "Saving category icon\u2026" : icons?.saved ? "Icons save automatically. Automatic uses the category name." : "Loading category icons\u2026";
+      renderFeedback(el("category-icon-status"), { message: icons?.conflict || icons?.failure || iconOpenFailed ? iconMessage : "", tone: iconOpenFailed || icons?.failure || icons?.conflict ? "error" : "status" });
+      setProperty(el("retry-category-icons"), "hidden", !iconOpenFailed && !icons?.failure);
+      setProperty(el("retry-category-icons"), "disabled", iconsOpening || icons?.busy === true || icons?.conflict === true);
+      setProperty(el("load-saved-category-icons"), "hidden", !icons?.conflict);
+    }
+    el("retry-home-layout").addEventListener("click", () => {
+      void (async () => {
+        if (!session) await open();
+        else await session.retry(catalog);
+        changed();
+      })();
+    });
+    el("load-saved-home-layout").addEventListener("click", () => {
+      if (window.confirm("Load the newer saved Home layout? The unsaved arrangement in this page will be discarded. Policy, sites and pins will remain."))
+        void session?.useSaved(catalog).then(changed);
+    });
+    el("retry-category-icons").addEventListener("click", () => {
+      void (icons ? icons.retry() : openIcons());
+    });
+    el("load-saved-category-icons").addEventListener("click", () => {
+      if (window.confirm("Discard these unsaved icon choices and load the newer saved icons?")) void icons?.useSaved();
+    });
+    window.addEventListener("pagehide", () => {
+      disposed2 = true;
+      storage?.close();
+      iconStorage?.close();
+    });
+    el("sites-category-order").addEventListener("change", () => {
+      const mode = el("sites-category-order").value;
+      void ordering?.change({ version: 1, mode, keys: orderKeys(), catalog: layout() });
+    });
+    el("retry-category-order").addEventListener("click", () => {
+      void (ordering ? ordering.retry() : openOrder());
+    });
+    el("reload-category-order").addEventListener("click", () => {
+      void ordering?.useSaved();
+    });
+    window.addEventListener("pagehide", () => ordering?.repository.close());
+    const initialized = Promise.all([open(), openIcons(), openOrder()]);
+    const canChooseIcon = () => !!icons?.saved && !icons.busy && !icons.conflict && icons.failure !== "UNAVAILABLE";
+    function chooseIcon(button, key2) {
+      if (canChooseIcon()) pickIcon(button, key2, (icons?.draft ?? icons?.saved?.value)?.entries.find((entry) => entry.key === key2)?.icon ?? "");
+    }
+    return {
+      canChooseIcon,
+      chooseIcon,
+      observe,
+      layout,
+      render: render2,
+      change,
+      initialized,
+      reorder,
+      orderKeys,
+      orderMode: () => ordering?.saved?.value?.mode ?? "custom",
+      icon: (key2, label) => icons?.icon(key2, label) ?? defaultCategoryIcon(label),
+      canMove: () => !!session?.saved && !session.busy && !session.conflict && !session.failure && !!ordering?.saved && !ordering.busy && !ordering.conflict && !ordering.draft && ordering.failure === null,
+      loading: () => opening || !session?.saved && !failed && !session?.failure,
+      refresh: () => Promise.all([verified ? session?.refresh(catalog) : void 0, icons?.refresh(), ordering?.refresh()]),
+      session: () => session
+    };
+  }
+
+  // src/ui/pages/home/pin-chooser.ts
+  function initializePinChooser(chooser, options) {
+    const el = within(chooser);
+    const chooserRows = /* @__PURE__ */ new Map();
+    function position(trigger) {
+      const rect = trigger.getBoundingClientRect(), box = chooser.getBoundingClientRect();
+      chooser.style.left = `${Math.max(12, Math.min(innerWidth - box.width - 12, rect.left + rect.width / 2 - box.width / 2))}px`;
+      chooser.style.top = `${Math.max(12, rect.bottom + box.height + 10 < innerHeight ? rect.bottom + 8 : rect.top - box.height - 8)}px`;
+    }
+    function render2(pin) {
+      setProperty(el("pin-chooser-title"), "textContent", pin.entry.label);
+      setProperty(el("edit-pin-pages"), "hidden", !!pin.folder || !!pin.children);
+      setProperty(el("edit-folder-icon"), "hidden", !pin.folder);
+      setProperty(el("pin-folder-note"), "hidden", !pin.folder);
+      const pages = pin.children ? pin.children.map((id) => ({ id, label: options.child(id).entry.label, url: "" })) : pin.pages;
+      const wanted = pages.map((page2) => {
+        let button = chooserRows.get(page2.id);
         if (!button) {
           button = document.createElement("button");
           button.type = "button";
-          button.className = "category-shortcut";
-          button.dataset.categoryKey = key2;
-          button.append(icon("category"), document.createElement("span"));
-          button.addEventListener("pointerdown", (event) => {
-            suppressClick = false;
-            if (settling || !movable || event.button !== 0 || !event.isPrimary) return;
-            clearDrag();
-            drag = { key: key2, source: button, id: event.pointerId, x: event.clientX, y: event.clientY, active: false, target: null, dx: 0, dy: 0 };
-          });
+          button.className = "bookmark-open";
+          button.append(document.createElement("strong"), document.createElement("span"));
           button.addEventListener("click", () => {
-            if (suppressClick) {
-              suppressClick = false;
+            if (options.current()?.children?.includes(page2.id)) {
+              options.showChild(page2.id);
               return;
             }
-            select(key2);
+            const current2 = options.current()?.pages.find((p) => p.id === page2.id);
+            if (current2) options.open(current2.url);
           });
-          button.addEventListener("dragstart", (event) => event.preventDefault());
-          button.addEventListener("keydown", (event) => {
-            suppressClick = false;
-            if (settling || !movable || !event.altKey || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
-            event.preventDefault();
-            const offset = event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 1;
-            const target = keys[keys.indexOf(key2) + offset];
-            if (target) reorder(key2, target);
-          });
-          buttons.set(key2, button);
-          const tile = wrap?.(button, key2, label) ?? button;
-          tile.dataset.categoryKey = key2;
-          tiles.set(key2, tile);
+          chooserRows.set(page2.id, button);
         }
-        setAttribute(button.querySelector("use"), "href", `#icon-${group.dataset.icon ?? defaultCategoryIcon(label)}`);
-        setProperty(button.querySelector("span"), "textContent", label);
-        if (group.dataset.count !== void 0) {
-          let count = button.querySelector(".category-count");
-          if (!count) {
-            count = document.createElement("small");
-            count.className = "category-count";
-            button.append(count);
-          }
-          setProperty(count, "textContent", `${group.dataset.count} ${group.dataset.count === "1" ? "site" : "sites"}`);
-        }
-        setAttribute(button, "data-reorderable", String(movable));
-        setProperty(button, "title", `${label} \xB7 Drag to reorder, or use Alt + arrow keys`);
-        setAttribute(button, "aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight" + (wrap ? " Shift+F10" : ""));
-        setAttribute(button, "aria-label", `${key2 === selected2 ? "Close" : "Explore"} ${label} category`);
-        setAttribute(button, "aria-expanded", String(key2 === selected2));
-        setAttribute(button, "aria-controls", controls);
-        setAttribute(button, "aria-pressed", String(key2 === selected2));
-        return tiles.get(key2);
+        setProperty(button.querySelector("strong"), "textContent", page2.label);
+        const status = page2.url ? options.status(page2.url) : "";
+        setProperty(button.querySelector("span"), "textContent", `${page2.url}${status ? ` \xB7 ${status}` : ""}`);
+        setProperty(button, "disabled", !options.enabled());
+        return button;
       });
-      if (!drag?.active) reconcileChildren(primary, nodes);
-      if (focused?.isConnected && primary.contains(focused) && document.activeElement === document.body) focused.focus({ preventScroll: true });
-      for (const [key2] of buttons) if (!keys.includes(key2)) {
-        buttons.delete(key2);
-        tiles.delete(key2);
+      const focused = document.activeElement;
+      reconcileChildren(el("pin-chooser-pages"), wanted);
+      for (const [id] of chooserRows) if (!pages.some((p) => p.id === id)) chooserRows.delete(id);
+      if (focused && !focused.isConnected) (wanted.find((b) => !b.disabled) ?? el("edit-pin-pages")).focus({ preventScroll: true });
+      else if (focused?.isConnected && document.activeElement === document.body) focused.focus({ preventScroll: true });
+      const defaults = pin.folder || pin.children ? [] : defaultBookmarkPages(pin.entry), key2 = JSON.stringify(defaults);
+      const list = el("pin-service-pages");
+      if (list.dataset.key !== key2) {
+        list.dataset.key = key2;
+        reconcileChildren(list, defaults.map((page2) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "text-button";
+          button.textContent = page2.label;
+          button.addEventListener("click", () => options.open(page2.url));
+          return button;
+        }));
       }
+      for (const button of list.querySelectorAll("button")) setProperty(button, "disabled", !options.enabled());
+      setProperty(el("pin-service-entry-points"), "hidden", !options.customPages());
     }
-    return render2;
+    return { position, render: render2 };
   }
 
   // src/ui/ui-text.ts
@@ -4484,78 +5317,15 @@
     "placeholder227": "Search names, categories or hosts\u2026"
   };
 
-  // src/ui/category-icon-picker.ts
-  function categoryIconPicker(choose, label = "Category icon") {
-    const panel = document.createElement("div");
-    panel.popover = "auto";
-    panel.className = "category-icon-picker";
-    panel.setAttribute("role", "dialog");
-    panel.setAttribute("aria-label", label);
-    let trigger = null, key2 = "";
-    function close(restore = false) {
-      if (panel.matches(":popover-open")) panel.hidePopover();
-      if (restore && trigger?.isConnected) trigger.focus({ preventScroll: true });
-    }
-    for (const value of ["", ...categoryIcons]) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "icon-option";
-      button.dataset.icon = value;
-      const name = value ? categoryIconNames[value] : "Automatic";
-      button.title = name;
-      button.setAttribute("aria-label", name);
-      button.append(icon(value || "category"));
-      if (!value) {
-        const label2 = document.createElement("span");
-        label2.textContent = name;
-        button.append(label2);
-      }
-      button.addEventListener("click", () => {
-        const selected2 = key2;
-        close(true);
-        choose(selected2, value);
-      });
-      panel.append(button);
-    }
-    panel.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        close(true);
-      }
-      if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) {
-        e.preventDefault();
-        const buttons = [...panel.querySelectorAll("button")], at = buttons.indexOf(document.activeElement);
-        const next = e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 : (at + ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 }[e.key] ?? 0) + buttons.length) % buttons.length;
-        buttons[next]?.focus();
-      }
-    });
-    document.body.append(panel);
-    return (button, category, current2) => {
-      if (trigger === button && panel.matches(":popover-open")) {
-        close(true);
-        return;
-      }
-      close();
-      trigger = button;
-      key2 = category;
-      for (const item of panel.querySelectorAll("button")) item.setAttribute("aria-pressed", String(item.dataset.icon === current2));
-      panel.showPopover({ source: button });
-      const r = button.getBoundingClientRect(), box = panel.getBoundingClientRect();
-      panel.style.left = `${Math.max(12, Math.min(innerWidth - box.width - 12, r.left))}px`;
-      panel.style.top = `${Math.max(12, Math.min(innerHeight - box.height - 12, r.bottom + 8))}px`;
-      panel.querySelector('[aria-pressed="true"]')?.focus();
-    };
-  }
-
-  // src/ui/bookmark-editor.ts
-  var el2 = (id) => document.getElementById(id);
-  function initializeBookmarkEditor(session, togglePin2, open) {
-    const dialog = el2("bookmark-editor"), parent = el2("bookmark-parent");
+  // src/ui/components/bookmarks/bookmark-editor.ts
+  function initializeBookmarkEditor(dialog, session, togglePin, open) {
+    const el = within(dialog);
+    const parent = el("bookmark-parent");
     const rows = /* @__PURE__ */ new Map();
-    let entries2 = [], pins2 = [], pinEnabled = false;
+    let entries = [], pins = [], pinEnabled = false;
     let optionsKey = "", trigger = null;
     let labelParent = null, labelBefore = null, labelBusy = false, labelDirty = false;
-    const entry = () => entries2.find((e) => destinationId(e) === session.parentId);
+    const entry = () => entries.find((e) => destinationId(e) === session.parentId);
     const change = (pages) => session.update(pages);
     function close(discard) {
       if (session.busy || labelBusy || !discard && labelDirty) return;
@@ -4580,7 +5350,7 @@
       session.discard();
       labelDirty = false;
       labelParent = null;
-      const e = entries2.find((e2) => destinationId(e2) === id);
+      const e = entries.find((e2) => destinationId(e2) === id);
       await session.edit(id, e ? defaultBookmarkPages(e) : []);
       render2();
     }
@@ -4591,14 +5361,14 @@
         labelDirty = false;
         labelParent = session.parentId;
         labelBefore = savedLabel;
-        el2("bookmark-label").value = labelBefore ?? entry()?.label ?? "";
-        el2("bookmark-label-status").textContent = "";
+        el("bookmark-label").value = labelBefore ?? entry()?.label ?? "";
+        el("bookmark-label-status").textContent = "";
       }
-      setProperty(el2("save-bookmark-label"), "disabled", labelBusy || !entry());
-      for (const direction of ["up", "down"]) setProperty(el2(`pin-${direction}`), "disabled", labelBusy || !pins2.includes(session.parentId ?? "") || pins2.indexOf(session.parentId) === (direction === "up" ? 0 : pins2.length - 1));
+      setProperty(el("save-bookmark-label"), "disabled", labelBusy || !entry());
+      for (const direction of ["up", "down"]) setProperty(el(`pin-${direction}`), "disabled", labelBusy || !pins.includes(session.parentId ?? "") || pins.indexOf(session.parentId) === (direction === "up" ? 0 : pins.length - 1));
       const choices = [
-        ...entries2.map((e) => ({ id: destinationId(e), label: e.label })),
-        ...(session.saved?.value?.groups ?? []).filter((g) => !entries2.some((e) => destinationId(e) === g.parentId)).map((g) => ({ id: g.parentId, label: `${g.parentId.replace(/^(host|service):/, "")} \xB7 unavailable` }))
+        ...entries.map((e) => ({ id: destinationId(e), label: e.label })),
+        ...(session.saved?.value?.groups ?? []).filter((g) => !entries.some((e) => destinationId(e) === g.parentId)).map((g) => ({ id: g.parentId, label: `${g.parentId.replace(/^(host|service):/, "")} \xB7 unavailable` }))
       ];
       const key2 = JSON.stringify(choices);
       if (key2 !== optionsKey) {
@@ -4629,8 +5399,8 @@
           url.spellcheck = false;
           url.dataset.field = "url";
           urlLabel.append(url);
-          for (const [field, input2] of [["label", name], ["url", url]]) input2.addEventListener("input", () => {
-            change(session.draft.map((p) => p.id === page2.id ? { ...p, [field]: input2.value } : p));
+          for (const [field, input] of [["label", name], ["url", url]]) input.addEventListener("input", () => {
+            change(session.draft.map((p) => p.id === page2.id ? { ...p, [field]: input.value } : p));
           });
           const actions = document.createElement("div");
           actions.className = "bookmark-row-actions";
@@ -4650,7 +5420,7 @@
                 [list[i], list[other]] = [list[other], list[i]];
               }
               change(list);
-              if (action === "remove") (el2("bookmark-pages").querySelector("input") ?? el2("add-bookmark-page")).focus();
+              if (action === "remove") (el("bookmark-pages").querySelector("input") ?? el("add-bookmark-page")).focus();
               else button.focus({ preventScroll: true });
             });
             actions.append(button);
@@ -4660,7 +5430,7 @@
         }
         setProperty(row.querySelector('[data-field="label"]'), "value", page2.label);
         setProperty(row.querySelector('[data-field="url"]'), "value", page2.url);
-        for (const input2 of row.querySelectorAll("input")) setProperty(input2, "disabled", session.busy);
+        for (const input of row.querySelectorAll("input")) setProperty(input, "disabled", session.busy);
         for (const button of row.querySelectorAll("button")) {
           setProperty(button, "disabled", session.busy || button.dataset.action === "up" && index === 0 || button.dataset.action === "down" && index === session.draft.length - 1);
           setAttribute(button, "aria-label", `${button.textContent} ${page2.label || "page"}`);
@@ -4668,28 +5438,28 @@
         return row;
       });
       const focused = document.activeElement;
-      reconcileChildren(el2("bookmark-pages"), nodes);
+      reconcileChildren(el("bookmark-pages"), nodes);
       if (focused?.isConnected && document.activeElement === document.body) focused.focus({ preventScroll: true });
       for (const [id] of rows) if (!session.draft.some((p) => p.id === id)) rows.delete(id);
-      setProperty(el2("bookmark-parent-note"), "textContent", !entry() ? "This site is unavailable. Its saved pages are retained, but no active pin is shown. Remove all pages and save to clear them." : "Pages belong to this site only. Saving pages does not change access rules or pin order.");
-      setProperty(el2("bookmark-empty"), "hidden", session.draft.length > 0);
+      setProperty(el("bookmark-parent-note"), "textContent", !entry() ? "This site is unavailable. Its saved pages are retained, but no active pin is shown. Remove all pages and save to clear them." : "Pages belong to this site only. Saving pages does not change access rules or pin order.");
+      setProperty(el("bookmark-empty"), "hidden", session.draft.length > 0);
       const message = session.busy ? "Saving pages\u2026" : session.conflict ? "Another Atlas page saved newer bookmarks. Your edits are retained. Review the saved version before overwriting it." : session.failure === "INVALID" ? "Give every page a name and a supported full HTTP(S) URL without embedded credentials. Maximum 100 pages per site." : session.failure ? "Pages are not verified as saved. Your edits remain here; retry before closing this page." : session.dirty ? "Unsaved page edits. Home still uses saved bookmarks." : "Saved pages. Browsing permission is unchanged.";
-      setProperty(el2("bookmark-status"), "textContent", message);
-      setProperty(el2("save-bookmarks"), "disabled", session.busy || !session.dirty || session.conflict || !session.saved);
-      setProperty(el2("save-bookmarks"), "textContent", session.failure && session.failure !== "INVALID" ? "Retry save" : "Save pages");
-      setProperty(el2("add-bookmark-page"), "disabled", session.busy || !entry() || session.draft.length >= 100);
-      setProperty(el2("cancel-bookmarks"), "disabled", session.busy);
-      setProperty(el2("review-bookmark-conflict"), "hidden", !session.conflict);
-      setProperty(el2("review-bookmark-conflict"), "disabled", session.busy);
+      setProperty(el("bookmark-status"), "textContent", message);
+      setProperty(el("save-bookmarks"), "disabled", session.busy || !session.dirty || session.conflict || !session.saved);
+      setProperty(el("save-bookmarks"), "textContent", session.failure && session.failure !== "INVALID" ? "Retry save" : "Save pages");
+      setProperty(el("add-bookmark-page"), "disabled", session.busy || !entry() || session.draft.length >= 100);
+      setProperty(el("cancel-bookmarks"), "disabled", session.busy);
+      setProperty(el("review-bookmark-conflict"), "hidden", !session.conflict);
+      setProperty(el("review-bookmark-conflict"), "disabled", session.busy);
       const review = session.reviewed?.value?.groups.find((g) => g.parentId === session.parentId)?.pages ?? [];
       const reviewText = session.reviewed ? review.length ? review.map((p) => `${p.label}
 ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
-      setProperty(el2("bookmark-latest"), "textContent", reviewText);
-      setProperty(el2("bookmark-conflict-review"), "hidden", !session.reviewed);
-      setProperty(el2("save-reviewed-bookmarks"), "disabled", session.busy || !session.reviewed);
-      setProperty(el2("pin-bookmark-parent"), "disabled", !entry() || !pinEnabled || session.busy);
-      setProperty(el2("pin-bookmark-parent"), "textContent", pins2.includes(session.parentId ?? "") ? "Unpin site" : "Pin site");
-      const service = el2("bookmark-service-pages"), defaults = entry() ? defaultBookmarkPages(entry()) : [];
+      setProperty(el("bookmark-latest"), "textContent", reviewText);
+      setProperty(el("bookmark-conflict-review"), "hidden", !session.reviewed);
+      setProperty(el("save-reviewed-bookmarks"), "disabled", session.busy || !session.reviewed);
+      setProperty(el("pin-bookmark-parent"), "disabled", !entry() || !pinEnabled || session.busy);
+      setProperty(el("pin-bookmark-parent"), "textContent", pins.includes(session.parentId ?? "") ? "Unpin site" : "Pin site");
+      const service = el("bookmark-service-pages"), defaults = entry() ? defaultBookmarkPages(entry()) : [];
       const serviceKey = JSON.stringify(defaults);
       if (service.dataset.key !== serviceKey) {
         service.dataset.key = serviceKey;
@@ -4702,90 +5472,90 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
           return button;
         }));
       }
-      setProperty(el2("bookmark-service-entry-points"), "hidden", !entry());
+      setProperty(el("bookmark-service-entry-points"), "hidden", !entry());
       for (const button of service.querySelectorAll("button")) setProperty(button, "disabled", !pinEnabled || session.failure === "UNAVAILABLE");
     }
-    el2("bookmark-label").addEventListener("input", () => {
+    el("bookmark-label").addEventListener("input", () => {
       labelDirty = true;
     });
-    el2("save-bookmark-label").addEventListener("click", () => {
+    el("save-bookmark-label").addEventListener("click", () => {
       if (labelBusy || !session.parentId) return;
       labelBusy = true;
       render2();
-      void presentationCommand({ kind: "PIN_LABEL", id: session.parentId, label: el2("bookmark-label").value, before: labelBefore }).then(() => {
+      void presentationCommand({ kind: "PIN_LABEL", id: session.parentId, label: el("bookmark-label").value, before: labelBefore }).then(() => {
         labelDirty = false;
         labelBefore = presentationView()?.sync.labels[session.parentId] ?? null;
-        el2("bookmark-label-status").textContent = "Shortcut name saved. Site access is unchanged.";
+        el("bookmark-label-status").textContent = "Shortcut name saved. Site access is unchanged.";
       }).catch(() => {
-        el2("bookmark-label-status").textContent = "Name not saved. Your text is retained. If another window changed this shortcut, close and reopen this editor to compare before retrying.";
+        el("bookmark-label-status").textContent = "Name not saved. Your text is retained. If another window changed this shortcut, close and reopen this editor to compare before retrying.";
       }).finally(() => {
         labelBusy = false;
         render2();
       });
     });
-    for (const direction of ["up", "down"]) el2(`pin-${direction}`).addEventListener("click", () => {
+    for (const direction of ["up", "down"]) el(`pin-${direction}`).addEventListener("click", () => {
       if (labelBusy) return;
-      const before = [...pins2], next = [...pins2], i = next.indexOf(session.parentId), j = i + (direction === "up" ? -1 : 1);
+      const before = [...pins], next = [...pins], i = next.indexOf(session.parentId), j = i + (direction === "up" ? -1 : 1);
       if (i < 0 || j < 0 || j >= next.length) return;
       [next[i], next[j]] = [next[j], next[i]];
       labelBusy = true;
       render2();
       void presentationCommand({ kind: "PIN_ORDER", before, pins: next }).then(() => {
-        pins2 = next;
-        el2("bookmark-label-status").textContent = "Pin order saved.";
+        pins = next;
+        el("bookmark-label-status").textContent = "Pin order saved.";
       }).catch(() => {
-        el2("bookmark-label-status").textContent = "Pin order not saved. Another window may have changed it. Review the current order and retry.";
+        el("bookmark-label-status").textContent = "Pin order not saved. Another window may have changed it. Review the current order and retry.";
       }).finally(() => {
         labelBusy = false;
         render2();
       });
     });
     parent.addEventListener("change", () => void select(parent.value));
-    el2("add-bookmark-page").addEventListener("click", () => {
+    el("add-bookmark-page").addEventListener("click", () => {
       change([...session.draft, { id: crypto.randomUUID(), label: "", url: "" }]);
-      el2("bookmark-pages").lastElementChild?.querySelector("input")?.focus();
+      el("bookmark-pages").lastElementChild?.querySelector("input")?.focus();
     });
-    el2("cancel-bookmarks").addEventListener("click", cancel);
+    el("cancel-bookmarks").addEventListener("click", cancel);
     dialog.addEventListener("cancel", (e) => {
       e.preventDefault();
       cancel();
     });
-    el2("save-bookmarks").addEventListener("click", () => void session.save().then((ok) => {
+    el("save-bookmarks").addEventListener("click", () => void session.save().then((ok) => {
       if (ok) close(false);
     }));
-    el2("review-bookmark-conflict").addEventListener("click", () => void session.reviewLatest());
-    el2("save-reviewed-bookmarks").addEventListener("click", () => void session.save(true).then((ok) => {
+    el("review-bookmark-conflict").addEventListener("click", () => void session.reviewLatest());
+    el("save-reviewed-bookmarks").addEventListener("click", () => void session.save(true).then((ok) => {
       if (ok) close(false);
     }));
-    el2("pin-bookmark-parent").addEventListener("click", () => {
-      if (session.parentId) togglePin2(session.parentId);
+    el("pin-bookmark-parent").addEventListener("click", () => {
+      if (session.parentId) togglePin(session.parentId);
     });
     return {
       render(next, order, enabled) {
-        entries2 = next;
-        pins2 = order;
+        entries = next;
+        pins = order;
         pinEnabled = enabled;
         render2();
       },
       async open(id, from) {
         trigger = from ?? document.activeElement;
         if (!session.saved) await session.refresh();
-        const retained = session.parentId && (entries2.some((e) => destinationId(e) === session.parentId) || session.saved?.value?.groups.some((g) => g.parentId === session.parentId)) ? session.parentId : void 0;
-        const target = id ?? retained ?? pins2.find((p) => entries2.some((e) => destinationId(e) === p)) ?? (entries2[0] ? destinationId(entries2[0]) : session.saved?.value?.groups[0]?.parentId);
+        const retained = session.parentId && (entries.some((e) => destinationId(e) === session.parentId) || session.saved?.value?.groups.some((g) => g.parentId === session.parentId)) ? session.parentId : void 0;
+        const target = id ?? retained ?? pins.find((p) => entries.some((e) => destinationId(e) === p)) ?? (entries[0] ? destinationId(entries[0]) : session.saved?.value?.groups[0]?.parentId);
         if (!target || !session.saved) return;
         if (!session.dirty) {
-          const e = entries2.find((e2) => destinationId(e2) === target);
+          const e = entries.find((e2) => destinationId(e2) === target);
           await session.edit(target, e ? defaultBookmarkPages(e) : []);
         }
         setProperty(dialog, "hidden", false);
         dialog.showModal();
         render2();
-        el2("bookmark-editor-title").focus();
+        el("bookmark-editor-title").focus();
       }
     };
   }
 
-  // src/ui/compass-motion.ts
+  // src/ui/pages/home/compass-motion.ts
   function angularMotion() {
     let last = null, position = 0, latest = -Infinity;
     let samples = [];
@@ -4831,15 +5601,15 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
     return { speed: speed * decay, degrees: speed * 700 * (1 - decay) };
   }
 
-  // src/ui/home-pins.ts
+  // src/ui/pages/home/compass.ts
   var compassCapacity = 10;
-  var el3 = (id) => document.getElementById(id);
-  function initializeHomePins(options) {
-    const nodes = /* @__PURE__ */ new Map(), chooserRows = /* @__PURE__ */ new Map();
-    const chooser = el3("pin-chooser"), primary = el3("pinned-primary");
-    const handle = el3("compass-handle");
+  function initializeHomePins(root, chooser, editorDialog, options) {
+    const el = within(root), chooserElement = within(chooser);
+    const nodes = /* @__PURE__ */ new Map();
+    const primary = el("pinned-primary");
+    const handle = el("compass-handle");
     let session = null, editor = null;
-    let entries2 = [], pins2 = [], active = [];
+    let entries = [], pins = [], active = [];
     let available = false, pinEnabled = false, opening = null, failed = false, disposed2 = false;
     let selected2 = null, keyboardOpened = false;
     let hover, leaving;
@@ -4855,27 +5625,27 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
     async function saveFolderIcon() {
       const edit = iconEdit;
       if (!edit) return;
-      setProperty(el3("retry-folder-icon"), "disabled", true);
+      setProperty(chooserElement("retry-folder-icon"), "disabled", true);
       try {
         await presentationCommand({ kind: "FOLDER_ICON", ...edit });
         if (iconEdit === edit) iconEdit = null;
-        el3("pin-folder-error").textContent = "";
-        el3("retry-folder-icon").hidden = true;
+        chooserElement("pin-folder-error").textContent = "";
+        chooserElement("retry-folder-icon").hidden = true;
         changed();
       } catch (error) {
         openChooser(`folder:${edit.id}`, true);
         const conflict = error instanceof Error && error.message === "CONFLICT";
-        el3("pin-folder-error").textContent = conflict ? "This icon changed in another Atlas window. Choose again to replace the current icon." : "Icon not saved. Your choice is kept; retry when storage is available.";
-        el3("retry-folder-icon").hidden = conflict;
+        chooserElement("pin-folder-error").textContent = conflict ? "This icon changed in another Atlas window. Choose again to replace the current icon." : "Icon not saved. Your choice is kept; retry when storage is available.";
+        chooserElement("retry-folder-icon").hidden = conflict;
       } finally {
-        setProperty(el3("retry-folder-icon"), "disabled", false);
+        setProperty(chooserElement("retry-folder-icon"), "disabled", false);
       }
     }
     const pickFolderIcon = categoryIconPicker((id, value) => {
       iconEdit = { id, icon: value, before: presentationView()?.sync.folderIcons?.[id] ?? "" };
       void saveFolderIcon();
     }, "Folder icon");
-    const composition = el3("compass-handle").closest(".compass-composition");
+    const composition = el("compass-handle").closest(".compass-composition");
     const moving = (value) => setProperty(composition.dataset, "moving", String(value));
     const stopCoast = () => {
       cancelAnimationFrame(coast);
@@ -4904,7 +5674,7 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
             return;
           }
           session = new BookmarkSession(repository, changed);
-          editor = initializeBookmarkEditor(session, options.togglePin, (url) => launch(url));
+          editor = initializeBookmarkEditor(editorDialog, session, options.togglePin, (url) => launch(url));
           failed = false;
           await session.refresh();
         } catch {
@@ -4915,6 +5685,20 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
         }
       })();
       return opening;
+    }
+    const chooserContent = initializePinChooser(chooser, {
+      current: () => selected2 ? nodes.get(selected2) : void 0,
+      child: (id) => nodes.get(id),
+      showChild: (id) => openChooser(id, true),
+      open: (url) => launch(url),
+      enabled: () => available && session?.failure !== "UNAVAILABLE",
+      customPages: () => !!session?.saved?.value?.groups.some((g) => g.parentId === selected2),
+      status: (url) => options.status?.(url)
+    });
+    function renderChooser() {
+      const pin = selected2 ? nodes.get(selected2) : void 0;
+      if (pin) chooserContent.render(pin);
+      else closeChooser();
     }
     const launch = (url) => {
       if (available && session?.saved && session.failure !== "UNAVAILABLE" && !failed) void options.open(url);
@@ -4927,69 +5711,6 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
       if (trigger) setAttribute(trigger, "aria-expanded", "false");
       selected2 = null;
       if (restore) (trigger?.isConnected && !trigger.disabled ? trigger : handle).focus({ preventScroll: true });
-    }
-    function positionChooser() {
-      const selectedNode = selected2 ? nodes.get(selected2)?.node : null;
-      const trigger = selectedNode?.isConnected ? selectedNode : nodes.get("overflow")?.node;
-      if (!trigger) return;
-      const rect = trigger.getBoundingClientRect(), box = chooser.getBoundingClientRect();
-      chooser.style.left = `${Math.max(12, Math.min(innerWidth - box.width - 12, rect.left + rect.width / 2 - box.width / 2))}px`;
-      chooser.style.top = `${Math.max(12, rect.bottom + box.height + 10 < innerHeight ? rect.bottom + 8 : rect.top - box.height - 8)}px`;
-    }
-    function renderChooser() {
-      const pin = selected2 ? nodes.get(selected2) : null;
-      if (!pin) {
-        closeChooser();
-        return;
-      }
-      setProperty(el3("pin-chooser-title"), "textContent", pin.entry.label);
-      setProperty(el3("edit-pin-pages"), "hidden", !!pin.folder || !!pin.children);
-      setProperty(el3("edit-folder-icon"), "hidden", !pin.folder);
-      setProperty(el3("pin-folder-note"), "hidden", !pin.folder);
-      const pages = pin.children ? pin.children.map((id) => ({ id, label: nodes.get(id).entry.label, url: "" })) : pin.pages;
-      const wanted = pages.map((page2) => {
-        let button = chooserRows.get(page2.id);
-        if (!button) {
-          button = document.createElement("button");
-          button.type = "button";
-          button.className = "bookmark-open";
-          button.append(document.createElement("strong"), document.createElement("span"));
-          button.addEventListener("click", () => {
-            if (selected2 && nodes.get(selected2)?.children?.includes(page2.id)) {
-              openChooser(page2.id, true);
-              return;
-            }
-            const current2 = selected2 ? nodes.get(selected2)?.pages.find((p) => p.id === page2.id) : null;
-            if (current2) launch(current2.url);
-          });
-          chooserRows.set(page2.id, button);
-        }
-        setProperty(button.querySelector("strong"), "textContent", page2.label);
-        const status = page2.url ? options.status?.(page2.url) : "";
-        setProperty(button.querySelector("span"), "textContent", `${page2.url}${status ? ` \xB7 ${status}` : ""}`);
-        setProperty(button, "disabled", !available || session?.failure === "UNAVAILABLE");
-        return button;
-      });
-      const focused = document.activeElement;
-      reconcileChildren(el3("pin-chooser-pages"), wanted);
-      for (const [id] of chooserRows) if (!pages.some((p) => p.id === id)) chooserRows.delete(id);
-      if (focused && !focused.isConnected) (wanted.find((b) => !b.disabled) ?? el3("edit-pin-pages")).focus({ preventScroll: true });
-      else if (focused?.isConnected && document.activeElement === document.body) focused.focus({ preventScroll: true });
-      const defaults = pin.folder || pin.children ? [] : defaultBookmarkPages(pin.entry), key2 = JSON.stringify(defaults);
-      const list = el3("pin-service-pages");
-      if (list.dataset.key !== key2) {
-        list.dataset.key = key2;
-        reconcileChildren(list, defaults.map((page2) => {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "text-button";
-          button.textContent = page2.label;
-          button.addEventListener("click", () => launch(page2.url));
-          return button;
-        }));
-      }
-      for (const button of list.querySelectorAll("button")) setProperty(button, "disabled", !available || session?.failure === "UNAVAILABLE");
-      setProperty(el3("pin-service-entry-points"), "hidden", !session?.saved?.value?.groups.some((g) => g.parentId === selected2));
     }
     function openChooser(id, focus) {
       if (gesture?.moved || !available) return;
@@ -5004,13 +5725,13 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
       if (!trigger) return;
       setAttribute(trigger, "aria-expanded", "true");
       if (!chooser.matches(":popover-open")) chooser.showPopover({ source: trigger });
-      positionChooser();
+      chooserContent.position(trigger);
       if (focus) chooser.querySelector(".bookmark-open:not(:disabled)")?.focus({ preventScroll: true });
     }
     function render2() {
       const sync = presentationView()?.sync;
       const folders = sync?.folders ?? [];
-      const ordinary = [...pinnedDestinations(entries2, pins2)];
+      const ordinary = [...pinnedDestinations(entries, pins)];
       const folderEntries = folders.map((f) => ({ id: `folder:${f.id}`, label: f.label, hostname: "", hostnames: [], category: "" }));
       const all = [...ordinary, ...folderEntries];
       const order = sync?.toolbarOrder ?? [];
@@ -5096,20 +5817,20 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
       reconcileChildren(primary, extra.length ? [...buttons.slice(0, compassCapacity - 1), buttons.at(-1)] : buttons);
       for (const [id] of nodes) if (!shown.some((e) => destinationId(e) === id)) nodes.delete(id);
       if (focused?.isConnected && document.activeElement === document.body) focused.focus({ preventScroll: true });
-      setProperty(el3("pinned-section").dataset, "count", entries2.length === 0 && !available ? "loading" : String(Math.min(active.length, compassCapacity)));
-      setProperty(el3("pinned-empty"), "hidden", active.length > 0 || !available);
+      setProperty(el("pinned-section").dataset, "count", entries.length === 0 && !available ? "loading" : String(Math.min(active.length, compassCapacity)));
+      setProperty(el("pinned-empty"), "hidden", active.length > 0 || !available);
       setProperty(handle, "disabled", !enabled || active.length < 2);
-      setProperty(el3("edit-pins"), "disabled", !session?.saved || failed || session.failure === "UNAVAILABLE" || entries2.length === 0 && !session.saved.value?.groups.length);
+      options.setBookmarkEditorAvailable(!!session?.saved && !failed && session.failure !== "UNAVAILABLE" && (entries.length > 0 || !!session.saved.value?.groups.length));
       const warning = failed || session?.failure === "UNAVAILABLE";
-      setProperty(el3("bookmark-warning"), "hidden", !warning);
-      setProperty(el3("pinned-list").dataset, "loading", String(!session?.saved && !warning));
+      setProperty(el("bookmark-warning"), "hidden", !warning);
+      setProperty(el("pinned-list").dataset, "loading", String(!session?.saved && !warning));
       if (selected2) {
         if (!nodes.has(selected2)) closeChooser(true);
         else renderChooser();
       }
       arrangePins();
       placePins();
-      editor?.render(entries2, pins2, pinEnabled);
+      editor?.render(entries, pins, pinEnabled);
     }
     function placePins() {
       const rotation = `${Math.round(angle * 1e3) / 1e3}deg`;
@@ -5215,22 +5936,18 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
     chooser.addEventListener("toggle", () => {
       if (!chooser.matches(":popover-open") && selected2) closeChooser();
     });
-    el3("retry-folder-icon").addEventListener("click", () => void saveFolderIcon());
-    el3("edit-folder-icon").addEventListener("click", () => {
+    chooserElement("retry-folder-icon").addEventListener("click", () => void saveFolderIcon());
+    chooserElement("edit-folder-icon").addEventListener("click", () => {
       const folder = selected2 ? nodes.get(selected2)?.folder : void 0;
-      if (folder) pickFolderIcon(el3("edit-folder-icon"), folder, presentationView()?.sync.folderIcons?.[folder] ?? "");
+      if (folder) pickFolderIcon(chooserElement("edit-folder-icon"), folder, presentationView()?.sync.folderIcons?.[folder] ?? "");
     });
-    el3("edit-pin-pages").addEventListener("click", () => {
+    chooserElement("edit-pin-pages").addEventListener("click", () => {
       const id = selected2;
       const trigger = id ? nodes.get(id)?.node : void 0;
       closeChooser();
       void editor?.open(id ?? void 0, trigger);
     });
-    el3("edit-pins").addEventListener("click", () => {
-      closeChooser();
-      void editor?.open(void 0, el3("edit-pins"));
-    });
-    el3("retry-bookmarks").addEventListener("click", () => {
+    el("retry-bookmarks").addEventListener("click", () => {
       if (session) void session.refresh();
       else void load();
     });
@@ -5258,14 +5975,18 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
     void load();
     return {
       render(next, order, enabled, editable) {
-        entries2 = next;
-        pins2 = order;
+        entries = next;
+        pins = order;
         available = enabled;
         pinEnabled = editable;
         if (!enabled) endGesture();
         render2();
       },
       refresh: () => session?.refresh(),
+      openBookmarkEditor(trigger) {
+        closeChooser();
+        void editor?.open(void 0, trigger);
+      },
       leave() {
         closeChooser();
         endGesture();
@@ -5284,21 +6005,7 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
     };
   }
 
-  // src/ui/data-view.ts
-  function hasCommittedCollection(controller) {
-    return controller?.snapshot != null && ["READY", "LOADING", "COMMITTING"].includes(controller.status);
-  }
-  function collectionPresentation(controller, count, attempted, hasLastVerified) {
-    if (hasCommittedCollection(controller)) return { phase: count === 0 ? "EMPTY" : "READY", stale: false, message: "" };
-    const loading = !attempted || controller?.status === "LOADING" || controller?.status === "COMMITTING";
-    return {
-      phase: loading ? "LOADING" : "UNAVAILABLE",
-      stale: hasLastVerified,
-      message: `${loading ? "Loading verified sites." : "Sites are temporarily unavailable. Retry or open Policy & recovery."}${hasLastVerified ? " Showing last verified information; it may be out of date. Browsing actions are unavailable." : ""}`
-    };
-  }
-
-  // src/ui/pin-status.ts
+  // src/ui/pages/home/pin-status.ts
   function pinAccessStatus(view2, url, now) {
     const state = view2?.controller;
     if (!hasCommittedCollection(state) || !state?.snapshot) return "Access unverified";
@@ -5313,15 +6020,428 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
     return "No saved access rule \xB7 checked when opened";
   }
 
-  // src/ui/settings-navigation.ts
+  // src/ui/pages/home/search.ts
+  function initializeHomeSearch(root, options) {
+    const element2 = within(root);
+    const searchInput = element2("destination-search");
+    let matches = [];
+    let searchKey = "";
+    let searchInputsKey = "";
+    let highlighted = -1;
+    let searchOpen = false;
+    let searchActions = [];
+    function renderSearch() {
+      const busy2 = options.busy(), view2 = options.current(), homeCatalog = options.categories();
+      const searching = searchInput.value.trim().length > 0;
+      setProperty(element2("home-search-panel"), "hidden", !searching || !searchOpen);
+      const inputsKey = `${options.catalogKey()}
+${JSON.stringify(presentationView()?.sync.groups)}
+${searchInput.value}`;
+      if (inputsKey !== searchInputsKey) {
+        searchInputsKey = inputsKey;
+        const next = searchDestinationTargets(options.entries(), searchInput.value);
+        const key2 = JSON.stringify([searchInput.value, next, homeCatalog]);
+        if (key2 !== searchKey) {
+          searchKey = key2;
+          matches = next;
+          highlighted = next.length === 1 ? 0 : -1;
+          searchActions = [];
+          element2("search-results").replaceChildren(...matches.map(({ entry, hostname: hostname2 }, index) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.id = `search-result-${index}`;
+            setAttribute(button, "role", "option");
+            button.tabIndex = -1;
+            button.addEventListener("mousedown", (event) => {
+              event.preventDefault();
+            });
+            const copy = document.createElement("span");
+            copy.className = "result-copy";
+            const label = document.createElement("strong");
+            setProperty(label, "textContent", entry.label);
+            const host2 = document.createElement("small");
+            setProperty(host2, "textContent", hostname2);
+            copy.append(label, host2);
+            button.append(copy, icon("arrow"));
+            const action = () => {
+              searchOpen = false;
+              renderSearch();
+              options.open(`https://${hostname2}/`);
+            };
+            searchActions.push(action);
+            button.addEventListener("click", () => {
+              if (!button.disabled) action();
+            });
+            return button;
+          }));
+          if (searching) for (const category of homeCatalog.filter((c) => c.members.length && searchInput.value.toLowerCase().trim().split(/\s+/).every((w) => c.label.toLowerCase().includes(w)))) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.id = `search-result-${searchActions.length}`;
+            button.tabIndex = -1;
+            button.className = "search-category";
+            button.setAttribute("role", "option");
+            button.textContent = `${category.label} ? Category`;
+            const action = () => {
+              searchOpen = false;
+              options.chooseCategory(category.key);
+            };
+            searchActions.push(action);
+            button.addEventListener("mousedown", (e) => e.preventDefault());
+            button.addEventListener("click", () => {
+              if (!button.disabled) action();
+            });
+            element2("search-results").append(button);
+          }
+        }
+      }
+      setProperty(element2("search-results"), "hidden", searchActions.length === 0);
+      setProperty(element2("search-empty"), "hidden", !hasCommittedCollection(view2?.controller) || searchInput.value.trim() === "" || searchActions.length > 0);
+      setAttribute(searchInput, "aria-expanded", String(searchOpen && searching));
+      if (searchOpen && highlighted >= 0) setAttribute(searchInput, "aria-activedescendant", `search-result-${highlighted}`);
+      else setAttribute(searchInput, "aria-activedescendant", null);
+      for (const [index, button] of [...element2("search-results").children].entries()) {
+        setAttribute(button, "aria-selected", String(index === highlighted));
+        setProperty(button, "disabled", busy2 || !hasCommittedCollection(view2?.controller));
+      }
+    }
+    searchInput.addEventListener("input", () => {
+      searchOpen = true;
+      renderSearch();
+    });
+    searchInput.addEventListener("focus", () => {
+      searchOpen = true;
+      renderSearch();
+    });
+    const outside = (event) => {
+      if (!root.contains(event.target)) {
+        searchOpen = false;
+        renderSearch();
+      }
+    };
+    window.addEventListener("pointerdown", outside);
+    searchInput.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        searchOpen = false;
+        renderSearch();
+      }
+      if (searchActions.length > 0 && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+        event.preventDefault();
+        searchOpen = true;
+        highlighted = (highlighted + (event.key === "ArrowDown" ? 1 : highlighted < 0 ? 0 : -1) + searchActions.length) % searchActions.length;
+        renderSearch();
+        element2("search-results").children[highlighted].scrollIntoView({ block: "nearest" });
+      }
+    });
+    element2("search-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const action = searchActions[highlighted] ?? (searchActions.length === 1 ? searchActions[0] : void 0);
+      if (action && searchOpen && !options.busy() && hasCommittedCollection(options.current()?.controller)) action();
+    });
+    return {
+      render: renderSearch,
+      focus: () => searchInput.focus({ preventScroll: true }),
+      leave() {
+        searchOpen = false;
+      },
+      dispose() {
+        window.removeEventListener("pointerdown", outside);
+      }
+    };
+  }
+
+  // src/ui/pages/home/home.ts
+  function initializeHome(root, options) {
+    const element2 = within(root);
+    const text2 = (id, value) => setProperty(element2(id), "textContent", value);
+    let lastVerifiedPolicy;
+    let destinationsKey = "";
+    let entries = [];
+    const pinsStorageKey = "atlas-home-pins-v1";
+    let pins = [];
+    let pinsLoaded = false;
+    let savingPins = false;
+    let homeCatalog = [];
+    const { feedback: feedback2, changed } = options;
+    const compass = initializeHomePins(element2("pinned-section"), options.chooser, options.editor, {
+      siteMark: options.siteMark,
+      open: options.open,
+      togglePin,
+      changed,
+      setBookmarkEditorAvailable: options.setBookmarkEditorAvailable,
+      status: (url) => pinAccessStatus(options.current(), url, Date.now())
+    });
+    const search = initializeHomeSearch(element2("search-form"), {
+      entries: pinEntries,
+      categories: () => homeCatalog,
+      catalogKey: () => destinationsKey,
+      busy: options.busy,
+      current: options.current,
+      open: options.open,
+      chooseCategory: options.chooseCategory
+    });
+    element2("retry-destinations").addEventListener("click", options.retry);
+    element2("open-destination-recovery").addEventListener("click", options.recover);
+    function render2() {
+      const view2 = options.current(), policy = view2?.controller?.snapshot?.policy;
+      const savedPins = presentationView();
+      if (savedPins) {
+        pins = savedPins.pins;
+        pinsLoaded = true;
+      }
+      const verified = view2?.controller?.status === "READY" && policy !== void 0;
+      if (verified) lastVerifiedPolicy = policy;
+      const displayPolicy = verified ? policy : lastVerifiedPolicy ?? policy;
+      const metadata2 = options.metadata();
+      const destinationKey = JSON.stringify([displayPolicy ?? null, metadata2, pins]);
+      if (destinationsKey !== destinationKey) {
+        destinationsKey = destinationKey;
+        entries = displayPolicy ? destinationIndex(displayPolicy, metadata2, pins) : [];
+        homeCatalog = homeCategories(entries, displayPolicy ? policyDestinationIndex(displayPolicy, metadata2, pins) : [], metadata2.map((d) => d.category));
+      }
+      const catalog = homeCatalog;
+      options.categories.observe(catalog, verified);
+      renderPins();
+      options.categories.render();
+      search.render();
+      const state = collectionPresentation(view2?.controller, entries.length, options.attempted() && view2?.startup?.status !== "LOADING", displayPolicy !== void 0);
+      setAttribute(element2("destinations"), "aria-busy", String(state.phase === "LOADING"));
+      setProperty(element2("destinations").dataset, "phase", state.phase);
+      text2("destination-state-message", state.message);
+      setProperty(element2("destination-state"), "hidden", state.phase !== "UNAVAILABLE");
+      setProperty(element2("retry-destinations"), "hidden", state.phase !== "UNAVAILABLE");
+      setProperty(element2("open-destination-recovery"), "hidden", state.phase !== "UNAVAILABLE");
+      setProperty(element2("empty-destinations"), "hidden", state.phase !== "EMPTY");
+      setProperty(element2("pinned-empty"), "hidden", state.phase !== "READY" && state.phase !== "EMPTY" || pinnedDestinations(pinEntries(), pins).length > 0);
+    }
+    function pinEntries() {
+      const v = presentationView();
+      const combined = entries.map((e) => v?.sync.labels[destinationId(e)] ? { ...e, label: v.sync.labels[destinationId(e)] } : e);
+      for (const g of v?.sync.groups ?? []) {
+        const index = combined.findIndex((e) => destinationId(e) === g.id);
+        const entry = { id: g.id, label: v?.sync.labels[g.id] ?? g.label, hostname: g.hostname, hostnames: [g.hostname], category: "Bookmarks" };
+        if (index < 0) combined.push(entry);
+        else combined[index] = { ...combined[index], label: entry.label };
+      }
+      return combined;
+    }
+    function renderPins() {
+      const view2 = options.current(), busy2 = options.busy();
+      const saved = presentationView();
+      if (saved) {
+        pins = saved.pins;
+        pinsLoaded = true;
+      }
+      const all = pinEntries();
+      setAttribute(element2("pinned-section"), "data-action-pending", busy2 && hasCommittedCollection(view2?.controller) && canQueueOperation(view2?.controller) ? "true" : null);
+      compass.render(all, pins, !busy2 && hasCommittedCollection(view2?.controller) && canQueueOperation(view2?.controller), pinsLoaded && !savingPins && canQueueOperation(view2?.controller));
+    }
+    async function togglePin(id) {
+      if (!pinsLoaded || savingPins) return;
+      const focused = document.activeElement;
+      const pinnedFocus = focused instanceof HTMLButtonElement && focused.closest("#pinned-list") !== null;
+      const entry = pinEntries().find((item) => destinationId(item) === id);
+      const pinned = pins.includes(id);
+      const next = updateDestinationPin(pins, id, !pinned, entry?.hostnames);
+      if (next.length > 200) {
+        feedback2("Your pinned list is full. Unpin a site first.", "error");
+        return;
+      }
+      savingPins = true;
+      renderPins();
+      try {
+        const saved = await setPin(id, !pinned, entry?.hostnames);
+        if (saved === "SAVED") {
+          pins = presentationView().pins;
+          feedback2("");
+        } else feedback2(saved === "FAILED" ? "Your pin could not be saved. Access and policy are unchanged." : "The pin save outcome could not be verified. Access and policy are unchanged.", saved === "FAILED" ? "error" : "uncertain");
+      } finally {
+        savingPins = false;
+        options.renderApp();
+        if (pinnedFocus && !focused.isConnected) {
+          search.focus();
+        }
+      }
+    }
+    async function savePin(id, pinned, hosts) {
+      const result = await setPin(id, pinned, hosts);
+      if (result === "SAVED") pins = presentationView().pins;
+      else feedback2("Your pin could not be verified as saved. Retry the pin change; access rules are unchanged.", "error");
+      return result;
+    }
+    async function refresh() {
+      const before = presentationView();
+      await compass.refresh();
+      const after = presentationView();
+      if (before?.sync.revision !== after?.sync.revision || before?.bookmarks.revision !== after?.bookmarks.revision || JSON.stringify(before?.pins) !== JSON.stringify(after?.pins) || JSON.stringify(before?.sync.warnings) !== JSON.stringify(after?.sync.warnings)) changed();
+    }
+    function onStorage(event) {
+      if (event.key !== pinsStorageKey && event.key !== null) return;
+      void Promise.resolve(compass.refresh()).then(changed);
+      const before = JSON.stringify(pins);
+      try {
+        pins = readPins(JSON.parse(localStorage.getItem(pinsStorageKey) ?? "null"));
+      } catch {
+      }
+      if (before !== JSON.stringify(pins)) options.renderApp();
+    }
+    window.addEventListener("storage", onStorage);
+    return {
+      openBookmarkEditor: compass.openBookmarkEditor,
+      render: render2,
+      refresh,
+      togglePin,
+      savePin,
+      pins: () => presentationView()?.pins ?? pins,
+      focusSearch: search.focus,
+      loadPins() {
+        try {
+          pins = readPins(JSON.parse(localStorage.getItem(pinsStorageKey) ?? "null"));
+        } catch {
+          feedback2("Pinned sites are unavailable. Your saved policy is unaffected.", "error");
+        }
+        pinsLoaded = true;
+      },
+      leave() {
+        compass.leave();
+        search.leave();
+      },
+      dispose() {
+        window.removeEventListener("storage", onStorage);
+        search.dispose();
+        compass.dispose();
+      }
+    };
+  }
+
+  // src/ui/pages/settings/panels/diagnostics.ts
+  function initializeDiagnosticsPanel(root, options) {
+    const element2 = within(root);
+    let disposed2 = false, diagnosticKey = "", diagnosticEpoch = 0;
+    let diagnosticRequest = null;
+    const buildVersion = document.createElement("p");
+    buildVersion.id = "build-version";
+    buildVersion.className = "note";
+    setProperty(buildVersion, "textContent", `Atlas extension ${browser.runtime.getManifest().version}`);
+    element2("diagnostics").append(buildVersion);
+    const storageDiagnostic = document.createElement("p");
+    storageDiagnostic.id = "storage-diagnostic";
+    storageDiagnostic.className = "note";
+    element2("diagnostics").append(storageDiagnostic);
+    const runtimeDiagnostic = document.createElement("p");
+    runtimeDiagnostic.id = "runtime-diagnostic";
+    runtimeDiagnostic.className = "note";
+    element2("diagnostics").append(runtimeDiagnostic);
+    function refresh() {
+      if (disposed2 || document.hidden || !options.visible() || !element2("diagnostics").open) {
+        ++diagnosticEpoch;
+        diagnosticRequest = null;
+        return Promise.resolve();
+      }
+      const tabId = element2("diagnostic-scope").value === "all" ? null : Number(options.selected() || -1);
+      if (diagnosticRequest?.scope === tabId) return diagnosticRequest.pending;
+      const ticket = ++diagnosticEpoch;
+      const pending = loadDiagnostics(tabId, ticket).finally(() => {
+        if (diagnosticRequest?.pending === pending) diagnosticRequest = null;
+      });
+      diagnosticRequest = { scope: tabId, pending };
+      return pending;
+    }
+    async function loadDiagnostics(tabId, ticket) {
+      try {
+        const response = await browser.runtime.sendMessage({ kind: "GET_DIAGNOSTICS", tabId });
+        if (ticket !== diagnosticEpoch || disposed2 || !options.visible() || !element2("diagnostics").open) return;
+        if (!Array.isArray(response?.entries)) throw new Error("DIAGNOSTICS_UNAVAILABLE");
+        const runtime = response.runtime;
+        const previous = runtime?.previousSession;
+        setProperty(runtimeDiagnostic, "textContent", runtime?.retention === "UNAVAILABLE" ? "Runtime diagnostics are available for this session, but could not be retained across restart." : previous?.faults.length ? `Retained incident from Atlas ${previous.version}: ${previous.faults.map((f) => `${f.subsystem} \xB7 ${f.error}${f.controller ? ` \xB7 ${f.controller.stage}` : ""}`).join("; ")}. Export diagnostics for numeric code locations.` : "No retained runtime incident. Diagnostic evidence never changes access permissions.");
+        const entries = response.entries;
+        const key2 = JSON.stringify(entries);
+        if (key2 === diagnosticKey) return;
+        diagnosticKey = key2;
+        element2("diagnostic-rows").replaceChildren(...[...entries].reverse().map((entry) => {
+          const row = document.createElement("tr");
+          const request = entry.method ? `
+${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7 no source origin"}${entry.continuationKind ? ` \xB7 ${entry.continuationKind}` : ""}` : "";
+          for (const value of [
+            String(entry.sequence),
+            `${entry.event}${request}`,
+            `${entry.tabId} / ${entry.navigationId}`,
+            entry.hostname ?? "\u2014",
+            `${entry.outcome ?? "\u2014"}${entry.reason ? ` \xB7 ${entry.reason}` : ""}`,
+            entry.journey ? `${entry.journey.id} \xB7 ${entry.journey.phase} \xB7 ${entry.journey.hopCount}/${entry.journey.maxHops}${entry.journey.endReason ? ` \xB7 ${entry.journey.endReason}` : ""}` : "\u2014"
+          ]) {
+            const cell = document.createElement("td");
+            setProperty(cell, "textContent", value);
+            row.append(cell);
+          }
+          return row;
+        }));
+        setProperty(element2("diagnostic-empty"), "hidden", entries.length > 0);
+      } catch {
+        if (ticket === diagnosticEpoch) options.feedback("Diagnostics are temporarily unavailable.", "error");
+      }
+    }
+    element2("diagnostics").addEventListener("toggle", () => {
+      void refresh();
+    });
+    element2("diagnostic-scope").addEventListener("change", () => {
+      void refresh();
+    });
+    element2("clear-diagnostics").addEventListener("click", () => {
+      if (disposed2) return;
+      ++diagnosticEpoch;
+      diagnosticRequest = null;
+      void browser.runtime.sendMessage({ kind: "CLEAR_DIAGNOSTICS" }).then(() => refresh()).catch(() => options.feedback("Could not clear diagnostics.", "error"));
+    });
+    element2("export-diagnostics").addEventListener("click", () => {
+      if (disposed2) return;
+      const tabId = element2("diagnostic-scope").value === "all" ? null : Number(options.selected() || -1);
+      void browser.runtime.sendMessage({ kind: "GET_DIAGNOSTICS", tabId }).then((response) => {
+        if (disposed2) return;
+        if (!Array.isArray(response?.entries)) throw new Error("Unavailable");
+        const url = URL.createObjectURL(new Blob([JSON.stringify({ format: "atlas-diagnostics-v1", extensionVersion: browser.runtime.getManifest().version, entries: response.entries, storage: response.storage ?? null, authorityInterruption: response.authorityInterruption ?? null, curatedUpgrade: response.curatedUpgrade ?? null, runtime: response.runtime ?? null }, null, 2)], { type: "application/json" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "atlas-diagnostics.json";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1e3);
+      }).catch(() => options.feedback("Could not export diagnostics.", "error"));
+    });
+    return {
+      refresh,
+      lastAction(detail) {
+        setProperty(element2("action-diagnostic"), "textContent", detail ? `Last action: ${detail}` : "");
+      },
+      invalidate() {
+        ++diagnosticEpoch;
+        diagnosticRequest = null;
+      },
+      dispose() {
+        disposed2 = true;
+        ++diagnosticEpoch;
+        diagnosticRequest = null;
+      },
+      render(view2) {
+        const managed = view2?.managed;
+        setProperty(element2("managed-conflicts"), "textContent", managed ? `Allowed sites exceptions in managed data (${managed.conflicts.length}): ${managed.conflicts.join(", ") || "none"}.` : "");
+        setProperty(element2("startup-diagnostic"), "textContent", view2?.startup.status === "FAILED" ? `Startup: ${view2.startup.stage} \xB7 ${view2.startup.reason}` : "");
+        const text2 = [storageDiagnosticsCopy(view2?.storage), authorityInterruptionCopy(view2?.authorityInterruption)].filter(Boolean).join("\n");
+        setProperty(storageDiagnostic, "textContent", text2);
+      }
+    };
+  }
+
+  // src/ui/pages/settings/settings-navigation.ts
   var settingsSections = ["timing-settings", "appearance-settings", "home-settings", "vault-section", "managed-section", "recovery-section", "diagnostics"];
   function settingsSection(value) {
     return settingsSections.includes(value) ? value : "timing-settings";
   }
-  function initializeSettingsNavigation(options) {
+  function initializeSettingsNavigation(root, options) {
     let selected2 = settingsSection(options.initial), active = false, shown = "";
-    const panels = settingsSections.map((id) => document.getElementById(id));
-    const buttons = [...document.querySelectorAll("[data-settings-panel]")];
+    const element2 = within(root);
+    const panels = settingsSections.map((id) => element2(id));
+    const buttons = [...root.querySelectorAll("[data-settings-panel]")];
     function render2(visible, override) {
       const shownPanel = override ?? selected2;
       active = visible;
@@ -5349,1163 +6469,255 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
     } };
   }
 
-  // src/ui/viewport-scroll.ts
-  function viewportScrollSurface(page2, sitesView) {
-    const ids = page2 === "home" ? [] : page2 === "sites" ? sitesView === "review" ? ["destination-draft-items"] : sitesView === "detail" ? ["sites-editor"] : ["sites-categories", "sites-list"] : page2 === "settings" ? ["settings-workspace"] : page2 === "vault" ? ["vault-contents"] : ["pending-access-list"];
-    for (const id of [...ids, "main-content"]) {
-      const node = document.getElementById(id);
-      if (node && !node.closest("[hidden]") && node.clientHeight > 0 && ["auto", "scroll"].includes(getComputedStyle(node).overflowY)) return node;
-    }
-    return document.scrollingElement ?? document.documentElement;
-  }
-
-  // src/ui/presentation.ts
-  function authorityInterruptionCopy(issue) {
-    if (!issue) return "";
-    const fault = issue.internalFault;
-    return `Last authority interruption this session: ${issue.reason} \xB7 ${issue.status} (retained across recovery).` + (fault ? ` Core fault ${fault.sequence}: ${fault.operation} \xB7 ${fault.stage} \xB7 ${fault.error}.` + (fault.stateCounts ? ` State counts: ${fault.stateCounts.journeys} Journeys, ${fault.stateCounts.requests} requests, ${fault.stateCounts.grants} grants.` : "") : "");
-  }
-  function storageFailureCopy(storage) {
-    const failure = storage?.lastFailure;
-    if (!failure) return "";
-    const code = `Last storage issue: ${failure.operation} \xB7 ${failure.stage} \xB7 ${failure.cause}.`;
-    if (failure.cause === "QUOTA_EXCEEDED") return `${code} Firefox reported insufficient storage. Free disk space, then reload and reconcile state. Do not clear Atlas data.`;
-    return `${code} If access remains paused, reload and reconcile state. Your saved policy is retained.`;
-  }
-  function storageDiagnosticsCopy(storage) {
-    return storage ? `Storage this background session: ${storage.readTransactions} read transactions, ${storage.writeTransactions} write transactions, ${storage.committedWrites} committed snapshots, ${storage.failedCommits} failed commits. ${storageFailureCopy(storage)}` : "";
-  }
-  function startupCopy(startup) {
-    if (startup?.status !== "FAILED") return "";
-    if (startup.stage === "MANAGED_BLACKLIST") return "Atlas could not verify its bundled safety list. Retry startup in Settings. If this continues, obtain a verified signed Atlas update; keep the extension installed to preserve saved state.";
-    if (startup.stage === "STORAGE") return "Atlas could not open its saved state. Retry startup in Settings. If this continues, check Firefox storage availability.";
-    return "Atlas could not finish startup. Retry startup in Settings. Your saved policy is preserved.";
-  }
-  function canQueueOperation(view2) {
-    return view2?.status === "READY" || view2?.snapshot != null && (view2.status === "LOADING" || view2.status === "COMMITTING");
-  }
-  function accessOutcomeLabel(decision) {
-    if (!decision) return "No decision";
-    return {
-      ALLOW: "Allowed",
-      DENY: decision.reason === "BLACKLISTED" || decision.reason === "MANAGED_BLACKLISTED" ? "Blocked" : "Unavailable",
-      GREYLIST: "Requires access request",
-      WAIT: "Waiting",
-      REQUIRE_CONFIRMATION: "Confirm access"
-    }[decision.outcome];
-  }
-  function accessCopy(decision) {
-    if (decision === null) return { title: "Choose a tab", description: "Select a website to see its access status.", tone: "neutral" };
-    switch (decision.outcome) {
-      case "GREYLIST":
-        return { title: "Take a moment before continuing", description: "This site is outside your allowed sites. Start a request, then return to confirm temporary access.", tone: "wait" };
-      case "WAIT":
-        return { title: "Your waiting period is running", description: "You can leave this page and come back. When the wait ends, you still need to confirm.", tone: "wait" };
-      case "REQUIRE_CONFIRMATION":
-        return { title: "Ready when you are", description: "Confirm to open the website with temporary access.", tone: "ready" };
-      case "DENY":
-        return { title: decision.reason === "BLACKLISTED" || decision.reason === "MANAGED_BLACKLISTED" ? "This site is blocked" : "Access is unavailable", description: decision.reason === "BLACKLISTED" ? "This website is on your block list." : decision.reason === "MANAGED_BLACKLISTED" ? "This website is on the built-in block list." : "Atlas couldn\u2019t verify access to this website.", tone: decision.reason === "BLACKLISTED" || decision.reason === "MANAGED_BLACKLISTED" ? "blocked" : "unavailable" };
-      case "ALLOW":
-        return { title: "You can continue", description: decision.reason === "WHITELISTED" ? "This site is in your allowed sites." : decision.reason === "WHITELISTED_SCOPE" ? `You allow subdomains of ${decision.scopeRoot}.` : decision.reason === "ACTIVE_JOURNEY" ? "Your current Journey includes this site." : "Temporary access is active. After it expires, this site will require another access request.", tone: "ready" };
-    }
-  }
-  function accessContextCopy(context) {
-    const result = context?.latest;
-    const decision = result?.type === "ASSESSMENT" ? result.decision : null;
-    if (!context || decision) return { ...accessCopy(decision), label: accessOutcomeLabel(decision), retryHome: false };
-    if (result?.type === "ADAPTER_ERROR" && (result.reason === "NAVIGATION_FAILED" || result.reason === "NAVIGATION_DID_NOT_START")) {
-      return {
-        title: "The site did not open",
-        label: "Navigation failed",
-        tone: "unavailable",
-        description: "Firefox could not complete this navigation. Try opening the site home again; Atlas will check access as usual.",
-        retryHome: context.hostname !== null && context.effect !== "FAILED" && context.effect !== "REMOVING"
-      };
-    }
-    if (result === null) return {
-      title: "Checking site access",
-      label: "Checking",
-      tone: "neutral",
-      description: "Atlas has not yet received an access decision for this tab.",
-      retryHome: false
-    };
-    return {
-      title: "Access is unavailable",
-      label: "Unavailable",
-      tone: "unavailable",
-      description: "Atlas couldn\u2019t verify access for this tab.",
-      retryHome: false
+  // src/ui/pages/settings/settings-model.ts
+  function createPresetCoverage(hostnames) {
+    const terms = Object.freeze([...hostnames]);
+    let key2, missing = terms;
+    return (policy) => {
+      const nextKey = JSON.stringify(policy);
+      if (nextKey === key2) return missing;
+      key2 = nextKey;
+      missing = Object.freeze(terms.filter((hostname2) => !policy || evaluate({ hostname: hostname2 }, policy).outcome !== "ALLOW"));
+      return missing;
     };
   }
-  function countdown(deadline, now) {
-    const seconds2 = Math.max(0, Math.ceil((deadline - now) / 1e3));
-    return `${Math.floor(seconds2 / 60)}:${String(seconds2 % 60).padStart(2, "0")}`;
+  function seconds(milliseconds) {
+    const digits = String(milliseconds);
+    const whole = digits.length > 3 ? digits.slice(0, -3) : "0";
+    const fraction = digits.slice(-3).padStart(3, "0").replace(/0+$/, "");
+    return fraction === "" ? whole : `${whole}.${fraction}`;
   }
-  function selectedContext(contexts, selected2) {
-    return contexts.find((context) => String(context.tabId) === selected2);
-  }
-
-  // src/ui/diagnostics-panel.ts
-  function initializeDiagnosticsPanel(options) {
-    const element3 = (id) => document.getElementById(id);
-    let disposed2 = false, diagnosticKey = "", diagnosticEpoch = 0;
-    let diagnosticRequest = null;
-    const buildVersion = document.createElement("p");
-    buildVersion.id = "build-version";
-    buildVersion.className = "note";
-    setProperty(buildVersion, "textContent", `Atlas extension ${browser.runtime.getManifest().version}`);
-    element3("diagnostics").append(buildVersion);
-    const storageDiagnostic = document.createElement("p");
-    storageDiagnostic.id = "storage-diagnostic";
-    storageDiagnostic.className = "note";
-    element3("diagnostics").append(storageDiagnostic);
-    const runtimeDiagnostic = document.createElement("p");
-    runtimeDiagnostic.id = "runtime-diagnostic";
-    runtimeDiagnostic.className = "note";
-    element3("diagnostics").append(runtimeDiagnostic);
-    function refresh() {
-      if (disposed2 || document.hidden || !options.visible() || !element3("diagnostics").open) {
-        ++diagnosticEpoch;
-        diagnosticRequest = null;
-        return Promise.resolve();
-      }
-      const tabId = element3("diagnostic-scope").value === "all" ? null : Number(options.selected() || -1);
-      if (diagnosticRequest?.scope === tabId) return diagnosticRequest.pending;
-      const ticket = ++diagnosticEpoch;
-      const pending = loadDiagnostics(tabId, ticket).finally(() => {
-        if (diagnosticRequest?.pending === pending) diagnosticRequest = null;
-      });
-      diagnosticRequest = { scope: tabId, pending };
-      return pending;
+  var durationUnits = { seconds: 1e3, minutes: 6e4, hours: 36e5, days: 864e5 };
+  var timingFields = [
+    { id: "access-wait", label: "Temporary access wait", value: (config) => config.accessTiming.waitMs },
+    { id: "access-window", label: "Temporary access confirmation", value: (config) => config.accessTiming.confirmationWindowMs },
+    { id: "grant-duration", label: "Access duration", value: (config) => config.accessTiming.grantDurationMs },
+    { id: "vault-wait", label: "Vault wait", value: (config) => config.vaultTiming.waitMs },
+    { id: "vault-window", label: "Vault confirmation", value: (config) => config.vaultTiming.confirmationWindowMs },
+    { id: "journey-lifetime", label: "Journey lifetime", value: (config) => config.journeyLimits.lifetimeMs },
+    { id: "journey-hops", label: "Maximum hops", value: (config) => config.journeyLimits.maxHops }
+  ];
+  function timingDisplay(field, config) {
+    const value = field.value(config);
+    if (field.id === "journey-hops") return { amount: String(value), unit: "hops" };
+    for (const unit of ["days", "hours", "minutes"]) {
+      if (value % durationUnits[unit] === 0) return { amount: String(value / durationUnits[unit]), unit };
     }
-    async function loadDiagnostics(tabId, ticket) {
-      try {
-        const response = await browser.runtime.sendMessage({ kind: "GET_DIAGNOSTICS", tabId });
-        if (ticket !== diagnosticEpoch || disposed2 || !options.visible() || !element3("diagnostics").open) return;
-        if (!Array.isArray(response?.entries)) throw new Error("DIAGNOSTICS_UNAVAILABLE");
-        const runtime = response.runtime;
-        const previous = runtime?.previousSession;
-        setProperty(runtimeDiagnostic, "textContent", runtime?.retention === "UNAVAILABLE" ? "Runtime diagnostics are available for this session, but could not be retained across restart." : previous?.faults.length ? `Retained incident from Atlas ${previous.version}: ${previous.faults.map((f) => `${f.subsystem} \xB7 ${f.error}${f.controller ? ` \xB7 ${f.controller.stage}` : ""}`).join("; ")}. Export diagnostics for numeric code locations.` : "No retained runtime incident. Diagnostic evidence never changes access permissions.");
-        const entries2 = response.entries;
-        const key2 = JSON.stringify(entries2);
-        if (key2 === diagnosticKey) return;
-        diagnosticKey = key2;
-        element3("diagnostic-rows").replaceChildren(...[...entries2].reverse().map((entry) => {
-          const row = document.createElement("tr");
-          const request = entry.method ? `
-${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7 no source origin"}${entry.continuationKind ? ` \xB7 ${entry.continuationKind}` : ""}` : "";
-          for (const value of [
-            String(entry.sequence),
-            `${entry.event}${request}`,
-            `${entry.tabId} / ${entry.navigationId}`,
-            entry.hostname ?? "\u2014",
-            `${entry.outcome ?? "\u2014"}${entry.reason ? ` \xB7 ${entry.reason}` : ""}`,
-            entry.journey ? `${entry.journey.id} \xB7 ${entry.journey.phase} \xB7 ${entry.journey.hopCount}/${entry.journey.maxHops}${entry.journey.endReason ? ` \xB7 ${entry.journey.endReason}` : ""}` : "\u2014"
-          ]) {
-            const cell = document.createElement("td");
-            setProperty(cell, "textContent", value);
-            row.append(cell);
-          }
-          return row;
-        }));
-        setProperty(element3("diagnostic-empty"), "hidden", entries2.length > 0);
-      } catch {
-        if (ticket === diagnosticEpoch) options.feedback("Diagnostics are temporarily unavailable.", "error");
-      }
-    }
-    element3("diagnostics").addEventListener("toggle", () => {
-      void refresh();
-    });
-    element3("diagnostic-scope").addEventListener("change", () => {
-      void refresh();
-    });
-    element3("clear-diagnostics").addEventListener("click", () => {
-      if (disposed2) return;
-      ++diagnosticEpoch;
-      diagnosticRequest = null;
-      void browser.runtime.sendMessage({ kind: "CLEAR_DIAGNOSTICS" }).then(() => refresh()).catch(() => options.feedback("Could not clear diagnostics.", "error"));
-    });
-    element3("export-diagnostics").addEventListener("click", () => {
-      if (disposed2) return;
-      const tabId = element3("diagnostic-scope").value === "all" ? null : Number(options.selected() || -1);
-      void browser.runtime.sendMessage({ kind: "GET_DIAGNOSTICS", tabId }).then((response) => {
-        if (disposed2) return;
-        if (!Array.isArray(response?.entries)) throw new Error("Unavailable");
-        const url = URL.createObjectURL(new Blob([JSON.stringify({ format: "atlas-diagnostics-v1", extensionVersion: browser.runtime.getManifest().version, entries: response.entries, storage: response.storage ?? null, authorityInterruption: response.authorityInterruption ?? null, curatedUpgrade: response.curatedUpgrade ?? null, runtime: response.runtime ?? null }, null, 2)], { type: "application/json" }));
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = "atlas-diagnostics.json";
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1e3);
-      }).catch(() => options.feedback("Could not export diagnostics.", "error"));
-    });
-    return {
-      refresh,
-      invalidate() {
-        ++diagnosticEpoch;
-        diagnosticRequest = null;
-      },
-      dispose() {
-        disposed2 = true;
-        ++diagnosticEpoch;
-        diagnosticRequest = null;
-      },
-      render(view2) {
-        const text3 = [storageDiagnosticsCopy(view2?.storage), authorityInterruptionCopy(view2?.authorityInterruption)].filter(Boolean).join("\n");
-        setProperty(storageDiagnostic, "textContent", text3);
-      }
-    };
+    return { amount: seconds(value), unit: "seconds" };
   }
-
-  // src/ui/destinations.ts
-  function destinationIndex(policy, metadata2 = [], pins2 = []) {
-    const hosts = [...policy.whitelist, ...policy.whitelistSubdomains ?? []];
-    const decisions = evaluateMany(hosts, policy);
-    const active = new Set(hosts.filter((_, index) => decisions[index].outcome === "ALLOW"));
-    return groupDestinationHosts(active, metadata2, policy, pins2);
+  function timingLabel(field, config) {
+    const { amount, unit } = timingDisplay(field, config);
+    return `${amount} ${amount === "1" ? unit.slice(0, -1) : unit}`;
   }
-  function groupDestinationHosts(active, metadata2, policy, pins2, mergeSubdomains = true) {
-    const entries2 = [];
-    const scoped = new Set(mergeSubdomains ? policy.whitelistSubdomains ?? [] : []);
-    const initialHosts = new Set(active);
-    const pinnedHost = (host2) => pins2.includes(`host:${host2}`) || pins2.includes(`service:${host2}`);
-    const catalogHosts = new Set(curatedServiceCatalog.flatMap((group) => group.services.flatMap((service) => serviceHostnames(service))));
-    const possibleParent = (host2) => [...scoped].some((root) => catalogHosts.has(root) && initialHosts.has(root) && !policy.blacklist.includes(root) && host2.endsWith(`.${root}`));
-    for (const item of metadata2) {
-      const hostnames = item.hostnames.filter((host2) => active.has(host2));
-      if (hostnames.length === 0) continue;
-      if (item.label === item.primaryHostname && item.category === "Your destinations" && !pins2.includes(item.id) && hostnames.every((host2) => !pinnedHost(host2) && !catalogHosts.has(host2) && !scoped.has(host2) && !policy.blacklist.includes(host2) && possibleParent(host2))) continue;
-      entries2.push({
-        id: item.id,
-        label: item.label,
-        category: item.category,
-        hostname: hostnames.includes(item.primaryHostname) ? item.primaryHostname : hostnames[0],
-        hostnames
-      });
-      hostnames.forEach((host2) => active.delete(host2));
-    }
-    for (const group of curatedServiceCatalog) for (const service of group.services) {
-      const hostnames = serviceHostnames(service).filter((hostname2) => active.has(hostname2));
-      if (hostnames.length === 0) continue;
-      entries2.push({ id: `service:${service.hostname}`, label: service.label, hostname: hostnames[0], hostnames, category: group.label });
-      hostnames.forEach((hostname2) => active.delete(hostname2));
-    }
-    const parents = entries2.flatMap((entry, index) => entry.hostnames.filter((host2) => catalogHosts.has(host2) && scoped.has(host2) && !policy.blacklist.includes(host2)).map((root) => ({ root, index }))).sort((a, b) => b.root.length - a.root.length);
-    for (const host2 of [...active].sort()) {
-      if (pinnedHost(host2) || scoped.has(host2) || policy.blacklist.includes(host2)) continue;
-      const parent = parents.find(({ root, index }) => host2.endsWith(`.${root}`) && entries2[index].hostnames.length < 100);
-      if (!parent) continue;
-      const entry = entries2[parent.index];
-      entries2[parent.index] = { ...entry, hostnames: [...entry.hostnames, host2] };
-      active.delete(host2);
-    }
-    for (const hostname2 of [...active].sort()) entries2.push({ label: hostname2, hostname: hostname2, hostnames: [hostname2], category: "Your destinations" });
-    const curatedIds = curatedServiceCatalog.flatMap((group) => group.services.map((service) => `service:${service.hostname}`));
-    const order = (entry) => {
-      const index = curatedIds.indexOf(entry.id ?? "");
-      return index < 0 ? curatedIds.length : index;
-    };
-    const categories = categorySuggestions(metadata2.map((item) => item.category));
-    return entries2.sort((a, b) => order(a) - order(b)).map((entry) => ({ ...entry, category: canonicalCategory(entry.category, categories) }));
+  function settingsCopy(config) {
+    return timingFields.map((field) => `${field.label}: ${timingLabel(field, config)}`).join(" \xB7 ");
   }
-  function policyDestinationIndex(policy, metadata2 = [], pins2 = [], mergeSubdomains = true) {
-    if (evaluate("presentation-validation.invalid", policy).reason === "INVALID_POLICY") return [];
-    return groupDestinationHosts(/* @__PURE__ */ new Set([...policy.whitelist, ...policy.blacklist, ...policy.whitelistSubdomains ?? []]), metadata2, policy, pins2, mergeSubdomains);
+  function timingValue(value, unit) {
+    const parts = value.trim().match(/^\+?(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i);
+    if (!parts) return NaN;
+    const fraction = parts[2] ?? "";
+    const digits = (parts[1] ?? "") + fraction;
+    if (!digits || unit !== "hops" && !Object.hasOwn(durationUnits, unit)) return NaN;
+    const nonzero = digits.replace(/^0+/, "");
+    if (!nonzero) return 0;
+    const significant = nonzero.replace(/0+$/, "");
+    const shift = Number(parts[3] ?? 0) - fraction.length + nonzero.length - significant.length;
+    if (shift < -10 || shift > 15 || significant.length + shift > 16) return NaN;
+    const product = String(BigInt(significant) * BigInt(unit === "hops" ? 1 : durationUnits[unit]));
+    const point = product.length + shift;
+    if (point <= 0 || point > 16 || /[1-9]/.test(product.slice(point))) return NaN;
+    const result = Number(product.slice(0, point).padEnd(point, "0"));
+    return Number.isSafeInteger(result) ? result : NaN;
   }
-  function searchDestinations(entries2, query) {
-    const words = query.trim().toLocaleLowerCase("en").split(/\s+/).filter(Boolean);
-    if (words.length === 0) return [];
-    return entries2.filter((entry) => words.every((word) => `${entry.label} ${entry.hostnames.join(" ")}`.toLocaleLowerCase("en").includes(word)));
-  }
-  function searchDestinationTargets(entries2, query) {
-    const term = query.trim().toLocaleLowerCase("en");
-    if (!term) return [];
-    const exact = entries2.flatMap((entry) => entry.hostnames.includes(term) ? [{ entry, hostname: term, match: "EXACT_HOST" }] : []);
-    if (exact.length) return exact;
-    const address = parse(term, { allowPrivateDomains: true });
-    if (address.domain !== null && (address.isIcann || address.isPrivate) && !term.endsWith(".")) return [];
-    const words = term.split(/\s+/);
-    return searchDestinations(entries2, query).flatMap((entry) => {
-      if (words.every((word) => entry.label.toLocaleLowerCase("en").includes(word))) return [{ entry, hostname: entry.hostname, match: "NAME" }];
-      const service = curatedServiceCatalog.flatMap((group) => group.services).find((item) => serviceHostnames(item).includes(entry.hostname));
-      const points = [service?.hostname ?? entry.hostname, ...service?.destinations ?? []];
-      const hosts = entry.hostnames.filter((host2) => words.every((word) => host2.includes(word)));
-      if (!hosts.length) return [{ entry, hostname: entry.hostname, match: "NAME" }];
-      return hosts.map((hostname2) => ({ entry, hostname: hostname2, match: points.includes(hostname2) ? "ENTRY_POINT" : service?.aliases?.includes(hostname2) ? "ALIAS" : "HOST" }));
+  function configurationFromDraft(draft, units = {}) {
+    const milliseconds = (id) => timingValue(draft[id], units[id] ?? "seconds");
+    return readConfiguration({
+      accessTiming: { waitMs: milliseconds("access-wait"), confirmationWindowMs: milliseconds("access-window"), grantDurationMs: milliseconds("grant-duration") },
+      vaultTiming: { waitMs: milliseconds("vault-wait"), confirmationWindowMs: milliseconds("vault-window") },
+      journeyLimits: { lifetimeMs: milliseconds("journey-lifetime"), maxHops: timingValue(draft["journey-hops"], "hops") }
     });
   }
 
-  // src/ui/home-layout-session.ts
-  var same4 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  var HomeLayoutSession = class {
-    constructor(repository, changed = () => {
-    }) {
-      this.repository = repository;
-      this.changed = changed;
-    }
-    saved = null;
-    draft = null;
-    busy = false;
-    conflict = false;
-    failure = null;
-    catalog = [];
-    refreshing = null;
-    current() {
-      return reconcileHomeLayout(this.saved?.value ?? null, this.catalog);
-    }
-    requested() {
-      return reconcileHomeLayout(this.draft ?? this.saved?.value ?? null, this.catalog);
-    }
-    /** Without a catalog, preload saved preferences without initializing or migrating them. */
-    refresh(catalog) {
-      if (catalog !== void 0) this.catalog = catalog;
-      if (this.refreshing) return this.refreshing;
-      if (this.busy) return this.refreshing ?? Promise.resolve();
-      const pending = this.loadLatest(catalog);
-      this.refreshing = pending;
-      return pending.finally(() => {
-        if (this.refreshing === pending) this.refreshing = null;
-      });
-    }
-    async loadLatest(catalog) {
-      const initial = this.saved === null;
-      if (initial) {
-        this.busy = true;
-        this.changed();
-      }
-      try {
-        const latest = await this.repository.load();
-        if (this.draft && this.saved && latest.revision !== this.saved.revision) {
-          if (same4(latest.value, this.draft)) {
-            this.saved = latest;
-            this.draft = null;
-            this.failure = null;
-            this.conflict = false;
-            this.changed();
-          } else if (!this.conflict) {
-            this.conflict = true;
-            this.changed();
-          }
-          return;
-        }
-        if (this.draft) return;
-        if (!same4(this.saved, latest)) {
-          this.saved = latest;
-          this.failure = null;
-          this.changed();
-        }
-        if (catalog === void 0) return;
-        const reconciled = reconcileHomeLayout(latest.value, catalog);
-        if (!same4(reconciled, latest.value)) {
-          this.draft = reconciled;
-          this.busy = true;
-          this.changed();
-          await this.persist();
-        } else if (this.failure === "UNAVAILABLE") {
-          this.failure = null;
-          this.changed();
-        }
-      } catch {
-        if (this.failure !== "UNAVAILABLE") {
-          this.failure = "UNAVAILABLE";
-          this.changed();
-        }
-      } finally {
-        if (this.busy) {
-          this.busy = false;
-          this.changed();
-        }
+  // src/ui/pages/settings/panels/waiting-times.ts
+  function initializeWaitingTimes(root, configuration, send2, feedback2, openVault) {
+    const element2 = within(root);
+    const text2 = (id, value) => setProperty(element2(id), "textContent", value);
+    let settingsKey = "";
+    for (const field of timingFields) {
+      if (field.id !== "journey-hops") {
+        const select = element2(`${field.id}-unit`);
+        for (const unit of Object.keys(durationUnits)) select.add(new Option(unit, unit));
       }
     }
-    async change(key2, action, available) {
-      if (this.refreshing) await this.refreshing;
-      if (this.busy || !this.saved || this.conflict || this.failure === "UNAVAILABLE") return false;
-      this.draft = changeHomeLayout(this.requested(), key2, action, available ?? this.catalog.map((c) => c.key));
-      this.busy = true;
-      this.changed();
-      try {
-        return await this.persist();
-      } finally {
-        this.busy = false;
-        this.changed();
-      }
+    function timingUnit(id) {
+      return element2(`${id}-unit`).value;
     }
-    async persist() {
-      if (!this.saved || !this.draft || this.conflict) return false;
-      try {
-        const result = await this.repository.save(this.saved.revision, this.draft);
-        if (result.type === "SAVED") {
-          this.saved = result.envelope;
-          this.draft = null;
-          this.failure = null;
-          this.conflict = false;
-          this.changed();
-          return true;
-        }
-        if (result.type === "CONFLICT") this.conflict = true;
-        else this.failure = result.type;
-      } catch {
-        this.failure = "UNCERTAIN";
-      }
-      this.changed();
-      return false;
-    }
-    async retry(catalog) {
-      if (this.refreshing) await this.refreshing;
-      if (this.busy || this.conflict) return false;
-      const draft = this.draft;
-      this.failure = null;
-      await this.refresh(catalog);
-      if (!draft || this.draft === null) return this.failure === null && !this.conflict;
-      if (this.conflict || !this.saved || this.failure) return false;
-      this.busy = true;
-      this.changed();
-      try {
-        return await this.persist();
-      } finally {
-        this.busy = false;
-        this.changed();
-      }
-    }
-    async useSaved(catalog) {
-      if (this.refreshing) await this.refreshing;
-      if (this.busy) return false;
-      this.busy = true;
-      try {
-        const value = await this.repository.load();
-        this.saved = value;
-        this.draft = null;
-        this.failure = null;
-        this.conflict = false;
-        this.catalog = catalog;
-        this.changed();
-        return true;
-      } catch {
-        this.failure = "UNAVAILABLE";
-        this.changed();
-        return false;
-      } finally {
-        this.busy = false;
-        this.changed();
-      }
-    }
-  };
-
-  // src/ui/feedback.ts
-  function actionFeedback(kind, response) {
-    if (!response) return { tone: "uncertain", message: "Atlas could not establish the outcome. Check Troubleshooting before repeating this action." };
-    const reason = response.error ?? (response.result?.type === "BLOCKED" || response.result?.type === "REJECTED" ? response.result.reason : void 0);
-    if (reason) {
-      if (reason === "COMMIT_UNKNOWN") return { tone: "uncertain", message: "Atlas could not verify whether the change was saved. Recover saved state before trying again.", detail: reason };
-      const known = {
-        CONTENT_REMOVAL_IN_PROGRESS: "Atlas is closing the previous page. Restart will be available in a moment.",
-        POLICY_DRAFT_STALE: "Your saved rules changed in another window. Review the newer rules before continuing.",
-        PROPOSAL_PENDING: "A change is already waiting in Vault. Confirm or cancel it first.",
-        NO_POLICY_CHANGE: "These changes are already in effect.",
-        PROPOSAL_EXPIRED: "Time ran out. Cancel the expired change in Vault to start again.",
-        REQUEST_EXPIRED: "Time ran out. Request access again if you still need it.",
-        GRANT_NOT_FOUND: "That temporary access is no longer active. Check the refreshed access list.",
-        GRANT_EXPIRED: "That temporary access has already expired.",
-        PROPOSAL_NOT_FOUND: "That change is no longer waiting. Check Vault before trying again.",
-        ALREADY_COMMITTED: "That change was already applied.",
-        POLICY_CHANGED: "Your saved rules changed. Review them before requesting access again.",
-        CONFIGURATION_CHANGED: "Settings changed since this proposal was prepared. Active settings were preserved; review them before proposing again.",
-        INVALID_CANDIDATE_POLICY: "Check the website names and review your changes again.",
-        NOT_READY: "Confirmation is not available yet. Keep the current request and wait for its confirmation window.",
-        EXPIRED: "The confirmation window ended. No new permission was created; start a new request if needed.",
-        WRITE_FAILED: "Atlas couldn\u2019t save this change. Keep your edit open and retry.",
-        STORAGE_CONFLICT: "Another window saved a change. Review the newer version before trying again.",
-        STORAGE_UNAVAILABLE: "Atlas could not open saved state. Use Troubleshooting to retry; no new access has been confirmed.",
-        INVALID_POLICY: "Check the website names and review your changes again."
-      };
-      return { tone: reason === "CONTENT_REMOVAL_IN_PROGRESS" || reason === "NO_POLICY_CHANGE" ? "status" : "error", message: known[reason] ?? "Atlas could not complete this action. Review the current state and Troubleshooting before trying again.", detail: reason };
-    }
-    if (response.initialized === false) return { tone: "error", message: "Initial policy was not saved. Check the hostnames; an existing policy cannot be replaced here." };
-    if (response.opened === false) return { tone: "error", message: "The tab changed before opening. Check the selected tab before continuing." };
-    if (response.result?.type === "COMMITTED") {
-      if (["PROPOSE_POLICY", "PROPOSE_SETTINGS", "PROPOSE_CURATED_DEFAULTS"].includes(kind))
-        return { tone: "success", message: "Vault proposal saved. Active policy and settings are unchanged. Wait, review, then explicitly confirm." };
-      if (kind === "CONFIRM_POLICY") return { tone: "success", message: "Vault change committed. Your confirmed policy and settings are now active." };
-      if (kind === "CANCEL_POLICY") return { tone: "success", message: "Vault proposal cancelled. Active policy and settings are unchanged." };
-      if (kind === "START_ACCESS") return { tone: "success", message: "Access request saved. Wait, then return to confirm temporary access." };
-      if (kind === "CONFIRM_ACCESS") return { tone: "success", message: "Temporary access confirmed and saved. Its original expiry applies." };
-      if (kind === "END_ACCESS") return { tone: "success", message: "Temporary access ended." };
-      if (kind === "CANCEL_ACCESS") return { tone: "success", message: "Access request cancelled." };
-    }
-    if (kind === "RECOVER") return response.view?.controller?.status === "READY" ? { tone: "success", message: "Saved state verified. Recovery has not confirmed any proposal or reset your policy." } : { tone: "error", message: "Saved state is still unavailable. Your policy has not been reset. Check the recovery details." };
-    return { tone: "status", message: "" };
-  }
-  function renderFeedback(node, feedback2) {
-    if (feedback2.tone === "success") feedback2 = { ...feedback2, message: "" };
-    if (node.dataset.tone !== feedback2.tone) node.dataset.tone = feedback2.tone;
-    const role = feedback2.tone === "error" || feedback2.tone === "uncertain" ? "alert" : "status";
-    if (node.getAttribute("role") !== role) node.setAttribute("role", role);
-    if (node.getAttribute("aria-atomic") !== "true") node.setAttribute("aria-atomic", "true");
-    if (node.textContent !== feedback2.message) node.textContent = feedback2.message;
-    if (node.hidden !== (feedback2.message === "")) node.hidden = feedback2.message === "";
-  }
-
-  // src/ui/destination-usage.ts
-  var usagePreferencesKey = "atlas-destination-usage-v1";
-  var usageHalfLifeMs = 7 * 24 * 60 * 60 * 1e3;
-  function readDestinationUsage(value) {
-    if (value === null || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length > 2e3) return {};
-    const usage = /* @__PURE__ */ Object.create(null);
-    for (const [id, record] of Object.entries(value)) {
-      if (!validDestinationId(id) || record === null || typeof record !== "object") return {};
-      const item = record;
-      if (!Number.isSafeInteger(item.count) || item.count < 1 || !Number.isFinite(item.score) || item.score <= 0 || item.score > 1e6 || !Number.isSafeInteger(item.lastOpenedAt) || item.lastOpenedAt < 0) return {};
-      usage[id] = { count: item.count, score: item.score, lastOpenedAt: item.lastOpenedAt };
-    }
-    return usage;
-  }
-  function usageScore(record, now) {
-    return record === void 0 ? 0 : record.score * 2 ** (-Math.max(0, now - record.lastOpenedAt) / usageHalfLifeMs);
-  }
-
-  // src/ui/category-order.ts
-  function readCategoryOrder(input2) {
-    if (!input2 || typeof input2 !== "object") return null;
-    const v = input2;
-    if (!["keys,mode,version", "catalog,keys,mode,version"].includes(Object.keys(v).sort().join(",")) || v.version !== 1 || !["custom", "alphabetic", "usage"].includes(v.mode) || !Array.isArray(v.keys) || v.keys.length > 4096 || new Set(v.keys).size !== v.keys.length || v.keys.some((k) => typeof k !== "string" || !k || k.length > 64 || categoryKey(k) !== k)) return null;
-    if (v.catalog !== void 0 && !readHomeLayout(v.catalog)) return null;
-    return structuredClone(v);
-  }
-  function categoryOrderKeys(saved, current2, legacy) {
-    const before = saved?.catalog?.categories ?? [], after = reconcileHomeLayout(saved?.catalog ?? legacy, current2).categories;
-    const renamed = new Map(before.map((c, i) => [c.key, after[i]?.key ?? c.key]));
-    return [.../* @__PURE__ */ new Set([...(saved?.keys ?? legacy.categories.map((c) => c.key)).map((key2) => renamed.get(key2) ?? key2), ...after.map((c) => c.key)])];
-  }
-  function orderCategories(categories, mode, custom, entries2 = [], usage = {}, now = 0) {
-    const scores = /* @__PURE__ */ new Map(), seen = /* @__PURE__ */ new Set();
-    for (const entry of entries2) {
-      const id = destinationId(entry);
-      if (seen.has(id)) continue;
-      seen.add(id);
-      const key2 = categoryKey(entry.category || "Uncategorized");
-      scores.set(key2, (scores.get(key2) ?? 0) + usageScore(usage[id], now));
-    }
-    const rank = (key2) => {
-      const i = custom.indexOf(key2);
-      return i < 0 ? custom.length : i;
-    };
-    return [...categories].sort((a, b) => (mode === "custom" ? rank(a.key) - rank(b.key) : mode === "usage" ? (scores.get(b.key) ?? 0) - (scores.get(a.key) ?? 0) : 0) || a.label.localeCompare(b.label, "en"));
-  }
-  var openCategoryOrderRepository = (factory = indexedDB, name = homeLayoutDatabase) => openRecord(factory, name, "category-order-v1", readCategoryOrder);
-  var same5 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  var CategoryOrderSession = class {
-    constructor(repository, changed) {
-      this.repository = repository;
-      this.changed = changed;
-    }
-    saved = null;
-    draft = null;
-    busy = false;
-    conflict = false;
-    failure = null;
-    loading = null;
-    refresh() {
-      if (this.loading || this.busy) return this.loading ?? Promise.resolve();
-      this.loading = (async () => {
-        try {
-          const latest = await this.repository.load(), before = JSON.stringify([this.saved, this.draft, this.conflict, this.failure]);
-          if (this.draft && latest.revision !== this.saved?.revision) {
-            if (same5(latest.value, this.draft)) {
-              this.draft = null;
-              this.conflict = false;
-              this.failure = null;
-            } else this.conflict = true;
-          }
-          if (!this.draft) this.saved = latest;
-          if (this.failure === "UNAVAILABLE") this.failure = null;
-          if (before !== JSON.stringify([this.saved, this.draft, this.conflict, this.failure])) this.changed();
-        } catch {
-          if (this.failure !== "UNAVAILABLE") {
-            this.failure = "UNAVAILABLE";
-            this.changed();
+    function renderTimingEdits() {
+      const config = configuration();
+      let count = 0;
+      for (const field of timingFields) {
+        const input = element2(field.id);
+        if (field.id !== "journey-hops") {
+          for (const option of element2(`${field.id}-unit`).options) {
+            setProperty(option, "label", Number(input.value) === 1 ? option.value.slice(0, -1) : option.value);
           }
         }
-      })().finally(() => {
-        this.loading = null;
+        const value = timingValue(input.value, field.id === "journey-hops" ? "hops" : timingUnit(field.id));
+        const edited = config != null && value !== field.value(config);
+        const invalid = edited && !(value > 0);
+        setAttribute(input, "aria-invalid", invalid ? "true" : null);
+        input.setCustomValidity(invalid ? field.id === "journey-hops" ? "Enter a positive whole number of hops." : "Enter a positive duration that is exact to a millisecond." : "");
+        setProperty(input.dataset, "edited", String(edited));
+        setProperty(element2(`active-${field.id}`), "hidden", !edited);
+        if (edited) count++;
+      }
+      text2("timing-edited-count", count ? `${count} ${count === 1 ? "edited value" : "edited values"}` : "");
+    }
+    element2("settings-form").addEventListener("input", renderTimingEdits);
+    element2("settings-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const draft = Object.fromEntries(timingFields.map((field) => [field.id, element2(field.id).value]));
+      const units = {};
+      for (const field of timingFields) if (field.id !== "journey-hops") units[field.id] = timingUnit(field.id);
+      const candidateConfiguration = configurationFromDraft(draft, units);
+      if (candidateConfiguration === null) {
+        feedback2("Enter a positive duration for each field and a whole number of hops. Durations must be exact to a millisecond.", "error");
+        return;
+      }
+      void send2({ kind: "PROPOSE_SETTINGS", candidateConfiguration }).then((response) => {
+        if (response?.result?.type === "COMMITTED") openVault();
       });
-      return this.loading;
-    }
-    async change(value) {
-      if (this.loading) await this.loading;
-      if (!this.saved || this.busy || this.conflict || this.failure === "UNAVAILABLE") return false;
-      const draft = readCategoryOrder(value);
-      if (!draft) return false;
-      this.draft = draft;
-      return this.persist();
-    }
-    async persist() {
-      if (!this.saved || !this.draft || this.busy || this.conflict) return false;
-      this.busy = true;
-      this.changed();
-      try {
-        const result = await this.repository.save(this.saved.revision, this.draft);
-        if (result.type === "SAVED") {
-          this.saved = result.envelope;
-          this.draft = null;
-          this.failure = null;
-          return true;
-        }
-        if (result.type === "CONFLICT") this.conflict = true;
-        else this.failure = result.type;
-      } catch {
-        this.failure = "UNCERTAIN";
-      } finally {
-        this.busy = false;
-        this.changed();
-      }
-      return false;
-    }
-    async retry() {
-      await this.refresh();
-      if (this.failure === "UNAVAILABLE" || this.conflict) return false;
-      return this.draft ? this.persist() : !this.failure;
-    }
-    async useSaved() {
-      if (this.loading) await this.loading;
-      if (this.busy) return;
-      this.busy = true;
-      this.changed();
-      try {
-        this.saved = await this.repository.load();
-        this.draft = null;
-        this.failure = null;
-        this.conflict = false;
-      } catch {
-        this.failure = "UNAVAILABLE";
-      } finally {
-        this.busy = false;
-        this.changed();
-      }
-    }
-  };
-
-  // src/ui/home-organization.ts
-  var el4 = (id) => document.getElementById(id);
-  var same6 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  function initializeHomeOrganization(changed, repository = () => openHomeLayoutRepository()) {
-    let session = null, catalog = [], verified = false;
-    let failed = false, opening = false, disposed2 = false;
-    let storage = null;
-    let ordering = null, orderFailed = false;
-    async function openOrder() {
-      try {
-        const repo = await openCategoryOrderRepository();
-        if (disposed2) {
-          repo.close();
-          return;
-        }
-        ordering = new CategoryOrderSession(repo, changed);
-        orderFailed = false;
-        await ordering.refresh();
-      } catch {
-        orderFailed = true;
-      }
-      if (!disposed2) changed();
-    }
-    const orderKeys = () => categoryOrderKeys(ordering?.saved?.value, catalog, layout());
-    async function reorder(key2, target, visible) {
-      if (!ordering) return;
-      const next = [...visible], from = next.indexOf(key2), to = next.indexOf(target);
-      if (from < 0 || to < 0 || from === to) return;
-      next.splice(to, 0, next.splice(from, 1)[0]);
-      await ordering.change({ version: 1, mode: "custom", keys: [...next, ...orderKeys().filter((k) => !next.includes(k))], catalog: layout() });
-    }
-    let icons = null, iconStorage = null, iconOpenFailed = false, iconsOpening = false;
-    const pickIcon = categoryIconPicker((key2, value) => {
-      void icons?.change(key2, value);
     });
-    async function openIcons() {
-      if (iconsOpening || disposed2) return;
-      iconsOpening = true;
-      try {
-        iconStorage = await openCategoryIconRepository();
-        if (disposed2) {
-          iconStorage.close();
-          return;
-        }
-        icons = new CategoryIconSession(iconStorage, () => {
-          if (!disposed2) changed();
-        });
-        iconOpenFailed = false;
-        await icons.refresh();
-      } catch {
-        iconOpenFailed = true;
-      } finally {
-        iconsOpening = false;
-        if (!disposed2) changed();
-      }
-    }
-    async function open() {
-      if (opening || disposed2) return;
-      opening = true;
-      try {
-        storage = await repository();
-        if (disposed2) {
-          storage.close();
-          return;
-        }
-        session = new HomeLayoutSession(storage, () => {
-          if (!disposed2) changed();
-        });
-        failed = false;
-        await session.refresh();
-        if (disposed2) return;
-        if (verified) await session.refresh(catalog);
-      } catch {
-        failed = true;
-      } finally {
-        opening = false;
-        changed();
-      }
-    }
-    function observe(next, available) {
-      verified = available;
-      if (!same6(catalog, next)) {
-        catalog = next;
-        if (available) void session?.refresh(catalog);
-      } else if (available && session?.saved === null && !session.busy && !session.failure) void session.refresh(catalog);
-    }
-    const layout = () => session?.current() ?? reconcileHomeLayout(null, catalog);
-    async function change(key2, action, completeDirectory = false) {
-      if (!session) return;
-      const visible = layout().categories.filter((c) => (completeDirectory || c.visible) && catalog.some((item) => item.key === c.key && (completeDirectory ? item.members.length > 0 : item.count > 0))).map((c) => c.key);
-      await session.change(key2, action, typeof action === "object" ? visible : void 0);
-      changed();
-    }
-    function render2() {
-      const sort = el4("sites-category-order");
-      setProperty(sort, "value", ordering?.saved?.value?.mode ?? "custom");
-      setProperty(sort, "disabled", !ordering?.saved || ordering.busy || ordering.conflict || !!ordering.failure || !!ordering.draft);
-      const orderIssue = orderFailed || !!ordering?.failure || !!ordering?.conflict;
-      setProperty(el4("category-order-error"), "hidden", !orderIssue);
-      setProperty(el4("category-order-message"), "textContent", ordering?.conflict ? "Another window saved a newer order. Your change is retained; load the saved order to reconcile." : "Category order could not be saved or verified. Your change is retained; retry.");
-      setProperty(el4("retry-category-order"), "hidden", !!ordering?.conflict);
-      setProperty(el4("reload-category-order"), "hidden", !ordering?.conflict);
-      const draft = session?.draft != null;
-      const unavailable = failed || session?.failure === "UNAVAILABLE";
-      const message = session?.conflict ? "Another Atlas page saved a newer layout. Your arrangement is retained here. Load the saved layout before making further changes." : unavailable ? "Home preferences could not be verified. Saved policy is unaffected. Retry loading preferences." : session?.failure ? "Your arrangement is not verified as saved. It is retained in this page; retry before closing the page. Home still uses the acknowledged layout." : session?.busy ? session.draft ? "Saving Home layout\u2026" : "Loading Home preferences\u2026" : draft ? "Your arrangement is awaiting a verified save. Home still uses the acknowledged layout." : session?.saved ? "Category order saved. Hidden categories remain in All sites and search; pins are unchanged." : "Loading Home preferences\u2026";
-      renderFeedback(el4("home-layout-status"), { message: session?.conflict || session?.failure || failed ? message : "", tone: session?.conflict || session?.failure || failed ? "error" : "status" });
-      setProperty(el4("home-layout-warning"), "hidden", !unavailable && !session?.failure && !session?.conflict);
-      setProperty(el4("home-layout-warning"), "textContent", message);
-      setProperty(el4("retry-home-layout"), "hidden", !failed && !session?.failure);
-      setProperty(el4("retry-home-layout"), "disabled", opening || session?.busy === true || session?.conflict === true);
-      setProperty(el4("load-saved-home-layout"), "hidden", !session?.conflict);
-      setProperty(el4("load-saved-home-layout"), "disabled", session?.busy === true);
-      const iconMessage = icons?.conflict ? "Another Atlas page saved newer icons. Your choices are retained here. Load saved icons to reconcile." : iconOpenFailed || icons?.failure === "UNAVAILABLE" ? "Category icons could not be loaded. Retry; saved order and access rules are unchanged." : icons?.failure ? "Icon changes are not verified as saved. Your choices are retained here; retry before closing." : icons?.busy ? "Saving category icon\u2026" : icons?.saved ? "Icons save automatically. Automatic uses the category name." : "Loading category icons\u2026";
-      renderFeedback(el4("category-icon-status"), { message: icons?.conflict || icons?.failure || iconOpenFailed ? iconMessage : "", tone: iconOpenFailed || icons?.failure || icons?.conflict ? "error" : "status" });
-      setProperty(el4("retry-category-icons"), "hidden", !iconOpenFailed && !icons?.failure);
-      setProperty(el4("retry-category-icons"), "disabled", iconsOpening || icons?.busy === true || icons?.conflict === true);
-      setProperty(el4("load-saved-category-icons"), "hidden", !icons?.conflict);
-    }
-    el4("retry-home-layout").addEventListener("click", () => {
-      void (async () => {
-        if (!session) await open();
-        else await session.retry(catalog);
-        changed();
-      })();
-    });
-    el4("load-saved-home-layout").addEventListener("click", () => {
-      if (window.confirm("Load the newer saved Home layout? The unsaved arrangement in this page will be discarded. Policy, sites and pins will remain."))
-        void session?.useSaved(catalog).then(changed);
-    });
-    el4("retry-category-icons").addEventListener("click", () => {
-      void (icons ? icons.retry() : openIcons());
-    });
-    el4("load-saved-category-icons").addEventListener("click", () => {
-      if (window.confirm("Discard these unsaved icon choices and load the newer saved icons?")) void icons?.useSaved();
-    });
-    window.addEventListener("pagehide", () => {
-      disposed2 = true;
-      storage?.close();
-      iconStorage?.close();
-    });
-    el4("sites-category-order").addEventListener("change", () => {
-      const mode = el4("sites-category-order").value;
-      void ordering?.change({ version: 1, mode, keys: orderKeys(), catalog: layout() });
-    });
-    el4("retry-category-order").addEventListener("click", () => {
-      void (ordering ? ordering.retry() : openOrder());
-    });
-    el4("reload-category-order").addEventListener("click", () => {
-      void ordering?.useSaved();
-    });
-    window.addEventListener("pagehide", () => ordering?.repository.close());
-    const initialized = Promise.all([open(), openIcons(), openOrder()]);
-    const canChooseIcon = () => !!icons?.saved && !icons.busy && !icons.conflict && icons.failure !== "UNAVAILABLE";
-    function chooseIcon(button, key2) {
-      if (canChooseIcon()) pickIcon(button, key2, (icons?.draft ?? icons?.saved?.value)?.entries.find((entry) => entry.key === key2)?.icon ?? "");
-    }
-    return {
-      canChooseIcon,
-      chooseIcon,
-      observe,
-      layout,
-      render: render2,
-      change,
-      initialized,
-      reorder,
-      orderKeys,
-      orderMode: () => ordering?.saved?.value?.mode ?? "custom",
-      icon: (key2, label) => icons?.icon(key2, label) ?? defaultCategoryIcon(label),
-      canMove: () => !!session?.saved && !session.busy && !session.conflict && !session.failure && !!ordering?.saved && !ordering.busy && !ordering.conflict && !ordering.draft && ordering.failure === null,
-      loading: () => opening || !session?.saved && !failed && !session?.failure,
-      refresh: () => Promise.all([verified ? session?.refresh(catalog) : void 0, icons?.refresh(), ordering?.refresh()]),
-      session: () => session
-    };
-  }
-
-  // src/ui/home-access.ts
-  function accessLink(view2, requestId, hostnames) {
-    const context = view2.contexts.find((c) => c.hostname !== null && hostnames.includes(c.hostname) && c.latest?.type === "ASSESSMENT" && "requestId" in c.latest.decision && c.latest.decision.requestId === requestId);
-    return context ? { kind: "CONTEXT", tabId: context.tabId, contextId: context.contextId } : { kind: "OPEN_DESTINATION", url: `https://${hostnames[0]}/` };
-  }
-  function homeAccessSummary(view2, now) {
-    const available = view2 != null && view2.controller != null && ["READY", "LOADING", "COMMITTING"].includes(view2.controller.status) && view2.temporaryAccess != null && view2.pendingAccess != null;
-    return {
-      available,
-      pending: available ? view2.pendingAccess.filter((p) => p.confirmBy > now).map((p) => ({
-        ...p,
-        // Countdown readiness is display only; the existing workflow asks Core again.
-        outcome: now < p.readyAt ? "WAIT" : "REQUIRE_CONFIRMATION",
-        link: accessLink(view2, p.requestId, p.hostnames)
-      })) : [],
-      grants: available ? view2.temporaryAccess.filter((g) => g.expiresAt > now).map((g) => ({ ...g, link: accessLink(view2, g.requestId, g.hostnames) })) : [],
-      journeys: available ? view2.contexts.flatMap((context) => context.journey && context.journey.phase !== "ENDED" && context.journey.expiresAt > now ? [{ tabId: context.tabId, contextId: context.contextId, journey: context.journey }] : []) : []
-    };
-  }
-
-  // src/ui/home-greylist.ts
-  var el5 = (id) => document.getElementById(id);
-  function initializeHomeGreylist(options) {
-    const rows = /* @__PURE__ */ new Map();
-    let current2 = null;
-    let selectedTab = "";
-    async function cancelAccess2(kind, requestId, hosts) {
-      const origin = current2?.contexts.find((c) => String(c.tabId) === selectedTab && c.hostname && hosts.includes(c.hostname));
-      const response = await options.send({ kind, requestId });
-      if (response?.result?.type === "COMMITTED" && origin) options.dismiss(origin.contextId, origin.navigationId);
-    }
-    const contextAction = (tabId, contextId, command) => {
-      if (current2?.contexts.some((c) => c.tabId === tabId && c.contextId === contextId)) void options.send(command);
-    };
-    function row(item, disabled) {
-      let record = rows.get(item.id);
-      if (!record) {
-        const node = document.createElement("li");
-        node.className = "temporary-row";
-        const copy = document.createElement("span");
-        copy.className = "temporary-copy";
-        const name = document.createElement("strong");
-        name.className = "temporary-name";
-        const scope2 = document.createElement("span");
-        scope2.className = "temporary-scope";
-        copy.append(name, scope2);
-        const actions = document.createElement("span");
-        actions.className = "temporary-actions";
-        const cancel2 = document.createElement("button");
-        cancel2.type = "button";
-        cancel2.className = "access-cancel size-small";
-        cancel2.textContent = "Cancel";
-        const status2 = document.createElement("button");
-        status2.type = "button";
-        status2.className = "access-signal size-small";
-        record = { node, item };
-        const saved = record;
-        status2.addEventListener("click", () => saved.item.run?.());
-        cancel2.addEventListener("click", () => saved.item.cancel?.());
-        actions.append(cancel2, status2);
-        node.append(copy, actions);
-        rows.set(item.id, record);
-      }
-      record.item = item;
-      setProperty(record.node.querySelector(".temporary-name"), "textContent", item.name);
-      const scope = record.node.querySelector(".temporary-scope");
-      setProperty(scope, "textContent", item.scope);
-      setProperty(scope, "title", item.scope);
-      const status = record.node.querySelector(".access-signal");
-      setProperty(status, "textContent", item.status);
-      setProperty(status.dataset, "tone", item.tone);
-      setProperty(status, "disabled", disabled || !item.run);
-      const cancel = record.node.querySelector(".access-cancel");
-      setProperty(cancel, "textContent", item.id.startsWith("grant:") ? "End access" : item.id.startsWith("context:") ? "Dismiss" : "Cancel request");
-      setProperty(cancel, "hidden", !item.cancel);
-      setProperty(cancel, "disabled", disabled);
-      return record.node;
-    }
-    return { render(view2, now, busy2, selected2) {
-      current2 = view2;
-      selectedTab = selected2;
-      const summary = homeAccessSummary(view2, now), items = [], journeys = [];
-      const disabled = busy2 || !summary.available || !canQueueOperation(view2?.controller);
-      for (const p of summary.pending) {
-        const waiting = p.outcome === "WAIT";
-        items.push({
-          id: `request:${p.requestId}`,
-          name: options.label(p.hostnames[0]),
-          scope: p.hostnames.join(", "),
-          tone: waiting ? "waiting" : "ready",
-          status: waiting ? `Waiting ${countdown(p.readyAt, now)}` : `Allow \xB7 ${countdown(p.confirmBy, now)}`,
-          cancel: () => void cancelAccess2("CANCEL_ACCESS", p.requestId, p.hostnames),
-          ...!waiting ? { run: () => void options.send({ kind: "CONFIRM_ACCESS", requestId: p.requestId }) } : {}
-        });
-      }
-      for (const g of summary.grants) items.push({
-        id: `grant:${g.requestId}`,
-        name: options.label(g.hostnames[0]),
-        scope: g.hostnames.join(", "),
-        tone: "active",
-        status: `Active ${countdown(g.expiresAt, now)} \xB7 Open`,
-        cancel: () => void cancelAccess2("END_ACCESS", g.requestId, g.hostnames),
-        run: () => void options.send({ kind: "OPEN_DESTINATION", url: `https://${g.hostnames[0]}/` })
-      });
-      const context = view2?.contexts.find((c) => String(c.tabId) === selected2);
-      if (context?.hostname && !summary.pending.some((p) => p.hostnames.includes(context.hostname)) && !summary.grants.some((g) => g.hostnames.includes(context.hostname))) {
-        const decision = context.latest?.type === "ASSESSMENT" ? context.latest.decision : null, scope = context.accessScope;
-        const item = { id: `context:${context.contextId}`, name: options.label(context.hostname), scope: context.hostname, status: "Unavailable", tone: "neutral" };
-        if (decision?.outcome === "GREYLIST") {
-          item.cancel = () => options.dismiss(context.contextId, context.navigationId);
-          if (scope?.status === "READY") {
-            item.scope = scope.hostnames.join(", ");
-            item.status = "Request access";
-            item.run = () => contextAction(context.tabId, context.contextId, { kind: "START_ACCESS", tabId: context.tabId, scopeId: scope.id });
-          } else {
-            item.status = "Checking address\u2026";
-            if (!disabled) options.prepare(context);
+    return { render(disabled) {
+      const activeConfiguration = configuration();
+      if (activeConfiguration) {
+        const configKey = JSON.stringify(activeConfiguration);
+        if (configKey !== settingsKey) {
+          settingsKey = configKey;
+          for (const field of timingFields) {
+            const { amount, unit } = timingDisplay(field, activeConfiguration);
+            setProperty(element2(field.id), "value", amount);
+            if (unit !== "hops") setProperty(element2(`${field.id}-unit`), "value", unit);
+            text2(`active-${field.id}`, `Current: ${timingLabel(field, activeConfiguration)}`);
           }
-        } else if (decision?.outcome === "ALLOW") {
-          item.status = "Allowed";
-        } else {
-          const copy = accessContextCopy(context);
-          item.status = copy.label;
-          item.scope = copy.description;
-          if (copy.retryHome) {
-            item.status = "Retry site";
-            item.run = () => contextAction(context.tabId, context.contextId, { kind: "OPEN_HOME", tabId: context.tabId });
-          }
+          renderTimingEdits();
         }
-        if (context.effect === "FAILED") item.scope = "Firefox could not remove this page. Close the affected tab.";
-        if (decision?.outcome !== "ALLOW") items.unshift(item);
       }
-      if (selected2 && !context) items.unshift({ id: "missing-context", name: "Tab unavailable", scope: "The original tab has closed. Open the site again to request access.", status: "Closed", tone: "neutral" });
-      for (const c of summary.journeys) journeys.push({
-        id: `journey:${c.contextId}:${c.journey.id}`,
-        name: options.label(c.journey.rootHostname),
-        scope: `Journey \xB7 Tab ${c.tabId}`,
-        tone: "active",
-        status: `${countdown(c.journey.expiresAt, now)} \xB7 End`,
-        run: () => contextAction(c.tabId, c.contextId, { kind: "CANCEL_JOURNEY", tabId: c.tabId })
-      });
-      if (context?.retry && !summary.journeys.some((c) => c.tabId === context.tabId)) {
-        const retry = context.retry;
-        journeys.push({
-          id: `retry:${context.contextId}`,
-          name: retry.destinationLabel,
-          scope: "Journey ended",
-          tone: "neutral",
-          status: "Start again",
-          ...context.effect !== "REMOVING" ? { run: () => contextAction(context.tabId, context.contextId, { kind: "RESTART_JOURNEY", tabId: context.tabId, journeyId: retry.journeyId }) } : {}
-        });
-      }
-      const focused = document.activeElement;
-      reconcileChildren(el5("pending-access-list"), items.map((i) => row(i, disabled)));
-      reconcileChildren(el5("other-journeys"), journeys.map((i) => row(i, disabled)));
-      const retained = new Set([...items, ...journeys].map((i) => i.id));
-      for (const id of rows.keys()) if (!retained.has(id)) rows.delete(id);
-      if (focused && !focused.isConnected) el5("temporary-title").focus({ preventScroll: true });
-      setProperty(el5("temporary-count"), "textContent", items.length ? `(${items.length})` : "");
-      setProperty(el5("home-journeys-count"), "textContent", journeys.length ? `(${journeys.length})` : "");
-      setProperty(el5("journeys-empty"), "hidden", !summary.available || !!journeys.length);
-      setProperty(el5("journeys-unavailable"), "hidden", summary.available);
-      setProperty(el5("temporary-empty"), "hidden", !summary.available || !!items.length);
-      setProperty(el5("temporary-unavailable"), "hidden", summary.available);
+      setProperty(element2("propose-settings"), "disabled", disabled);
     } };
   }
 
-  // src/ui/navigation-state.ts
-  var navigationStorageKey = "atlas-page-navigation-v1";
-  var emptySitesPosition = () => ({ selection: "", search: "", filter: "ALL", scroll: 0 });
-  var emptyNavigationState = () => ({ version: 1, tab: "", sites: emptySitesPosition(), pages: {} });
-  function atlasPage(value) {
-    return ["home", "sites", "settings", "vault", "access"].includes(value) ? value : null;
+  // src/ui/pages/settings/panels/troubleshooting.ts
+  function initializeTroubleshooting(root, send2, openVault) {
+    const element2 = within(root);
+    const text2 = (id, value) => setProperty(element2(id), "textContent", value);
+    const presetHostnames = compileCuratedWhitelist().whitelist;
+    const presetCoverage = createPresetCoverage(presetHostnames);
+    element2("recover").addEventListener("click", () => {
+      void send2({ kind: "RECOVER" });
+    });
+    element2("propose-defaults").addEventListener("click", () => {
+      void send2({ kind: "PROPOSE_CURATED_DEFAULTS" });
+      openVault();
+    });
+    return function render2(view2, ready, busy2, showCoverage) {
+      const controller = view2?.controller;
+      const status = controller?.status;
+      const policy = controller?.snapshot?.policy;
+      const proposal = controller?.snapshot?.vaultState.pendingProposal;
+      const missingDefaults = showCoverage ? presetCoverage(policy) : null;
+      const missingCount = policy ? missingDefaults?.length ?? 0 : 0;
+      setProperty(element2("curated-settings"), "hidden", missingCount === 0);
+      if (missingCount) text2("preset-update-status", `${missingCount} bundled ${missingCount === 1 ? "address is" : "addresses are"} missing from your allowed sites. Your saved sites and blocks are kept.`);
+      setProperty(element2("propose-defaults"), "hidden", missingCount === 0);
+      setProperty(element2("propose-defaults"), "disabled", busy2 || !ready || proposal != null);
+      setProperty(element2("recover"), "disabled", busy2 || ready || status === "UNINITIALIZED" || status === "COMMITTING");
+      text2("recover", view2?.startup.status === "FAILED" ? "Retry startup" : "Recover saved rules");
+      const interruption = authorityInterruptionCopy(view2?.authorityInterruption);
+      const curated = view2?.curatedUpgrade;
+      text2("policy", controller?.snapshot ? `Exact Allowed sites hosts: ${policy.whitelist.length}
+Manual Blocked sites hosts: ${policy.blacklist.length}
+Policy revision: ${controller.snapshot.policyRevision}
+State: ${status}${controller.reason ? ` \xB7 ${controller.reason}` : ""}${status === "UNAVAILABLE" && view2?.storage?.lastFailure ? `
+${storageFailureCopy(view2.storage)}` : ""}` + (policy.whitelistSubdomains?.length ? `
+Subdomain scope bases: ${policy.whitelistSubdomains.join(", ")}` : "") + (curated ? `
+Curated expansion: ${curated.added.length} added, ${curated.alreadyPresent.length} already present, ${curated.skippedBlacklisted.length + curated.skippedManaged.length} skipped. Exact results are in the diagnostics export.` : "") + (interruption ? `
+${interruption}` : "") : startupCopy(view2?.startup) || "No verified policy loaded.");
+    };
   }
-  function readNavigationState(input2) {
-    if (!input2 || typeof input2 !== "object") return null;
-    const s = input2, p = s.sites;
-    if (Object.keys(s).sort().join(",") !== "pages,sites,tab,version" || s.version !== 1 || typeof s.tab !== "string" || !/^\d{0,12}$/.test(s.tab) || !p || Object.keys(p).sort().join(",") !== "filter,scroll,search,selection" || typeof p.selection !== "string" || p.selection !== "" && !validDestinationId(p.selection) || typeof p.search !== "string" || p.search.length > 1e3 || !["ALL", "WHITELIST", "BLACKLIST", "MIXED"].includes(p.filter) || !Number.isFinite(p.scroll) || p.scroll < 0 || !s.pages || typeof s.pages !== "object" || Array.isArray(s.pages)) return null;
-    for (const [page2, position] of Object.entries(s.pages)) {
-      if (!atlasPage(page2) || !position || Object.keys(position).sort().join(",") !== "focus,scroll" || !Number.isFinite(position.scroll) || position.scroll < 0 || typeof position.focus !== "string" || position.focus.length > 100) return null;
+
+  // src/ui/pages/settings/panels/managed-blocking.ts
+  function initializeManagedBlocking(root) {
+    const element2 = within(root);
+    const text2 = (id, value) => setProperty(element2(id), "textContent", value);
+    return function render2(managed) {
+      text2("managed-status", managed?.active ? `Active \xB7 ${managed.count.toLocaleString()} domains` : "The built-in block list is unavailable.");
+      text2("managed-details", managed ? `StevenBlack \xB7 Categories: ${managed.categories.join(" + ")}. Last updated: ${managed.lastUpdatedAt === null ? "bundled offline snapshot" : new Date(managed.lastUpdatedAt).toLocaleString()}. Upstream: ${managed.upstreamDate ?? "unknown"}.` : "");
+      text2("managed-source", managed ? `Origin: ${managed.origin}
+Update: ${managed.updateStatus}
+Last attempt: ${managed.lastAttemptAt === null ? "none" : new Date(managed.lastAttemptAt).toLocaleString()}
+Source: ${managed.sourceUrl}
+Version: ${managed.upstreamVersion ?? "unknown"}
+Unsupported names skipped: ${managed.ignoredNames}` : "");
+    };
+  }
+
+  // src/ui/pages/settings/settings-page.ts
+  function initializeSettings(root, options) {
+    const element2 = within(root);
+    const navigation2 = initializeSettingsNavigation(root, { initial: options.initial, remember: options.remember });
+    const diagnosticRoot = element2("diagnostics");
+    const diagnostics = initializeDiagnosticsPanel(diagnosticRoot, {
+      visible: () => options.visible() && !diagnosticRoot.hidden,
+      selected: options.selected,
+      feedback: options.feedback
+    });
+    const waitingTimes = initializeWaitingTimes(
+      element2("timing-settings"),
+      () => options.current()?.controller?.snapshot?.configuration,
+      options.send,
+      options.feedback,
+      () => options.openVault(true)
+    );
+    const troubleshoot = initializeTroubleshooting(element2("recovery-section"), options.send, () => options.openVault());
+    const managed = initializeManagedBlocking(element2("managed-section"));
+    const editPins = element2("edit-pins");
+    editPins.addEventListener("click", () => options.openBookmarkEditor(editPins));
+    element2("show-vault").addEventListener("click", () => options.openVault());
+    for (const button of root.querySelectorAll("[data-settings-panel]")) {
+      button.addEventListener("click", () => {
+        if (options.inVault()) options.leaveVault();
+      });
     }
-    return structuredClone(s);
-  }
-  function navigationMemory(storage) {
-    let current2 = emptyNavigationState();
-    try {
-      current2 = readNavigationState(JSON.parse(storage.getItem(navigationStorageKey) ?? "null")) ?? current2;
-    } catch {
+    function render2(view2, ready, busy2, vaultStatus) {
+      const proposal = view2?.controller?.snapshot?.vaultState.pendingProposal;
+      const visible = options.inVault();
+      setAttribute(element2("show-vault"), "aria-current", visible ? "page" : "false");
+      setAttribute(element2("show-vault"), "aria-pressed", String(visible));
+      setProperty(element2("settings-pending"), "textContent", vaultStatus);
+      setProperty(element2("settings-pending"), "hidden", proposal == null);
+      setProperty(element2("settings-vault-label"), "hidden", proposal != null);
+      setAttribute(element2("show-vault"), "aria-label", proposal ? `Vault, ${vaultStatus}` : "Vault");
+      waitingTimes.render(busy2 || !ready || proposal != null);
+      troubleshoot(view2, ready, busy2, options.visible() && navigation2.value() === "recovery-section");
+      managed(view2?.managed);
+      diagnostics.render(view2);
     }
     return {
-      value: () => current2,
-      save(value) {
-        const checked = readNavigationState(value);
-        if (!checked) return;
-        current2 = checked;
-        try {
-          storage.setItem(navigationStorageKey, JSON.stringify(checked));
-        } catch {
-        }
+      navigation: navigation2,
+      diagnostics,
+      render: render2,
+      setBookmarkEditorAvailable(available) {
+        setProperty(editPins, "disabled", !available);
+      },
+      recovery() {
+        navigation2.choose("recovery-section");
+        element2("recover").focus();
       }
     };
   }
 
-  // src/ui/verified-view.ts
-  async function readVerifiedController(query, pause = () => new Promise((resolve) => setTimeout(resolve, 50))) {
-    for (let attempt = 0; attempt < 21; attempt++) {
-      let view2;
-      try {
-        view2 = await query();
-      } catch {
-        return null;
-      }
-      if (view2?.status === "READY" && view2.snapshot != null) return view2;
-      if (view2 == null || !["LOADING", "COMMITTING"].includes(view2.status) || attempt === 20) return null;
-      await pause();
-    }
-    return null;
-  }
-
-  // src/ui/directory-actions.ts
-  function directoryActions(panel) {
-    let trigger = null;
-    const actions = () => [...panel.querySelectorAll("button:not([hidden]):not(:disabled)")];
-    function close(restore = false) {
-      if (panel.matches(":popover-open")) panel.hidePopover();
-      if (restore && trigger?.isConnected) trigger.focus({ preventScroll: true });
-    }
-    panel.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" || event.key === "Tab") {
-        if (event.key === "Escape") event.preventDefault();
-        close(true);
-      } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
-        event.preventDefault();
-        const items = actions(), index = items.indexOf(document.activeElement);
-        const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
-        items[next]?.focus();
-      }
-    });
-    panel.addEventListener("click", (event) => {
-      if (event.target.closest("button")) close(true);
-    }, true);
-    function item(primary, label, prepare) {
-      const wrapper = document.createElement("div"), more = document.createElement("button");
-      wrapper.className = "directory-item";
-      more.type = "button";
-      more.className = "directory-more secondary compact";
-      more.textContent = "\u22EF";
-      more.setAttribute("aria-label", "Actions for " + label);
-      more.setAttribute("aria-haspopup", "menu");
-      more.setAttribute("aria-controls", panel.id);
-      more.setAttribute("aria-expanded", "false");
-      primary.setAttribute("aria-keyshortcuts", [primary.getAttribute("aria-keyshortcuts"), "Shift+F10"].filter(Boolean).join(" "));
-      function open(source) {
-        close();
-        trigger = source;
-        prepare(source);
-        panel.showPopover({ source });
-        const rect = source.getBoundingClientRect(), box = panel.getBoundingClientRect();
-        panel.style.left = Math.max(0, Math.min(window.innerWidth - box.width, rect.right - box.width)) + "px";
-        panel.style.top = Math.max(0, Math.min(window.innerHeight - box.height, rect.bottom)) + "px";
-        (actions()[0] ?? panel).focus({ preventScroll: true });
-      }
-      more.addEventListener("click", () => open(more));
-      wrapper.addEventListener("contextmenu", (event) => {
-        event.preventDefault();
-        open(more.contains(event.target) ? more : primary);
-      });
-      wrapper.addEventListener("keydown", (event) => {
-        if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") {
-          event.preventDefault();
-          event.stopPropagation();
-          open(event.target === more ? more : primary);
-        }
-      });
-      wrapper.append(primary, more);
-      return wrapper;
-    }
-    let expanded = null;
-    panel.addEventListener("toggle", () => {
-      if (expanded) setAttribute(expanded, "aria-expanded", "false");
-      expanded = panel.matches(":popover-open") ? trigger?.parentElement?.querySelector(".directory-more") ?? null : null;
-      if (expanded) setAttribute(expanded, "aria-expanded", "true");
-    });
-    return { item, close };
-  }
-
-  // src/ui/search-prefill.ts
-  function editorHostname(value) {
-    const text3 = value.trim();
-    if (/[:/?#@\\]/.test(text3)) return normalizeTarget(text3)?.hostname ?? "";
-    return text3.length <= 253 ? text3 : "";
-  }
-  function siteSearchPrefill(query) {
-    const text3 = query.trim();
-    const address = /[:/?#@\\]/.test(text3) || /^[^\s/]+\.[^\s/]+/.test(text3);
-    if (!address) return { name: text3.slice(0, 100), hostname: "" };
-    const hostname2 = normalizeTarget(text3)?.hostname ?? "";
-    return { name: "", hostname: hostname2 };
-  }
-
-  // src/ui/destination-policy.ts
-  function commonWwwCounterpart(input2) {
-    const host2 = normalizeTarget({ hostname: input2 })?.hostname;
-    if (host2 === void 0) return null;
-    const base = host2.startsWith("www.") ? host2.slice(4) : host2;
-    const parsed = parse(base, { allowPrivateDomains: true });
-    if (parsed.isIp || !parsed.isIcann && !parsed.isPrivate || parsed.domain !== base) return null;
-    return host2 === base ? `www.${base}` : base;
-  }
-  function explicitDestinationHosts(hostname2, includeWww, extra) {
-    const input2 = [hostname2, ...extra.split(/[\s,]+/).filter(Boolean)];
-    const hosts = input2.map((value) => normalizeTarget({ hostname: value })?.hostname);
-    if (hosts.some((value) => value === void 0)) return null;
-    const counterpart = commonWwwCounterpart(hostname2);
-    if (includeWww && counterpart !== null) hosts.push(counterpart);
-    const unique = [...new Set(hosts)];
-    return unique.length <= 100 ? unique : null;
-  }
-
-  // src/ui/presentation-storage.ts
-  function savePresentation(source, key2, value) {
-    let storage;
-    try {
-      storage = typeof source === "function" ? source() : source;
-    } catch {
-      return "UNCERTAIN";
-    }
-    let before;
-    try {
-      before = storage.getItem(key2);
-    } catch {
-    }
-    try {
-      storage.setItem(key2, value);
-      return "SAVED";
-    } catch {
-      try {
-        const after = storage.getItem(key2);
-        if (after === value) return "SAVED";
-        return before !== void 0 && after === before ? "FAILED" : "UNCERTAIN";
-      } catch {
-        return "UNCERTAIN";
-      }
-    }
-  }
-
-  // src/ui/subdomain-scope.ts
+  // src/ui/destinations/subdomain-scope.ts
   function canUseSubdomainScope(hostname2) {
     const target = normalizeTarget({ hostname: hostname2.trim() });
     if (!target) return false;
@@ -6524,27 +6736,27 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     return `Includes every current and future subdomain of ${target.hostname}. Your block list and the built-in block list still apply to them.`;
   }
 
-  // src/ui/destination-draft.ts
+  // src/ui/destinations/destination-draft.ts
   var samePolicy3 = (a, b) => ["whitelist", "blacklist", "whitelistSubdomains"].every((key2) => {
     const left = a[key2] ?? [], right = b[key2] ?? [];
     return Array.isArray(left) && Array.isArray(right) && JSON.stringify([...new Set(left)].sort()) === JSON.stringify([...new Set(right)].sort());
   });
-  var metadataFingerprint = (entries2) => JSON.stringify(entries2);
+  var metadataFingerprint = (entries) => JSON.stringify(entries);
   var same7 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   var canonicalHosts = (hosts) => Array.isArray(hosts) && hosts.length <= 1e4 && hosts.every((host2) => typeof host2 === "string" && normalizeTarget({ hostname: host2 })?.hostname === host2) && new Set(hosts).size === hosts.length;
-  function draftBaseline(snapshot, preferences, pins2) {
+  function draftBaseline(snapshot, preferences, pins) {
     return structuredClone({
       policyRevision: snapshot.policyRevision,
       policy: snapshot.policy,
       metadata: preferences.destinations,
-      pins: pins2,
-      entries: baselineEntries(snapshot.policy, preferences.destinations, pins2)
+      pins,
+      entries: baselineEntries(snapshot.policy, preferences.destinations, pins)
     });
   }
-  function baselineEntries(policy, metadata2, pins2, mergeSubdomains = true) {
-    const entries2 = policyDestinationIndex(policy, metadata2, pins2, mergeSubdomains);
-    const pinned = new Set(pinnedDestinations(entries2, pins2).map(destinationId));
-    return entries2.map((entry) => ({
+  function baselineEntries(policy, metadata2, pins, mergeSubdomains = true) {
+    const entries = policyDestinationIndex(policy, metadata2, pins, mergeSubdomains);
+    const pinned = new Set(pinnedDestinations(entries, pins).map(destinationId));
+    return entries.map((entry) => ({
       metadata: {
         id: destinationId(entry),
         label: entry.label,
@@ -6700,12 +6912,1186 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     return structuredClone(item);
   }
 
-  // src/ui/draft-storage.ts
+  // src/ui/pages/sites/pending-changes.ts
+  function createPendingChanges(root, openReview, resume, vault2) {
+    const element2 = within(root);
+    const review = element2("review-destination-draft"), edit = element2("resume-destination-editor");
+    review.addEventListener("click", openReview);
+    edit.addEventListener("click", resume);
+    element2("sites-review-pending").addEventListener("click", vault2);
+    return {
+      render(count, unfinished, reviewing, editing) {
+        setProperty(edit, "hidden", !unfinished || editing || reviewing);
+        setProperty(review, "disabled", !count);
+        setProperty(review, "hidden", !count || reviewing);
+        setAttribute(review, "aria-expanded", String(reviewing));
+        setProperty(review, "textContent", `${count} ${count === 1 ? "change" : "changes"} to review`);
+      },
+      vaultPending(pending) {
+        setProperty(element2("sites-pending"), "hidden", !pending);
+      },
+      setVaultStatus(label) {
+        setProperty(element2("sites-review-pending"), "textContent", label);
+      },
+      focusReview() {
+        review.focus({ preventScroll: true });
+      }
+    };
+  }
+
+  // src/ui/components/action-menu/action-menu.ts
+  function directoryActions(panel) {
+    let trigger = null;
+    const actions = () => [...panel.querySelectorAll("button:not([hidden]):not(:disabled)")];
+    function close(restore = false) {
+      if (panel.matches(":popover-open")) panel.hidePopover();
+      if (restore && trigger?.isConnected) trigger.focus({ preventScroll: true });
+    }
+    panel.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" || event.key === "Tab") {
+        if (event.key === "Escape") event.preventDefault();
+        close(true);
+      } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+        event.preventDefault();
+        const items = actions(), index = items.indexOf(document.activeElement);
+        const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+        items[next]?.focus();
+      }
+    });
+    panel.addEventListener("click", (event) => {
+      if (event.target.closest("button")) close(true);
+    }, true);
+    function item(primary, label, prepare) {
+      const wrapper = document.createElement("div"), more = document.createElement("button");
+      wrapper.className = "directory-item";
+      more.type = "button";
+      more.className = "directory-more secondary compact";
+      more.textContent = "\u22EF";
+      more.setAttribute("aria-label", "Actions for " + label);
+      more.setAttribute("aria-haspopup", "menu");
+      more.setAttribute("aria-controls", panel.id);
+      more.setAttribute("aria-expanded", "false");
+      primary.setAttribute("aria-keyshortcuts", [primary.getAttribute("aria-keyshortcuts"), "Shift+F10"].filter(Boolean).join(" "));
+      function open(source) {
+        close();
+        trigger = source;
+        prepare(source);
+        panel.showPopover({ source });
+        const rect = source.getBoundingClientRect(), box = panel.getBoundingClientRect();
+        panel.style.left = Math.max(0, Math.min(window.innerWidth - box.width, rect.right - box.width)) + "px";
+        panel.style.top = Math.max(0, Math.min(window.innerHeight - box.height, rect.bottom)) + "px";
+        (actions()[0] ?? panel).focus({ preventScroll: true });
+      }
+      more.addEventListener("click", () => open(more));
+      wrapper.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        open(more.contains(event.target) ? more : primary);
+      });
+      wrapper.addEventListener("keydown", (event) => {
+        if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") {
+          event.preventDefault();
+          event.stopPropagation();
+          open(event.target === more ? more : primary);
+        }
+      });
+      wrapper.append(primary, more);
+      return wrapper;
+    }
+    let expanded = null;
+    panel.addEventListener("toggle", () => {
+      if (expanded) setAttribute(expanded, "aria-expanded", "false");
+      expanded = panel.matches(":popover-open") ? trigger?.parentElement?.querySelector(".directory-more") ?? null : null;
+      if (expanded) setAttribute(expanded, "aria-expanded", "true");
+    });
+    return { item, close };
+  }
+
+  // src/ui/pages/sites/site-actions.ts
+  function createSiteActions(panel, options, view2, page2) {
+    const element2 = within(panel), actions = directoryActions(panel);
+    const text2 = (id, value) => setProperty(element2(id), "textContent", value);
+    const { begin, inspect, stageRemoval, entries, notice } = page2;
+    let iconTarget = null;
+    let pinSaving = false;
+    function siteItem(button, id, label) {
+      return actions.item(button, label, () => {
+        iconTarget = null;
+        view2.selection = id;
+        page2.render(options.canEdit());
+      });
+    }
+    function categoryItem(button, key2, label) {
+      return actions.item(button, label, (source) => {
+        iconTarget = { key: key2, source };
+        page2.render(options.canEdit());
+      });
+    }
+    function render2(selected2, ready, locked) {
+      text2("pin-site", selected2 && pinnedDestinations([selected2], options.pins()).length ? uiText.unpinFromHome : uiText.pinToHome);
+      for (const id of ["edit-site", "pin-site", "site-info-action", "remove-site"]) setProperty(element2(id), "hidden", iconTarget !== null);
+      setProperty(element2("category-icon-action"), "hidden", !iconTarget);
+      setProperty(element2("category-icon-action"), "disabled", !options.canChooseIcon?.());
+      setProperty(element2("pin-site"), "disabled", !ready || !selected2 || pinSaving);
+      for (const id of ["edit-site", "remove-site"]) setProperty(element2(id), "disabled", locked || !selected2);
+      setProperty(element2("site-info-action"), "disabled", !selected2);
+    }
+    element2("edit-site").addEventListener("click", () => begin(view2.selection));
+    element2("site-info-action").addEventListener("click", () => inspect(view2.selection));
+    element2("category-icon-action").addEventListener("click", () => {
+      if (iconTarget) options.chooseIcon?.(iconTarget.source, iconTarget.key);
+    });
+    element2("pin-site").addEventListener("click", () => void (async () => {
+      if (!page2.available() || pinSaving) return;
+      const selected2 = entries().find((entry) => destinationId(entry) === view2.selection);
+      if (!selected2) return;
+      pinSaving = true;
+      options.changed();
+      try {
+        const result = await options.pin(destinationId(selected2), !pinnedDestinations([selected2], options.pins()).length, selected2.hostnames);
+        notice(result === "SAVED" ? "" : uiText.pinSaveFailed, result === "SAVED" ? "status" : result === "UNCERTAIN" ? "uncertain" : "error");
+      } catch {
+        notice(uiText.pinSaveFailed, "uncertain");
+      } finally {
+        pinSaving = false;
+        options.changed();
+      }
+    })());
+    element2("remove-site").addEventListener("click", () => void stageRemoval(view2.selection));
+    return { siteItem, categoryItem, render: render2, close: actions.close };
+  }
+
+  // src/ui/pages/sites/site-details.ts
+  function createSiteDetails(root) {
+    const element2 = within(root);
+    const text2 = (id, value) => setProperty(element2(id), "textContent", value);
+    let detailKey = "";
+    function render2(selected2, policy, editing) {
+      setProperty(root, "hidden", !selected2 || editing);
+      const detail = JSON.stringify([selected2, policy]);
+      if (selected2 && policy && detail !== detailKey) {
+        detailKey = detail;
+        text2("site-detail-title", selected2.label);
+        text2("site-detail-category", selected2.category);
+        element2("site-detail-hosts").replaceChildren(...selected2.hostnames.map((hostname2) => {
+          const row = document.createElement("li"), result = evaluate({ hostname: hostname2 }, policy);
+          const heading = document.createElement("div");
+          heading.className = "site-host-heading";
+          const address = document.createElement("strong"), status = document.createElement("span");
+          status.className = "pill";
+          address.textContent = hostname2;
+          status.textContent = result.outcome === "DENY" ? uiText.blocked : result.outcome === "ALLOW" ? uiText.allowed : uiText.greylist;
+          heading.append(address, status);
+          row.append(heading);
+          if (policy.whitelistSubdomains?.includes(hostname2)) {
+            const scope = document.createElement("p");
+            scope.className = "note";
+            scope.textContent = uiText.includedSubdomains;
+            row.append(scope);
+          }
+          return row;
+        }));
+      }
+    }
+    return { render: render2, invalidate() {
+      detailKey = "";
+    } };
+  }
+
+  // src/ui/pages/sites/site-dialog.ts
+  function createSiteDialog(dialog, closeDetails, keepEdit) {
+    const element2 = within(dialog);
+    let opener = null;
+    element2("sites-back").addEventListener("click", closeDetails);
+    element2("keep-site-edit").addEventListener("click", keepEdit);
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      keepEdit();
+    });
+    dialog.addEventListener("click", (event) => {
+      if (event.target !== dialog) return;
+      const r = dialog.getBoundingClientRect();
+      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) keepEdit();
+    });
+    return {
+      render(open, editing) {
+        setAttribute(dialog, "aria-labelledby", editing ? "site-draft-title" : "site-detail-title");
+        if (open && !dialog.open) {
+          opener = document.activeElement;
+          dialog.showModal?.();
+        }
+        if (!open && dialog.open) dialog.close();
+      },
+      close() {
+        if (dialog.open) dialog.close();
+      },
+      restoreFocus(visible, fallback) {
+        const previous = opener;
+        queueMicrotask(() => {
+          if (!visible()) return;
+          if (previous?.isConnected && previous !== document.body && previous.getClientRects().length) previous.focus({ preventScroll: true });
+          else fallback();
+        });
+      }
+    };
+  }
+
+  // src/ui/app/navigation-state.ts
+  var navigationStorageKey = "atlas-page-navigation-v1";
+  var emptySitesPosition = () => ({ selection: "", search: "", filter: "ALL", scroll: 0 });
+  var emptyNavigationState = () => ({ version: 1, tab: "", sites: emptySitesPosition(), pages: {} });
+  function atlasPage(value) {
+    return ["home", "sites", "settings", "vault", "access"].includes(value) ? value : null;
+  }
+  function readNavigationState(input) {
+    if (!input || typeof input !== "object") return null;
+    const s = input, p = s.sites;
+    if (Object.keys(s).sort().join(",") !== "pages,sites,tab,version" || s.version !== 1 || typeof s.tab !== "string" || !/^\d{0,12}$/.test(s.tab) || !p || Object.keys(p).sort().join(",") !== "filter,scroll,search,selection" || typeof p.selection !== "string" || p.selection !== "" && !validDestinationId(p.selection) || typeof p.search !== "string" || p.search.length > 1e3 || !["ALL", "WHITELIST", "BLACKLIST", "MIXED"].includes(p.filter) || !Number.isFinite(p.scroll) || p.scroll < 0 || !s.pages || typeof s.pages !== "object" || Array.isArray(s.pages)) return null;
+    for (const [page2, position] of Object.entries(s.pages)) {
+      if (!atlasPage(page2) || !position || Object.keys(position).sort().join(",") !== "focus,scroll" || !Number.isFinite(position.scroll) || position.scroll < 0 || typeof position.focus !== "string" || position.focus.length > 100) return null;
+    }
+    return structuredClone(s);
+  }
+  function navigationMemory(storage) {
+    let current2 = emptyNavigationState();
+    try {
+      current2 = readNavigationState(JSON.parse(storage.getItem(navigationStorageKey) ?? "null")) ?? current2;
+    } catch {
+    }
+    return {
+      value: () => current2,
+      save(value) {
+        const checked = readNavigationState(value);
+        if (!checked) return;
+        current2 = checked;
+        try {
+          storage.setItem(navigationStorageKey, JSON.stringify(checked));
+        } catch {
+        }
+      }
+    };
+  }
+
+  // src/ui/pages/sites/directory-model.ts
+  function directoryCategories(entries, order = []) {
+    const groups = /* @__PURE__ */ new Map();
+    for (const entry of entries) {
+      const label = categoryLabel(entry.category) || "Uncategorized", key2 = categoryKey(label);
+      const group = groups.get(key2) ?? { key: key2, label, count: 0 };
+      group.count++;
+      groups.set(key2, group);
+    }
+    const rank = (key2) => {
+      const i = order.indexOf(key2);
+      return i < 0 ? order.length : i;
+    };
+    return [...groups.values()].sort((a, b) => rank(a.key) - rank(b.key) || a.label.localeCompare(b.label));
+  }
+  function matchesSite(entry, query) {
+    const value = `${entry.label} ${entry.category} ${entry.hostnames.join(" ")}`.toLowerCase();
+    return query.trim().toLowerCase().split(/\s+/).filter(Boolean).every((word) => value.includes(word));
+  }
+  function directoryView(value) {
+    return typeof value === "string" && (value === "all" || value.startsWith("category:") && value.length > 9 && value.length <= 265) ? value : null;
+  }
+
+  // src/ui/pages/sites/site-row.ts
+  function createSiteRows(list, options, openSite, siteItem) {
+    let listKey = "";
+    const siteRows = /* @__PURE__ */ new Map();
+    function render2(all, visible, policy, marked, classification2, ready) {
+      const key2 = JSON.stringify([visible, policy, visible.map((entry) => marked.has(destinationId(entry)))]);
+      if (key2 !== listKey) {
+        listKey = key2;
+        const scroll = list.scrollTop ?? 0;
+        const focused = document.activeElement, focusId = focused?.dataset.destinationId;
+        const nodes = visible.map((entry) => {
+          const id = destinationId(entry);
+          let row = siteRows.get(id);
+          if (!row) {
+            const node = document.createElement("button");
+            node.type = "button";
+            node.className = "site-row";
+            node.dataset.destinationId = id;
+            const name = document.createElement("strong"), category = document.createElement("span"), badge = document.createElement("span");
+            category.className = "note";
+            badge.className = "pill";
+            const mark = options.siteMark?.(entry.hostname);
+            if (mark) node.append(mark);
+            node.append(name, category, badge);
+            node.addEventListener("click", () => openSite(id));
+            const wrapper = siteItem(node, id, entry.label);
+            wrapper.dataset.destinationId = id;
+            row = { wrapper, node, name, category, badge, mark };
+            siteRows.set(id, row);
+          }
+          setProperty(row.name, "textContent", entry.label);
+          setProperty(row.category, "textContent", `${entry.hostname} \xB7 ${entry.category}`);
+          if (row.mark && row.mark.dataset.hostname !== entry.hostname) options.siteMark(entry.hostname, row.mark);
+          const kind = classification2(entry);
+          setProperty(row.badge, "textContent", `${kind === "WHITELIST" ? "Allowed" : kind === "BLACKLIST" ? "Blocked" : "Mixed rules"}${marked.has(id) ? " \xB7 Draft" : ""}`);
+          setProperty(row.node, "title", entry.hostnames.join(", "));
+          setAttribute(row.wrapper.children[1], "aria-label", "Actions for " + entry.label);
+          return row.wrapper;
+        });
+        const liveIds = new Set(all.map(destinationId));
+        for (const id of siteRows.keys()) if (!liveIds.has(id)) siteRows.delete(id);
+        reconcileChildren(list, nodes);
+        list.scrollTop = scroll;
+        if (focusId) [...list.querySelectorAll(".site-row")].find((r) => r.dataset.destinationId === focusId)?.focus({ preventScroll: true });
+      }
+      for (const row of list.querySelectorAll(".site-row")) setProperty(row, "disabled", !ready);
+    }
+    return { render: render2, clear: () => siteRows.clear() };
+  }
+
+  // src/ui/pages/sites/category-grid.ts
+  function createCategoryGrid(primary, select, reorder, wrap) {
+    const buttons = /* @__PURE__ */ new Map();
+    const tiles = /* @__PURE__ */ new Map();
+    let keys = [], suppressClick = false, movable = false;
+    let ghost = null;
+    let settling = false;
+    let latest = [[], null, true];
+    let drag = null;
+    function clearDrag(reset = true) {
+      if (!drag) return;
+      const previous = drag;
+      drag = null;
+      if (previous?.source.hasPointerCapture?.(previous.id)) previous.source.releasePointerCapture(previous.id);
+      ghost?.remove();
+      ghost = null;
+      for (const button of buttons.values()) setAttribute(button, "data-dragging", null);
+      if (reset) for (const tile of tiles.values()) tile.style.removeProperty("transform");
+    }
+    primary.addEventListener("pointermove", (event) => {
+      if (!drag || event.pointerId !== drag.id || !movable) return;
+      if (!drag.active && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
+      if (!drag.active) {
+        drag.active = true;
+        suppressClick = true;
+        drag.source.setPointerCapture(event.pointerId);
+        const rect = drag.source.getBoundingClientRect();
+        drag.dx = drag.x - rect.left;
+        drag.dy = drag.y - rect.top;
+        ghost = drag.source.cloneNode(true);
+        ghost.classList.add("category-drag-ghost");
+        ghost.removeAttribute("id");
+        ghost.setAttribute("aria-hidden", "true");
+        ghost.setAttribute("tabindex", "-1");
+        ghost.style.width = `${rect.width}px`;
+        ghost.style.height = `${rect.height}px`;
+        document.body.append(ghost);
+        setAttribute(drag.source, "data-dragging", "true");
+      }
+      event.preventDefault();
+      ghost.style.left = `${event.clientX - drag.dx}px`;
+      ghost.style.top = `${event.clientY - drag.dy}px`;
+      const bounds = primary.getBoundingClientRect();
+      if (event.clientY < bounds.top + 28) primary.scrollTop -= 12;
+      else if (event.clientY > bounds.bottom - 28) primary.scrollTop += 12;
+      const slots = keys.map((key2) => {
+        const b = tiles.get(key2);
+        return { key: key2, x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight };
+      });
+      const origin = primary.getBoundingClientRect();
+      const x = event.clientX - origin.left + primary.scrollLeft, y = event.clientY - origin.top + primary.scrollTop;
+      const inside = event.clientX >= bounds.left && event.clientX <= bounds.right && event.clientY >= bounds.top && event.clientY <= bounds.bottom;
+      const closest = inside ? [...slots].sort((a, b) => Math.hypot(x - a.x - a.w / 2, y - a.y - a.h / 2) - Math.hypot(x - b.x - b.w / 2, y - b.y - b.h / 2))[0] : null;
+      drag.target = closest?.key ?? null;
+      const order = [...keys];
+      const from = order.indexOf(drag.key), to = closest ? order.indexOf(closest.key) : from;
+      order.splice(from, 1);
+      order.splice(to, 0, drag.key);
+      for (const [index, key2] of order.entries()) {
+        const old = slots.find((s) => s.key === key2), next = slots[index];
+        tiles.get(key2).style.transform = `translate(${next.x - old.x}px, ${next.y - old.y}px)`;
+      }
+    });
+    primary.addEventListener("pointerup", (event) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      const { key: key2, target, active } = drag;
+      if (!active || !target || target === key2 || !movable) {
+        clearDrag();
+        return;
+      }
+      settling = true;
+      clearDrag(false);
+      void Promise.resolve(reorder?.(key2, target, keys)).finally(() => {
+        settling = false;
+        for (const button of tiles.values()) {
+          button.style.transition = "none";
+          button.style.removeProperty("transform");
+        }
+        render2(...latest);
+        void primary.offsetWidth;
+        for (const button of tiles.values()) button.style.removeProperty("transition");
+      });
+    });
+    primary.addEventListener("pointercancel", () => clearDrag());
+    primary.addEventListener("lostpointercapture", () => clearDrag());
+    primary.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") clearDrag();
+    });
+    if (typeof window !== "undefined") {
+      window.addEventListener("pagehide", () => clearDrag());
+      window.addEventListener("blur", () => clearDrag());
+      window.addEventListener("pointerup", () => clearDrag());
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) clearDrag();
+      });
+    }
+    function render2(groups, selected2 = null, canMove = true) {
+      latest = [groups, selected2, canMove];
+      if (settling) return;
+      const nextKeys = groups.map((group) => group.key);
+      if (drag && (keys.length !== nextKeys.length || keys.some((key2, i) => key2 !== nextKeys[i]))) clearDrag();
+      keys = nextKeys;
+      movable = canMove;
+      if (drag && (!keys.includes(drag.key) || !movable)) clearDrag();
+      const focused = document.activeElement;
+      const nodes = groups.map((group) => {
+        const { key: key2, label } = group;
+        let button = buttons.get(key2);
+        if (!button) {
+          button = document.createElement("button");
+          button.type = "button";
+          button.className = "category-shortcut";
+          button.dataset.categoryKey = key2;
+          button.append(icon("category"), document.createElement("span"));
+          button.addEventListener("pointerdown", (event) => {
+            suppressClick = false;
+            if (settling || !movable || event.button !== 0 || !event.isPrimary) return;
+            clearDrag();
+            drag = { key: key2, source: button, id: event.pointerId, x: event.clientX, y: event.clientY, active: false, target: null, dx: 0, dy: 0 };
+          });
+          button.addEventListener("click", () => {
+            if (suppressClick) {
+              suppressClick = false;
+              return;
+            }
+            select(key2);
+          });
+          button.addEventListener("dragstart", (event) => event.preventDefault());
+          button.addEventListener("keydown", (event) => {
+            suppressClick = false;
+            if (settling || !movable || !event.altKey || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+            event.preventDefault();
+            const offset = event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 1;
+            const target = keys[keys.indexOf(key2) + offset];
+            if (target) reorder?.(key2, target, keys);
+          });
+          buttons.set(key2, button);
+          const tile = wrap?.(button, key2, label) ?? button;
+          tile.dataset.categoryKey = key2;
+          tiles.set(key2, tile);
+        }
+        setAttribute(button.querySelector("use"), "href", `#icon-${group.icon}`);
+        setProperty(button.querySelector("span"), "textContent", label);
+        let count = button.querySelector(".category-count");
+        if (!count) {
+          count = document.createElement("small");
+          count.className = "category-count";
+          button.append(count);
+        }
+        setProperty(count, "textContent", `${group.count} ${group.count === 1 ? "site" : "sites"}`);
+        setAttribute(button, "data-reorderable", String(movable));
+        setProperty(button, "title", `${label} \xB7 Drag to reorder, or use Alt + arrow keys`);
+        setAttribute(button, "aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight" + (wrap ? " Shift+F10" : ""));
+        setAttribute(button, "aria-label", `${key2 === selected2 ? "Close" : "Explore"} ${label} category`);
+        setAttribute(button, "aria-expanded", String(key2 === selected2));
+        setAttribute(button, "aria-controls", "sites-list");
+        setAttribute(button, "aria-pressed", String(key2 === selected2));
+        return tiles.get(key2);
+      });
+      if (!drag?.active) reconcileChildren(primary, nodes);
+      if (focused?.isConnected && primary.contains(focused) && document.activeElement === document.body) focused.focus({ preventScroll: true });
+      for (const [key2] of buttons) if (!keys.includes(key2)) {
+        buttons.delete(key2);
+        tiles.delete(key2);
+      }
+    }
+    return render2;
+  }
+
+  // src/ui/pages/sites/site-directory.ts
+  function createSiteDirectory(root, options, workflow, view2, actions, page2) {
+    const element2 = within(root), input = (id) => element2(id);
+    const text2 = (id, value) => setProperty(element2(id), "textContent", value);
+    const json2 = JSON.stringify;
+    const { openSite } = page2;
+    const { siteItem, categoryItem } = actions;
+    const rows = createSiteRows(element2("sites-list"), options, openSite, siteItem);
+    const position = options.position ?? emptySitesPosition();
+    let restoredList = false;
+    let directory = directoryView(options.initialDirectory), searchFocused = false, suggestionKey = "";
+    const renderCategories = createCategoryGrid(element2("sites-categories"), chooseCategory, options.reorderCategory, categoryItem);
+    let entriesKey = "", savedEntries = [];
+    let savedOutcomes = /* @__PURE__ */ new Map();
+    function chooseDirectory(value, record = true) {
+      if (directory === directoryView(value) && !searchFocused) return;
+      directory = directoryView(value);
+      searchFocused = false;
+      element2("sites-list").scrollTop = 0;
+      if (record) options.directoryChanged?.();
+      options.changed();
+    }
+    function chooseCategory(key2) {
+      const next = "category:" + key2;
+      chooseDirectory(next);
+      queueMicrotask(() => {
+        if (directory === next && !root.hidden) element2("sites-directory-title").focus({ preventScroll: true });
+      });
+    }
+    setProperty(input("sites-search"), "value", position.search);
+    setProperty(element2("sites-filter"), "value", position.filter);
+    const navigation2 = () => ({
+      selection: view2.selection,
+      search: input("sites-search").value,
+      filter: element2("sites-filter").value,
+      scroll: element2("sites-list").scrollTop ?? 0
+    });
+    const remember = () => options.positionChanged?.(navigation2());
+    const entries = () => {
+      const policy = page2.display()?.policy;
+      const key2 = json2([policy, workflow.preferences.destinations, options.pins()]);
+      if (key2 !== entriesKey) {
+        entriesKey = key2;
+        savedEntries = policy ? policyDestinationIndex(policy, workflow.preferences.destinations, options.pins()) : [];
+        const hosts = [...new Set(savedEntries.flatMap((entry) => entry.hostnames))];
+        const decisions = evaluateMany(hosts, policy);
+        savedOutcomes = new Map(hosts.map((host2, index) => [host2, decisions[index].outcome]));
+      }
+      return savedEntries;
+    };
+    const classification2 = (entry) => {
+      const outcomes = new Set(entry.hostnames.map((hostname2) => savedOutcomes.get(hostname2)));
+      return outcomes.size > 1 ? "MIXED" : outcomes.has("DENY") ? "BLACKLIST" : outcomes.has("ALLOW") ? "WHITELIST" : "GREYLIST";
+    };
+    function renderSuggestions(matches, categories, query, ready) {
+      const panel = element2("sites-search-results");
+      const matchingCategories = query ? categories.filter((c) => query.toLowerCase().split(/\s+/).every((w) => c.label.toLowerCase().includes(w))) : [];
+      const key2 = json2([query, matches, matchingCategories, ready]);
+      if (key2 !== suggestionKey) {
+        suggestionKey = key2;
+        const nodes = [];
+        const button = (label, action, wrap) => {
+          const node = document.createElement("button");
+          node.type = "button";
+          node.textContent = label;
+          node.addEventListener("click", action);
+          node.disabled = !ready;
+          node.className = "directory-result";
+          nodes.push(wrap ? wrap(node) : node);
+        };
+        for (const category of matchingCategories) button(`${category.label} \xB7 ${category.count} sites`, () => {
+          input("sites-search").value = "";
+          chooseCategory(category.key);
+          remember();
+        }, (node) => categoryItem(node, category.key, category.label));
+        for (const entry of matches.slice(0, 12)) button(`${entry.label} \xB7 ${entry.hostname}`, () => openSite(destinationId(entry)), (node) => siteItem(node, destinationId(entry), entry.label));
+        if (matches.length) button(`View all ${matches.length} results`, () => chooseDirectory("all"));
+        else {
+          const message = document.createElement("p");
+          message.className = "note";
+          message.textContent = ready ? "No matching sites. Add a site to prepare new access rules." : "Sites cannot be verified right now.";
+          nodes.push(message);
+        }
+        reconcileChildren(panel, nodes);
+      }
+      setProperty(panel, "hidden", !searchFocused || !query);
+      setAttribute(input("sites-search"), "aria-expanded", String(searchFocused && !!query));
+    }
+    function render2(ready, controller) {
+      const display = page2.display(), session = workflow.session;
+      const all = entries(), query = input("sites-search").value.trim(), filter = element2("sites-filter").value;
+      const allowedByFilter = all.filter((entry) => filter === "ALL" || classification2(entry) === filter || filter === "WHITELIST" && entry.hostnames.some((host2) => savedOutcomes.get(host2) === "ALLOW") || filter === "BLACKLIST" && entry.hostnames.some((host2) => savedOutcomes.get(host2) === "DENY"));
+      const matches = allowedByFilter.filter((entry) => matchesSite(entry, query));
+      const visible = directory?.startsWith("category:") ? allowedByFilter.filter((entry) => categoryKey(entry.category || "Uncategorized") === directory.slice(9)) : matches;
+      let usage = {};
+      try {
+        usage = readDestinationUsage(JSON.parse(localStorage.getItem(usagePreferencesKey) ?? "null"));
+      } catch {
+      }
+      const categories = orderCategories(
+        directoryCategories(allowedByFilter),
+        options.categoryOrderMode?.() ?? "custom",
+        options.categoryOrder?.() ?? [],
+        allowedByFilter,
+        usage,
+        Date.now()
+      );
+      renderCategories(
+        categories.map((category) => ({ ...category, icon: options.categoryIcon?.(category.key, category.label) ?? "category" })),
+        null,
+        options.canMoveCategories?.() ?? false
+      );
+      setProperty(element2("sites-categories"), "hidden", directory !== null);
+      setProperty(element2("sites-category-order-label"), "hidden", directory !== null);
+      setProperty(element2("sites-list"), "hidden", directory === null);
+      setAttribute(element2("sites-categories-back"), "aria-pressed", String(directory === null));
+      setAttribute(element2("sites-show-all"), "aria-pressed", String(directory === "all"));
+      text2("sites-directory-title", directory?.startsWith("category:") ? categories.find((c) => c.key === directory.slice(9))?.label ?? "Category" : directory === "all" ? "All sites" : "Categories");
+      renderSuggestions(matches, categories, query, ready);
+      const phase = collectionPresentation(controller, all.length, options.attempted?.() === true || controller != null, display != null);
+      setProperty(root.dataset, "phase", phase.phase);
+      setProperty(element2("sites-recovery"), "hidden", phase.phase !== "UNAVAILABLE");
+      text2("sites-status", phase.phase === "READY" || phase.phase === "EMPTY" ? `${all.length} sites` : phase.message);
+      const marked = new Set(session?.value.draft?.changes.map((change) => change.id));
+      rows.render(all, visible, display?.policy, marked, classification2, ready);
+      if (!restoredList && all.length && !root.hidden) {
+        element2("sites-list").scrollTop = position.scroll;
+        restoredList = true;
+      }
+      setProperty(element2("sites-empty"), "hidden", (directory === null ? categories.length : visible.length) !== 0 || phase.phase === "LOADING" || phase.phase === "UNAVAILABLE");
+      return all;
+    }
+    for (const id of ["sites-search", "sites-filter"]) element2(id).addEventListener("input", () => {
+      searchFocused = true;
+      page2.render(options.canEdit());
+      remember();
+    });
+    element2("sites-search").addEventListener("focus", () => {
+      searchFocused = true;
+      page2.render(options.canEdit());
+    });
+    element2("sites-categories-back").addEventListener("click", () => {
+      chooseDirectory(null);
+    });
+    element2("sites-show-all").addEventListener("click", () => {
+      chooseDirectory("all");
+    });
+    const searchKey = (event) => {
+      const panel = element2("sites-search-results");
+      if (event.key === "Escape") {
+        event.preventDefault();
+        searchFocused = false;
+        panel.hidden = true;
+        input("sites-search").focus();
+        searchFocused = false;
+        panel.hidden = true;
+        setAttribute(input("sites-search"), "aria-expanded", "false");
+        return;
+      }
+      if (panel.hidden || !["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) return;
+      const buttons = [...panel.querySelectorAll(".directory-result:not(:disabled)")];
+      if (!buttons.length) return;
+      if (event.key === "Enter" && document.activeElement === input("sites-search")) {
+        event.preventDefault();
+        buttons[0].click();
+        return;
+      }
+      if (event.key !== "Enter") {
+        event.preventDefault();
+        const index = buttons.indexOf(document.activeElement);
+        buttons[(index + (event.key === "ArrowDown" ? 1 : buttons.length - 1)) % buttons.length].focus();
+      }
+    };
+    input("sites-search").addEventListener("keydown", searchKey);
+    element2("sites-search-results").addEventListener("keydown", searchKey);
+    window.addEventListener("pointerdown", (event) => {
+      const target = event.target;
+      if (!element2("directory-actions").contains(target) && target !== input("sites-search") && !element2("sites-search-results").contains(target)) {
+        searchFocused = false;
+        element2("sites-search-results").hidden = true;
+        setAttribute(input("sites-search"), "aria-expanded", "false");
+      }
+    });
+    element2("sites-list").addEventListener("scroll", remember, { passive: true });
+    return {
+      entries,
+      render: render2,
+      chooseCategory,
+      navigation: navigation2,
+      remember,
+      directory: () => directory,
+      search: () => input("sites-search").value,
+      restoreDirectory(value) {
+        directory = directoryView(value);
+      },
+      leave() {
+        searchFocused = false;
+      },
+      focusSelection() {
+        const row = [...element2("sites-list").querySelectorAll(".site-row")].find((r) => r.dataset.destinationId === view2.selection);
+        (directory !== null && row ? row : input("sites-search")).focus({ preventScroll: true });
+      },
+      clear: rows.clear
+    };
+  }
+
+  // src/ui/destinations/search-prefill.ts
+  function editorHostname(value) {
+    const text2 = value.trim();
+    if (/[:/?#@\\]/.test(text2)) return normalizeTarget(text2)?.hostname ?? "";
+    return text2.length <= 253 ? text2 : "";
+  }
+  function siteSearchPrefill(query) {
+    const text2 = query.trim();
+    const address = /[:/?#@\\]/.test(text2) || /^[^\s/]+\.[^\s/]+/.test(text2);
+    if (!address) return { name: text2.slice(0, 100), hostname: "" };
+    const hostname2 = normalizeTarget(text2)?.hostname ?? "";
+    return { name: "", hostname: hostname2 };
+  }
+
+  // src/ui/destinations/destination-policy.ts
+  function commonWwwCounterpart(input) {
+    const host2 = normalizeTarget({ hostname: input })?.hostname;
+    if (host2 === void 0) return null;
+    const base = host2.startsWith("www.") ? host2.slice(4) : host2;
+    const parsed = parse(base, { allowPrivateDomains: true });
+    if (parsed.isIp || !parsed.isIcann && !parsed.isPrivate || parsed.domain !== base) return null;
+    return host2 === base ? `www.${base}` : base;
+  }
+  function explicitDestinationHosts(hostname2, includeWww, extra) {
+    const input = [hostname2, ...extra.split(/[\s,]+/).filter(Boolean)];
+    const hosts = input.map((value) => normalizeTarget({ hostname: value })?.hostname);
+    if (hosts.some((value) => value === void 0)) return null;
+    const counterpart = commonWwwCounterpart(hostname2);
+    if (includeWww && counterpart !== null) hosts.push(counterpart);
+    const unique = [...new Set(hosts)];
+    return unique.length <= 100 ? unique : null;
+  }
+
+  // src/ui/pages/sites/site-editor-fields.ts
+  function editorFields(root, options) {
+    const element2 = within(root);
+    const input = (id) => element2(id);
+    const text2 = (id, value) => setProperty(element2(id), "textContent", value);
+    const json2 = (value) => JSON.stringify(value);
+    let editorKey = "";
+    function currentEditor() {
+      const editor = options.editor();
+      if (!editor) return null;
+      return {
+        id: editor.id,
+        name: input("site-name").value,
+        hostname: editorHostname(input("site-hostname").value),
+        category: input("site-category").value,
+        access: element2("site-access").value,
+        www: input("site-www").checked,
+        extra: input("site-extra").value,
+        pinned: input("site-pin").checked,
+        ...input("site-subdomains").checked ? { includeSubdomains: true } : {}
+      };
+    }
+    function restoreEditor() {
+      if (!options.live()) return;
+      const editor = options.editor();
+      if (!editor) {
+        setProperty(root, "hidden", true);
+        editorKey = "";
+        return;
+      }
+      if (json2(editor) === editorKey) return;
+      clearFieldError();
+      editorKey = json2(editor);
+      setProperty(root, "hidden", false);
+      text2("site-draft-title", editor.id ? `Edit ${editor.name || "destination"}` : "Add a site");
+      setProperty(input("site-name"), "value", editor.name);
+      setProperty(input("site-hostname"), "value", editor.hostname);
+      setProperty(input("site-category"), "value", editor.category);
+      setProperty(element2("site-preserve-rules"), "hidden", editor.id === null);
+      setProperty(element2("site-access"), "value", editor.access);
+      setProperty(input("site-www"), "checked", editor.www);
+      setProperty(input("site-extra"), "value", editor.extra);
+      setProperty(input("site-pin"), "checked", editor.pinned);
+      setProperty(input("site-subdomains"), "checked", editor.includeSubdomains === true);
+      scope();
+    }
+    function scope(locked = false) {
+      const hostname2 = editorHostname(input("site-hostname").value);
+      const counterpart = commonWwwCounterpart(hostname2);
+      setProperty(input("site-name"), "placeholder", options.editor()?.id ? "" : normalizeTarget({ hostname: hostname2 })?.hostname.slice(0, 100) ?? "Site name");
+      setProperty(input("site-www"), "disabled", locked || counterpart === null);
+      text2("site-www-label", counterpart === null ? "Include the matching www address" : `Include ${counterpart}`);
+      const hosts = explicitDestinationHosts(hostname2, counterpart !== null && input("site-www").checked, input("site-extra").value);
+      text2("site-scope-preview", hosts ? `Websites: ${hosts.join(", ")}` : "Use website names such as example.com.");
+      const access = element2("site-access").value;
+      const scopeAvailable = canUseSubdomainScope(hostname2);
+      setProperty(input("site-subdomains"), "disabled", locked || access !== "WHITELIST" || !scopeAvailable);
+      text2("site-subdomains-label", `Also allow all subdomains of ${hostname2 || "this website"}`);
+      text2("site-subdomains-help", subdomainScopeDescription(hostname2));
+      setProperty(element2("site-subdomains-help"), "hidden", !input("site-subdomains").checked && scopeAvailable);
+      if (input("site-subdomains").checked && hosts && access !== "BLACKLIST") text2("site-scope-preview", `Exact hosts: ${hosts.join(", ")}. Additional scope: ${hosts[0]} and all current/future subdomains at any depth. Managed blocking applies to additional subdomains.`);
+      text2("site-next-step", access === "PRESERVE" ? "Your access stays the same." : access === "BLACKLIST" ? "Blocking starts after you confirm in Vault." : "Access starts after you confirm in Vault.");
+      const meaningfulPin = access !== "BLACKLIST" && (access !== "PRESERVE" || hosts?.some((host2) => evaluate({ hostname: host2 }, options.policy() ?? { whitelist: [], blacklist: [] }).outcome === "ALLOW"));
+      setProperty(element2("site-pin-field"), "hidden", !meaningfulPin);
+      setProperty(input("site-pin"), "disabled", locked || !meaningfulPin);
+      setProperty(element2("save-site-display"), "hidden", !options.editor()?.id || access !== "PRESERVE" || options.hasOtherEdits());
+    }
+    function clearFieldError() {
+      for (const id of ["site-name", "site-hostname", "site-extra", "site-category"])
+        if (input(id).getAttribute("aria-invalid") === "true") setAttribute(input(id), "aria-invalid", "false");
+      renderFeedback(element2("site-field-error"), { tone: "status", message: "" });
+    }
+    return {
+      read: currentEditor,
+      restore: restoreEditor,
+      scope,
+      clearError: clearFieldError,
+      remember(editor) {
+        editorKey = json2(editor);
+      },
+      lock(locked) {
+        for (const field of element2("site-form").querySelectorAll("input, select"))
+          if (!["site-www", "site-pin", "site-subdomains"].includes(field.id)) setProperty(field, "disabled", locked);
+        if (options.editor()) scope(locked);
+      }
+    };
+  }
+
+  // src/ui/pages/sites/site-editor.ts
+  function createSiteEditor(dialog, options, workflow, page2) {
+    const element2 = within(dialog), input = (id) => element2(id);
+    const text2 = (id, value) => setProperty(element2(id), "textContent", value);
+    const { notice, closeDetails, showView, view: view2 } = page2;
+    let stagingValue = null;
+    const savingForm = () => stagingValue !== null && stagingValue === workflow.session?.value;
+    const editorControls = editorFields(element2("site-draft"), {
+      editor: () => workflow.session?.value.draft?.editor,
+      policy: () => workflow.session?.value.draft?.baseline.policy,
+      live: () => !page2.disposed(),
+      hasOtherEdits: () => {
+        const draft = workflow.session?.value.draft;
+        return draft?.changes.some((change) => change.id !== draft.editor?.id) ?? false;
+      }
+    });
+    const { read: currentEditor, restore: restoreEditor, scope, clearError: clearFieldError } = editorControls;
+    async function keepEdit() {
+      if (savingForm()) return;
+      if (view2.infoOnly || !workflow.session?.value.draft?.editor) {
+        closeDetails();
+        return;
+      }
+      await workflow.session.idle();
+      if (page2.disposed() || !view2.detailVisible) return;
+      if (workflow.session.unsaved || workflow.session.failure || workflow.session.conflict) {
+        closeDetails();
+        notice("Your edits are in this window. Keep it open and resolve the saving problem.", "uncertain");
+        return;
+      }
+      if (!meaningfulEditor() && !await clearIdleEditor()) return;
+      closeDetails();
+    }
+    async function clearIdleEditor() {
+      const draft = workflow.session?.value.draft;
+      if (!workflow.session || !draft?.editor || meaningfulEditor()) return false;
+      const save = workflow.session.setDraft(draft.changes.length ? { ...draft, editor: null } : null);
+      const published = workflow.session.value;
+      if (!await save || published !== workflow.session.value) return false;
+      restoreEditor();
+      return true;
+    }
+    function persistEditor(event) {
+      if (!workflow.session?.value.draft || workflow.submitting || workflow.activeReceipt() || workflow.session.conflict) return;
+      clearFieldError();
+      const website = input("site-hostname");
+      if (event?.target === website) {
+        const pastedLink = /^https?:\/\//i.test(website.value) && editorHostname(website.value);
+        if (pastedLink) text2("site-address-note", `Applies to all pages and ports on ${pastedLink}.`);
+        setProperty(element2("site-address-note"), "hidden", !pastedLink);
+      }
+      if (event?.target === website && /^https?:\/\//i.test(website.value) && (event.type === "change" || event.inputType !== "insertText")) {
+        const hostname2 = editorHostname(website.value);
+        if (hostname2) setProperty(website, "value", hostname2);
+      }
+      scope();
+      const editor = currentEditor();
+      if (!editor) return;
+      editorControls.remember(editor);
+      workflow.session.setEditor(editor);
+    }
+    function initialEditor(draft, id) {
+      const item = id ? draft.changes.find((c) => c.id === id)?.after ?? draft.baseline.entries.find((e) => e.metadata.id === id) : null;
+      const counterpart = commonWwwCounterpart(item?.metadata.primaryHostname ?? "");
+      return {
+        id: item?.metadata.id ?? null,
+        name: item?.metadata.label ?? "",
+        hostname: item?.metadata.primaryHostname ?? "",
+        category: item?.metadata.category ?? "Your destinations",
+        access: item?.classification ?? "WHITELIST",
+        www: item?.metadata.hostnames.includes(counterpart ?? "") ?? false,
+        extra: item?.metadata.hostnames.filter((h) => h !== item.metadata.primaryHostname && h !== counterpart).join(", ") ?? "",
+        pinned: item?.pinned ?? false,
+        ...item?.includeSubdomains ? { includeSubdomains: true } : {}
+      };
+    }
+    function meaningfulEditor() {
+      const draft = workflow.session?.value.draft, editor = draft?.editor;
+      if (!draft || !editor) return false;
+      const initial = initialEditor(draft, editor.id ?? void 0);
+      const category = editor.category.trim() || (!editor.id ? initial.category : "");
+      return editor.name.trim() !== initial.name || editor.hostname.trim() !== initial.hostname || category !== initial.category || editor.extra.trim() !== initial.extra || editor.access !== initial.access || editor.www !== initial.www || editor.pinned !== initial.pinned || !!editor.includeSubdomains !== !!initial.includeSubdomains;
+    }
+    function begin(id) {
+      const state = options.controller()?.snapshot;
+      if (!state || !options.canEdit() || !workflow.session?.loaded || workflow.submitting || workflow.activeReceipt() || workflow.session.conflict) return;
+      const draft = workflow.session.value.draft ?? newDestinationDraft(workflow.newId(), workflow.baseline(state));
+      if (id && !draft.changes.some((change) => change.id === id) && !draft.baseline.entries.some((entry) => entry.metadata.id === id)) {
+        notice("This site was added after your draft baseline. Review and reconcile the stale draft before editing its new terms. Your current work is preserved.");
+        page2.focusReconcile();
+        return;
+      }
+      if (draft.editor) {
+        if (draft.editor.id === (id ?? null)) {
+          revealEditor();
+          return;
+        }
+        if (meaningfulEditor()) {
+          notice("Review or discard your unfinished edit before editing another site.");
+          revealEditor();
+          return;
+        }
+      }
+      setProperty(element2("site-address-note"), "hidden", true);
+      const initial = initialEditor(draft, id);
+      const noMatches = !page2.entries().some((entry) => matchesSite(entry, page2.search()));
+      const editor = !id && noMatches ? { ...initial, ...siteSearchPrefill(page2.search()) } : initial;
+      void workflow.session.setDraft({ ...draft, editor });
+      restoreEditor();
+      revealEditor();
+      notice("");
+    }
+    function revealEditor() {
+      if (!view2.detailVisible) view2.returnToReview = view2.reviewOpen;
+      view2.infoOnly = false;
+      setProperty(element2("site-draft"), "hidden", false);
+      showView("detail");
+      const expectedFocus = document.activeElement;
+      queueMicrotask(() => {
+        if (!view2.detailVisible || view2.reviewOpen || !workflow.session?.value.draft?.editor || document.activeElement !== expectedFocus || !element2("site-field-error").hidden) return;
+        const panel = element2("site-draft"), top = panel.getBoundingClientRect?.().top ?? 0;
+        if (top < 0 || top > window.innerHeight - 80) panel.scrollIntoView?.({ block: "start" });
+        input("site-hostname").focus({ preventScroll: true });
+      });
+    }
+    async function stage(immediateDisplay = false) {
+      const state = page2.getViewSnapshot(), editor = currentEditor(), draft = workflow.session?.value.draft;
+      if (!state || !editor || !draft || !workflow.session || workflow.submitting || workflow.session.conflict || workflow.activeReceipt()) return;
+      const hosts = explicitDestinationHosts(editor.hostname.trim(), commonWwwCounterpart(editor.hostname) !== null && editor.www, editor.extra);
+      const name = editor.name.trim() || (editor.id === null ? hosts?.[0]?.slice(0, 100) ?? "" : "");
+      const invalid = editor.id !== null && !name || name.length > 100 ? "site-name" : !explicitDestinationHosts(editor.hostname.trim(), false, "") || editor.includeSubdomains && editor.access === "WHITELIST" && !canUseSubdomainScope(editor.hostname) ? "site-hostname" : !hosts ? "site-extra" : !editor.category.trim() || editor.category.trim().length > 64 ? "site-category" : null;
+      if (invalid !== null || !hosts) {
+        const messages = {
+          "site-name": "Enter a site name of 1\u2013100 characters.",
+          "site-hostname": "Enter a website such as example.com or paste an HTTP(S) link without sign-in details.",
+          "site-extra": "Enter valid additional exact hostnames, separated by commas. URLs and wildcards are unsupported.",
+          "site-category": "Enter a category of 1\u201364 characters."
+        };
+        const field = input(invalid ?? "site-hostname");
+        setAttribute(field, "aria-invalid", "true");
+        const message = invalid === "site-hostname" && editor.includeSubdomains && editor.access === "WHITELIST" && !canUseSubdomainScope(editor.hostname) ? "For all-subdomain access, enter a registered hostname or one of its subdomains. Public and private suffixes cannot be allowed as a whole." : messages[invalid ?? "site-hostname"];
+        renderFeedback(element2("site-field-error"), { message, tone: "error" });
+        const disclosure = field.closest("details");
+        if (disclosure) disclosure.open = true;
+        field.closest("label")?.after?.(element2("site-field-error"));
+        field.focus();
+        return;
+      }
+      const suggestions = categorySuggestions(workflow.preferences.destinations.map((d) => d.category), draft.changes.flatMap((c) => c.after ? [c.after.metadata.category] : []));
+      const id = editor.id ?? `host:${hosts[0]}`;
+      const after = {
+        metadata: { id, label: name, category: canonicalCategory(editor.category, suggestions), primaryHostname: hosts[0], hostnames: hosts },
+        classification: editor.access,
+        pinned: input("site-pin").disabled ? false : editor.pinned,
+        ...editor.includeSubdomains && editor.access !== "BLACKLIST" ? { includeSubdomains: true } : {}
+      };
+      const staged = stageDestination(draft, id, after);
+      immediateDisplay = immediateDisplay && staged.changes.every((change) => change.id === id) && !assessDraft(staged, workflow.baseline(state)).policyChanged;
+      const saving = workflow.session.setDraft(staged), published = workflow.session.value;
+      stagingValue = published;
+      const saved = await saving;
+      if (stagingValue === published) stagingValue = null;
+      if (!saved) {
+        if (workflow.session.value === published) {
+          workflow.session.value = { ...workflow.session.value, draft: { ...staged, editor } };
+          editorControls.remember(editor);
+        }
+        notice("Your edits could not be saved. Keep this page open and retry.", workflow.session.conflict ? "error" : "uncertain");
+        options.changed();
+        return;
+      }
+      if (published !== workflow.session.value) return;
+      restoreEditor();
+      closeDetails();
+      notice("");
+      if (immediateDisplay) {
+        view2.reviewOpen = true;
+        await workflow.submit();
+      }
+    }
+    async function stageRemoval(id) {
+      const state = options.controller()?.snapshot;
+      if (!state || !workflow.session?.loaded || workflow.submitting || workflow.activeReceipt() || workflow.session.conflict) return;
+      if (workflow.session.value.draft?.editor) {
+        if (meaningfulEditor()) {
+          revealEditor();
+          notice("Finish or discard this edit before removing a site.");
+          return;
+        }
+        if (!await clearIdleEditor()) return;
+      }
+      const draft = workflow.session.value.draft ?? newDestinationDraft(workflow.newId(), workflow.baseline(state));
+      const saved = await workflow.session.setDraft(stageDestination(draft, id, null));
+      notice(saved ? "" : "The removal could not be saved. Keep this page open and retry.", saved ? "status" : "uncertain");
+    }
+    input("site-hostname").addEventListener("change", persistEditor);
+    element2("site-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      void stage();
+    });
+    element2("save-site-display").addEventListener("click", () => void stage(true));
+    element2("cancel-site-draft").addEventListener("click", () => {
+      if (workflow.session?.value.draft && !workflow.activeReceipt() && !workflow.submitting) {
+        void workflow.session.setDraft({ ...workflow.session.value.draft, editor: null }).then((saved) => {
+          restoreEditor();
+          if (saved) {
+            closeDetails();
+            notice("");
+          }
+        });
+      }
+    });
+    for (const id of ["site-name", "site-hostname", "site-category", "site-access", "site-www", "site-extra", "site-pin", "site-subdomains"]) element2(id).addEventListener("input", persistEditor);
+    function setCategories(categories) {
+      const list = element2("site-categories"), key2 = JSON.stringify(categories);
+      if (list.dataset.categories === key2) return;
+      setProperty(list.dataset, "categories", key2);
+      list.replaceChildren(...categories.map((label) => Object.assign(document.createElement("option"), { value: label })));
+    }
+    return {
+      begin,
+      keepEdit,
+      reveal: revealEditor,
+      stageRemoval,
+      meaningful: meaningfulEditor,
+      clearIdleEditor,
+      saving: savingForm,
+      restore: restoreEditor,
+      setCategories,
+      render(editing, selected2, locked, unfinished) {
+        setProperty(element2("site-draft"), "hidden", !editing);
+        setProperty(element2("sites-back"), "hidden", !selected2 || editing);
+        setProperty(element2("site-selection-empty"), "hidden", selected2 || editing);
+        for (const id of ["propose-site", "save-site-display"]) setProperty(element2(id), "disabled", locked);
+        setProperty(element2("keep-site-edit"), "disabled", savingForm());
+        setProperty(element2("cancel-site-draft"), "disabled", savingForm() || workflow.submitting || !!workflow.activeReceipt());
+        setProperty(element2("cancel-site-draft"), "hidden", !unfinished);
+        editorControls.lock(savingForm() || workflow.submitting || !!workflow.activeReceipt() || !!workflow.session?.conflict);
+      }
+    };
+  }
+
+  // src/ui/pages/sites/draft-problem.ts
+  function createDraftProblem(root, workflow, reloaded, notice) {
+    const element2 = within(root);
+    const text2 = (id, value) => setProperty(element2(id), "textContent", value);
+    element2("retry-destination-draft").addEventListener("click", () => void workflow.retryDraft());
+    element2("discard-damaged-draft").addEventListener("click", () => void workflow.discardDamagedDraft());
+    element2("reload-shared-draft").addEventListener("click", () => void (async () => {
+      if (!workflow.session || !window.confirm("Load the newer shared draft? Unsaved local edits in this window will be discarded.")) return;
+      await workflow.session.idle();
+      await workflow.session.load();
+      reloaded();
+      notice("Newer saved draft loaded. Review it before submission.");
+    })());
+    return function render2() {
+      const { session, loadFailure } = workflow;
+      const problem = !!loadFailure || !!session?.failure || !!session?.conflict;
+      setProperty(root, "hidden", !problem);
+      text2("draft-problem-title", session?.conflict ? "A newer draft exists in another Atlas page" : !session?.loaded ? "Your saved draft could not be loaded" : session.failure === "UNCERTAIN" ? "Your draft save could not be verified" : "Your draft could not be saved");
+      text2("draft-problem-copy", session?.conflict ? "Your edits remain in this page. Loading the newer shared draft will ask before replacing them." : !session?.loaded ? "Existing saved data has not been replaced. Retry loading before preparing or submitting changes." : session.failure === "UNCERTAIN" ? "Your entered values remain in this page. The saved outcome is uncertain. Keep this page open and retry verification before submitting or closing." : "Your entered values remain in this page. Keep it open and retry saving before submitting or closing.");
+      text2("draft-problem-detail", session?.conflict ? "DRAFT_CONFLICT" : session?.loadReason ?? session?.failure ?? (loadFailure ? "DRAFT_STORAGE_UNAVAILABLE" : ""));
+      setProperty(element2("retry-destination-draft"), "hidden", !loadFailure && !session?.unsaved && !session?.failure);
+      setProperty(element2("discard-damaged-draft"), "hidden", session?.loadReason !== "INVALID");
+      setProperty(element2("reload-shared-draft"), "hidden", !session?.conflict);
+    };
+  }
+
+  // src/ui/components/destination-change/destination-change.ts
+  function destinationChangeView(change, beforePolicy, afterPolicy) {
+    const { before, after } = change;
+    const classification2 = (item, policy) => item ? [...new Set(item.metadata.hostnames.map((host2) => {
+      const decision = evaluate({ hostname: host2 }, policy);
+      return decision.outcome === "ALLOW" ? "Allowed" : decision.outcome === "DENY" ? "Blocked" : "Requires access request";
+    }))].join(" / ") : "No explicit rule";
+    const scope = (item, policy) => (policy.whitelistSubdomains ?? []).filter((h) => item?.metadata.hostnames.includes(h)).join(", ") || "Not included";
+    const rows = [
+      ["Access", classification2(before, beforePolicy), classification2(after, afterPolicy)],
+      ["Exact hosts", before?.metadata.hostnames.join(", ") ?? "(none)", after?.metadata.hostnames.join(", ") ?? "(none)"],
+      ["Subdomain bases", scope(before, beforePolicy), scope(after, afterPolicy)],
+      ["Name", before?.metadata.label ?? "(none)", after?.metadata.label ?? "(none)"],
+      ["Category", before?.metadata.category ?? "(none)", after?.metadata.category ?? "(none)"],
+      ["Home pin", before?.pinned ? "Pinned" : "Not pinned", after?.pinned ? "Pinned" : "Not pinned"]
+    ].filter((row, i) => i < 2 || row[1] !== row[2]);
+    const full = destinationChangeSummary(change, beforePolicy, afterPolicy);
+    return {
+      name: full[0],
+      kind: !before ? "New site" : !after ? "Removal" : "Site change",
+      rows,
+      warnings: full.filter((line) => line.startsWith("Still allowed by another saved scope:") || line.startsWith("Domain + all subdomains:")),
+      full
+    };
+  }
+  function renderDestinationChange(container, change, before, after) {
+    const view2 = destinationChangeView(change, before, after);
+    const heading = document.createElement("h3");
+    heading.textContent = view2.name;
+    const kind = document.createElement("p");
+    kind.className = "change-kind";
+    kind.textContent = view2.kind;
+    const access = document.createElement("p");
+    access.className = "change-access";
+    const accessRow = view2.rows[0];
+    access.textContent = !change.after ? "Remove this saved site rule." : !change.before ? `Access: ${accessRow[2]}` : accessRow[1] === accessRow[2] ? `Access stays ${accessRow[2].toLowerCase()}.` : `${accessRow[1]} \u2192 ${accessRow[2]}`;
+    const hosts = document.createElement("p");
+    hosts.className = "change-hosts";
+    const addresses = view2.rows[1];
+    hosts.textContent = change.before && change.after && addresses[1] !== addresses[2] ? `${addresses[1]} \u2192 ${addresses[2]}` : (change.after ?? change.before)?.metadata.hostnames.join(", ") ?? "";
+    const display = document.createElement("p");
+    display.className = "change-display";
+    const item = change.after ?? change.before;
+    display.textContent = item ? `${item.metadata.category}${item.pinned ? " \xB7 Pinned to Home" : ""}` : "";
+    const table = document.createElement("table");
+    table.className = "change-comparison";
+    const head = document.createElement("thead"), row = document.createElement("tr");
+    for (const value of ["Change", "Current", "Proposed"]) {
+      const cell = document.createElement("th");
+      cell.textContent = value;
+      row.append(cell);
+    }
+    head.append(row);
+    table.append(head);
+    const body = document.createElement("tbody");
+    for (const values of view2.rows) {
+      const tr = document.createElement("tr");
+      for (const value of values) {
+        const td = document.createElement("td");
+        td.textContent = value;
+        tr.append(td);
+      }
+      body.append(tr);
+    }
+    table.append(body);
+    const warnings = view2.warnings.map((message) => {
+      const p = document.createElement("p");
+      p.className = "scope-note";
+      p.textContent = message;
+      return p;
+    });
+    const details = document.createElement("details"), summary = document.createElement("summary");
+    details.className = "technical-review";
+    summary.textContent = "Change details";
+    details.append(summary, table);
+    container.replaceChildren(heading, kind, access, hosts, display, ...warnings, details);
+  }
+
+  // src/ui/destinations/draft-storage.ts
   var emptyDestinationWorkspace = () => ({ version: 1, draft: null, receipt: null });
   var draftDatabaseName = "atlas-destination-drafts-v1";
-  function readDestinationWorkspace(input2) {
-    if (!input2 || typeof input2 !== "object") return null;
-    const value = input2;
+  function readDestinationWorkspace(input) {
+    if (!input || typeof input !== "object") return null;
+    const value = input;
     if (value.version !== 1 || value.draft !== null && !readDestinationDraft(value.draft)) return null;
     if (value.receipt !== null) {
       const r = value.receipt;
@@ -6814,7 +8200,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     };
   }
 
-  // src/ui/destination-workspace.ts
+  // src/ui/destinations/destination-workspace.ts
   var DestinationWorkspaceSession = class {
     constructor(repository, changed) {
       this.repository = repository;
@@ -6953,265 +8339,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     return receipt.proposalId === null ? "UNKNOWN" : "RESOLVED";
   }
 
-  // src/ui/destination-editor.ts
-  function initializeDestinationEditor(options) {
-    const element3 = (id) => document.getElementById(id);
-    const input2 = (id) => element3(id);
-    const text3 = (id, value) => setProperty(element3(id), "textContent", value);
-    const json2 = (value) => JSON.stringify(value);
-    let editorKey = "";
-    function currentEditor() {
-      const editor = options.editor();
-      if (!editor) return null;
-      return {
-        id: editor.id,
-        name: input2("site-name").value,
-        hostname: editorHostname(input2("site-hostname").value),
-        category: input2("site-category").value,
-        access: element3("site-access").value,
-        www: input2("site-www").checked,
-        extra: input2("site-extra").value,
-        pinned: input2("site-pin").checked,
-        ...input2("site-subdomains").checked ? { includeSubdomains: true } : {}
-      };
-    }
-    function restoreEditor() {
-      if (!options.live()) return;
-      const editor = options.editor();
-      if (!editor) {
-        setProperty(element3("site-draft"), "hidden", true);
-        editorKey = "";
-        return;
-      }
-      if (json2(editor) === editorKey) return;
-      clearFieldError();
-      editorKey = json2(editor);
-      setProperty(element3("site-draft"), "hidden", false);
-      text3("site-draft-title", editor.id ? `Edit ${editor.name || "destination"}` : "Add a site");
-      setProperty(input2("site-name"), "value", editor.name);
-      setProperty(input2("site-hostname"), "value", editor.hostname);
-      setProperty(input2("site-category"), "value", editor.category);
-      setProperty(element3("site-preserve-rules"), "hidden", editor.id === null);
-      setProperty(element3("site-access"), "value", editor.access);
-      setProperty(input2("site-www"), "checked", editor.www);
-      setProperty(input2("site-extra"), "value", editor.extra);
-      setProperty(input2("site-pin"), "checked", editor.pinned);
-      setProperty(input2("site-subdomains"), "checked", editor.includeSubdomains === true);
-      scope();
-    }
-    function scope(locked = false) {
-      const hostname2 = editorHostname(input2("site-hostname").value);
-      const counterpart = commonWwwCounterpart(hostname2);
-      setProperty(input2("site-name"), "placeholder", options.editor()?.id ? "" : normalizeTarget({ hostname: hostname2 })?.hostname.slice(0, 100) ?? "Site name");
-      setProperty(input2("site-www"), "disabled", locked || counterpart === null);
-      text3("site-www-label", counterpart === null ? "Include the matching www address" : `Include ${counterpart}`);
-      const hosts = explicitDestinationHosts(hostname2, counterpart !== null && input2("site-www").checked, input2("site-extra").value);
-      text3("site-scope-preview", hosts ? `Websites: ${hosts.join(", ")}` : "Use website names such as example.com.");
-      const access = element3("site-access").value;
-      const scopeAvailable = canUseSubdomainScope(hostname2);
-      setProperty(input2("site-subdomains"), "disabled", locked || access !== "WHITELIST" || !scopeAvailable);
-      text3("site-subdomains-label", `Also allow all subdomains of ${hostname2 || "this website"}`);
-      text3("site-subdomains-help", subdomainScopeDescription(hostname2));
-      setProperty(element3("site-subdomains-help"), "hidden", !input2("site-subdomains").checked && scopeAvailable);
-      if (input2("site-subdomains").checked && hosts && access !== "BLACKLIST") text3("site-scope-preview", `Exact hosts: ${hosts.join(", ")}. Additional scope: ${hosts[0]} and all current/future subdomains at any depth. Managed blocking applies to additional subdomains.`);
-      text3("site-next-step", access === "PRESERVE" ? "Your access stays the same." : access === "BLACKLIST" ? "Blocking starts after you confirm in Vault." : "Access starts after you confirm in Vault.");
-      const meaningfulPin = access !== "BLACKLIST" && (access !== "PRESERVE" || hosts?.some((host2) => evaluate({ hostname: host2 }, options.policy() ?? { whitelist: [], blacklist: [] }).outcome === "ALLOW"));
-      setProperty(element3("site-pin-field"), "hidden", !meaningfulPin);
-      setProperty(input2("site-pin"), "disabled", locked || !meaningfulPin);
-      setProperty(element3("save-site-display"), "hidden", !options.editor()?.id || access !== "PRESERVE" || options.hasOtherEdits());
-    }
-    function clearFieldError() {
-      for (const id of ["site-name", "site-hostname", "site-extra", "site-category"])
-        if (input2(id).getAttribute("aria-invalid") === "true") setAttribute(input2(id), "aria-invalid", "false");
-      renderFeedback(element3("site-field-error"), { tone: "status", message: "" });
-    }
-    return {
-      read: currentEditor,
-      restore: restoreEditor,
-      scope,
-      clearError: clearFieldError,
-      remember(editor) {
-        editorKey = json2(editor);
-      },
-      lock(locked) {
-        for (const field of element3("site-form").querySelectorAll("input, select"))
-          if (!["site-www", "site-pin", "site-subdomains"].includes(field.id)) setProperty(field, "disabled", locked);
-        if (options.editor()) scope(locked);
-      }
-    };
-  }
-
-  // src/ui/destination-change-view.ts
-  function destinationChangeView(change, beforePolicy, afterPolicy) {
-    const { before, after } = change;
-    const classification2 = (item, policy) => item ? [...new Set(item.metadata.hostnames.map((host2) => {
-      const decision = evaluate({ hostname: host2 }, policy);
-      return decision.outcome === "ALLOW" ? "Allowed" : decision.outcome === "DENY" ? "Blocked" : "Requires access request";
-    }))].join(" / ") : "No explicit rule";
-    const scope = (item, policy) => (policy.whitelistSubdomains ?? []).filter((h) => item?.metadata.hostnames.includes(h)).join(", ") || "Not included";
-    const rows = [
-      ["Access", classification2(before, beforePolicy), classification2(after, afterPolicy)],
-      ["Exact hosts", before?.metadata.hostnames.join(", ") ?? "(none)", after?.metadata.hostnames.join(", ") ?? "(none)"],
-      ["Subdomain bases", scope(before, beforePolicy), scope(after, afterPolicy)],
-      ["Name", before?.metadata.label ?? "(none)", after?.metadata.label ?? "(none)"],
-      ["Category", before?.metadata.category ?? "(none)", after?.metadata.category ?? "(none)"],
-      ["Home pin", before?.pinned ? "Pinned" : "Not pinned", after?.pinned ? "Pinned" : "Not pinned"]
-    ].filter((row, i) => i < 2 || row[1] !== row[2]);
-    const full = destinationChangeSummary(change, beforePolicy, afterPolicy);
-    return {
-      name: full[0],
-      kind: !before ? "New site" : !after ? "Removal" : "Site change",
-      rows,
-      warnings: full.filter((line) => line.startsWith("Still allowed by another saved scope:") || line.startsWith("Domain + all subdomains:")),
-      full
-    };
-  }
-  function renderDestinationChange(container, change, before, after) {
-    const view2 = destinationChangeView(change, before, after);
-    const heading = document.createElement("h3");
-    heading.textContent = view2.name;
-    const kind = document.createElement("p");
-    kind.className = "change-kind";
-    kind.textContent = view2.kind;
-    const access = document.createElement("p");
-    access.className = "change-access";
-    const accessRow = view2.rows[0];
-    access.textContent = !change.after ? "Remove this saved site rule." : !change.before ? `Access: ${accessRow[2]}` : accessRow[1] === accessRow[2] ? `Access stays ${accessRow[2].toLowerCase()}.` : `${accessRow[1]} \u2192 ${accessRow[2]}`;
-    const hosts = document.createElement("p");
-    hosts.className = "change-hosts";
-    const addresses = view2.rows[1];
-    hosts.textContent = change.before && change.after && addresses[1] !== addresses[2] ? `${addresses[1]} \u2192 ${addresses[2]}` : (change.after ?? change.before)?.metadata.hostnames.join(", ") ?? "";
-    const display = document.createElement("p");
-    display.className = "change-display";
-    const item = change.after ?? change.before;
-    display.textContent = item ? `${item.metadata.category}${item.pinned ? " \xB7 Pinned to Home" : ""}` : "";
-    const table = document.createElement("table");
-    table.className = "change-comparison";
-    const head = document.createElement("thead"), row = document.createElement("tr");
-    for (const value of ["Change", "Current", "Proposed"]) {
-      const cell = document.createElement("th");
-      cell.textContent = value;
-      row.append(cell);
-    }
-    head.append(row);
-    table.append(head);
-    const body = document.createElement("tbody");
-    for (const values of view2.rows) {
-      const tr = document.createElement("tr");
-      for (const value of values) {
-        const td = document.createElement("td");
-        td.textContent = value;
-        tr.append(td);
-      }
-      body.append(tr);
-    }
-    table.append(body);
-    const warnings = view2.warnings.map((message) => {
-      const p = document.createElement("p");
-      p.className = "scope-note";
-      p.textContent = message;
-      return p;
-    });
-    const details = document.createElement("details"), summary = document.createElement("summary");
-    details.className = "technical-review";
-    summary.textContent = "Change details";
-    details.append(summary, table);
-    container.replaceChildren(heading, kind, access, hosts, display, ...warnings, details);
-  }
-
-  // src/ui/site-directory.ts
-  function directoryCategories(entries2, order = []) {
-    const groups = /* @__PURE__ */ new Map();
-    for (const entry of entries2) {
-      const label = categoryLabel(entry.category) || "Uncategorized", key2 = categoryKey(label);
-      const group = groups.get(key2) ?? { key: key2, label, count: 0 };
-      group.count++;
-      groups.set(key2, group);
-    }
-    const rank = (key2) => {
-      const i = order.indexOf(key2);
-      return i < 0 ? order.length : i;
-    };
-    return [...groups.values()].sort((a, b) => rank(a.key) - rank(b.key) || a.label.localeCompare(b.label));
-  }
-  function matchesSite(entry, query) {
-    const value = `${entry.label} ${entry.category} ${entry.hostnames.join(" ")}`.toLowerCase();
-    return query.trim().toLowerCase().split(/\s+/).filter(Boolean).every((word) => value.includes(word));
-  }
-  function directoryView(value) {
-    return typeof value === "string" && (value === "all" || value.startsWith("category:") && value.length > 9 && value.length <= 265) ? value : null;
-  }
-
-  // src/ui/settings-model.ts
-  function createPresetCoverage(hostnames) {
-    const terms = Object.freeze([...hostnames]);
-    let key2, missing = terms;
-    return (policy) => {
-      const nextKey = JSON.stringify(policy);
-      if (nextKey === key2) return missing;
-      key2 = nextKey;
-      missing = Object.freeze(terms.filter((hostname2) => !policy || evaluate({ hostname: hostname2 }, policy).outcome !== "ALLOW"));
-      return missing;
-    };
-  }
-  function seconds(milliseconds) {
-    const digits = String(milliseconds);
-    const whole = digits.length > 3 ? digits.slice(0, -3) : "0";
-    const fraction = digits.slice(-3).padStart(3, "0").replace(/0+$/, "");
-    return fraction === "" ? whole : `${whole}.${fraction}`;
-  }
-  var durationUnits = { seconds: 1e3, minutes: 6e4, hours: 36e5, days: 864e5 };
-  var timingFields = [
-    { id: "access-wait", label: "Temporary access wait", value: (config) => config.accessTiming.waitMs },
-    { id: "access-window", label: "Temporary access confirmation", value: (config) => config.accessTiming.confirmationWindowMs },
-    { id: "grant-duration", label: "Access duration", value: (config) => config.accessTiming.grantDurationMs },
-    { id: "vault-wait", label: "Vault wait", value: (config) => config.vaultTiming.waitMs },
-    { id: "vault-window", label: "Vault confirmation", value: (config) => config.vaultTiming.confirmationWindowMs },
-    { id: "journey-lifetime", label: "Journey lifetime", value: (config) => config.journeyLimits.lifetimeMs },
-    { id: "journey-hops", label: "Maximum hops", value: (config) => config.journeyLimits.maxHops }
-  ];
-  function timingDisplay(field, config) {
-    const value = field.value(config);
-    if (field.id === "journey-hops") return { amount: String(value), unit: "hops" };
-    for (const unit of ["days", "hours", "minutes"]) {
-      if (value % durationUnits[unit] === 0) return { amount: String(value / durationUnits[unit]), unit };
-    }
-    return { amount: seconds(value), unit: "seconds" };
-  }
-  function timingLabel(field, config) {
-    const { amount, unit } = timingDisplay(field, config);
-    return `${amount} ${amount === "1" ? unit.slice(0, -1) : unit}`;
-  }
-  function settingsCopy(config) {
-    return timingFields.map((field) => `${field.label}: ${timingLabel(field, config)}`).join(" \xB7 ");
-  }
-  function timingValue(value, unit) {
-    const parts = value.trim().match(/^\+?(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i);
-    if (!parts) return NaN;
-    const fraction = parts[2] ?? "";
-    const digits = (parts[1] ?? "") + fraction;
-    if (!digits || unit !== "hops" && !Object.hasOwn(durationUnits, unit)) return NaN;
-    const nonzero = digits.replace(/^0+/, "");
-    if (!nonzero) return 0;
-    const significant = nonzero.replace(/0+$/, "");
-    const shift = Number(parts[3] ?? 0) - fraction.length + nonzero.length - significant.length;
-    if (shift < -10 || shift > 15 || significant.length + shift > 16) return NaN;
-    const product = String(BigInt(significant) * BigInt(unit === "hops" ? 1 : durationUnits[unit]));
-    const point = product.length + shift;
-    if (point <= 0 || point > 16 || /[1-9]/.test(product.slice(point))) return NaN;
-    const result = Number(product.slice(0, point).padEnd(point, "0"));
-    return Number.isSafeInteger(result) ? result : NaN;
-  }
-  function configurationFromDraft(draft, units = {}) {
-    const milliseconds = (id) => timingValue(draft[id], units[id] ?? "seconds");
-    return readConfiguration({
-      accessTiming: { waitMs: milliseconds("access-wait"), confirmationWindowMs: milliseconds("access-window"), grantDurationMs: milliseconds("grant-duration") },
-      vaultTiming: { waitMs: milliseconds("vault-wait"), confirmationWindowMs: milliseconds("vault-window") },
-      journeyLimits: { lifetimeMs: milliseconds("journey-lifetime"), maxHops: timingValue(draft["journey-hops"], "hops") }
-    });
-  }
-
-  // src/ui/vault-presentation.ts
+  // src/ui/pages/vault/vault-presentation.ts
   function hasSettingsChange(controller) {
     const state = controller?.snapshot, candidate = state?.vaultState.pendingProposal?.candidateConfiguration;
     return !!state && !!candidate && timingFields.some((field) => field.value(candidate) !== field.value(state.configuration));
@@ -7235,128 +8363,251 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     return !matched || matched.phase === "WAITING" && now >= matched.readyAt || matched.phase === "READY" && now >= matched.confirmBy;
   }
 
-  // src/ui/sites.ts
-  var element = (id) => document.getElementById(id);
-  var input = (id) => element(id);
-  var text = (id, value) => {
-    if (element(id).textContent !== value) setProperty(element(id), "textContent", value);
-  };
-  var json = (value) => JSON.stringify(value);
-  function initializeSites(options) {
+  // src/ui/pages/sites/site-review.ts
+  function createSiteReview(root, problemRoot, options, workflow, editor, view2, page2) {
+    const element2 = within(root);
+    const text2 = (id, value) => setProperty(element2(id), "textContent", value);
+    const json2 = JSON.stringify;
+    const { begin, stageRemoval, restore: restoreEditor, reveal: revealEditor } = editor;
+    const { showView, notice } = page2;
+    const { baseline, activeReceipt } = workflow;
+    let batchKey = "";
+    let reconciliation = null;
+    const draftRows = /* @__PURE__ */ new Map();
+    const renderProblem = createDraftProblem(problemRoot, workflow, () => {
+      reconciliation = null;
+      restoreEditor();
+    }, notice);
+    function renderBatch(state, unfinished) {
+      renderProblem();
+      const { session, loadFailure, submitting, preferences, displayFailed, legacyFailed, displaying } = workflow;
+      const draft = session?.value.draft, receipt = session?.value.receipt;
+      const frozen = activeReceipt();
+      const workspace = session?.loaded && !draft && (!receipt || ["DONE", "KEPT"].includes(receipt.phase)) && !session.unsaved && !session.failure && !session.conflict && !loadFailure ? "empty" : "work";
+      setProperty(element2("destination-draft-panel").dataset, "quiet", String(!!session?.loaded && !draft && !frozen && !session.unsaved && !session.failure && !session.conflict && !loadFailure));
+      if (element2("destination-draft-panel").dataset.workspace !== workspace) setProperty(element2("destination-draft-panel").dataset, "workspace", workspace);
+      const current2 = draft ? state ? baseline(state) : draft.baseline : void 0;
+      const assessment = draft && current2 ? state ? validateDraftCandidate(draft, current2, state) : assessDraft(draft, current2) : null;
+      let status = !session?.loaded ? session?.loadReason === "INVALID" ? "Atlas couldn\u2019t read your saved edits. Your existing sites are safe." : loadFailure ? "Your saved edits are unavailable. Retry loading them." : "Loading your edits\u2026" : session.conflict ? "Another Atlas window saved a newer draft. Your local work is retained. Explicitly reload the shared draft before continuing." : session.failure ? "Unsaved local work. Keep this page open and retry saving; recovery is not guaranteed." : "";
+      if (!state && draft) status += " Your saved rules are unavailable. Keep this page open.";
+      text2("destination-draft-status", status);
+      if (session?.loaded && view2.reviewOpen && !draft?.changes.length) view2.reviewOpen = false;
+      const { reviewOpen } = view2;
+      setProperty(element2("destination-draft-panel").dataset, "review", String(reviewOpen));
+      text2("draft-review-count", `${draft?.changes.length ?? 0} ${draft?.changes.length === 1 ? "change" : "changes"} prepared`);
+      setProperty(element2("resume-reviewed-edit"), "hidden", !unfinished || !reviewOpen);
+      text2("destination-draft-stale", assessment?.stale.length ? `Your saved sites changed. Review the newer values before applying your edits.` : "");
+      setProperty(element2("destination-draft-stale"), "hidden", !assessment?.stale.length);
+      const conflicts = assessment?.conflicts ?? [], key2 = json2([draft?.changes, conflicts, reviewOpen, reconciliation]);
+      if (key2 !== batchKey) {
+        batchKey = key2;
+        const retained = /* @__PURE__ */ new Set();
+        const rows = (draft?.changes ?? []).map((change) => {
+          retained.add(change.id);
+          let row = draftRows.get(change.id);
+          if (!row) {
+            const node = document.createElement("li");
+            node.className = "draft-item";
+            node.dataset.destinationId = change.id;
+            const content = document.createElement("div"), actions = document.createElement("div");
+            actions.className = "actions";
+            const edit = document.createElement("button");
+            edit.type = "button";
+            edit.className = "secondary compact";
+            edit.dataset.draftAction = "EDIT";
+            edit.addEventListener("click", () => begin(change.id));
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.textContent = "Remove from draft";
+            remove.className = "text-button destructive";
+            remove.dataset.draftAction = "REMOVE";
+            remove.addEventListener("click", () => {
+              if (session?.value.draft) void session.setDraft(unstageDestination(session.value.draft, change.id));
+            });
+            const removeRule = document.createElement("button");
+            removeRule.type = "button";
+            removeRule.textContent = "Stage removal";
+            removeRule.className = "text-button";
+            removeRule.dataset.draftAction = "REMOVE_RULE";
+            removeRule.addEventListener("click", () => void stageRemoval(change.id));
+            actions.append(edit, remove, removeRule);
+            node.append(content, actions);
+            row = { node, content, edit, removeRule, key: "" };
+            draftRows.set(change.id, row);
+          }
+          const lines = destinationChangeSummary(change, draft.baseline.policy, assessment?.candidatePolicy ?? draft.baseline.policy);
+          const shown = reviewOpen ? lines : lines.filter((line, index) => index < 3 || line.startsWith("Domain + all subdomains:") || line.startsWith("Still allowed by another saved scope:"));
+          const errors = conflicts.filter((c) => c.id === change.id), contentKey = json2([shown, errors]);
+          if (row.key !== contentKey) {
+            row.key = contentKey;
+            renderDestinationChange(row.content, change, draft.baseline.policy, assessment?.candidatePolicy ?? draft.baseline.policy);
+            row.content.append(...errors.map((c) => {
+              const p = document.createElement("p");
+              p.textContent = c.message;
+              p.className = "draft-conflict";
+              return p;
+            }));
+          }
+          setProperty(row.edit, "textContent", change.after ? "Edit" : "Restore / edit");
+          setProperty(row.removeRule, "hidden", change.after === null || change.before === null);
+          return row.node;
+        });
+        for (const id of draftRows.keys()) if (!retained.has(id)) draftRows.delete(id);
+        reconcileChildren(element2("destination-draft-items"), rows);
+        element2("destination-draft-conflicts").replaceChildren(...conflicts.map((c) => {
+          const p = document.createElement("p");
+          setProperty(p, "textContent", c.message);
+          return p;
+        }));
+        const preview = reconciliation;
+        const reconciledPolicy = preview ? assessDraft(preview.draft, preview.draft.baseline).candidatePolicy ?? preview.draft.baseline.policy : null;
+        element2("draft-reconciliation-items").replaceChildren(...(preview?.draft.changes ?? []).map((change) => {
+          const li = document.createElement("li");
+          setProperty(li, "textContent", destinationChangeSummary(
+            change,
+            preview.draft.baseline.policy,
+            reconciledPolicy
+          ).join("\n"));
+          return li;
+        }));
+        text2("draft-reconciliation-conflicts", preview?.conflicts.map((c) => `${c.id}: ${c.message}`).join("\n") ?? "");
+      }
+      const locked = submitting || !state || !session?.loaded || !!session?.conflict || !!activeReceipt();
+      for (const button of element2("destination-draft-items").querySelectorAll("[data-draft-action]")) {
+        setProperty(button, "disabled", submitting || !!activeReceipt() || !!session?.conflict || button.dataset.draftAction !== "REMOVE" && !state);
+      }
+      setProperty(element2("draft-reconciliation"), "hidden", reconciliation === null);
+      setProperty(element2("reconcile-destination-draft"), "disabled", locked || !assessment?.stale.length);
+      setProperty(element2("reconcile-destination-draft"), "hidden", !assessment?.stale.length);
+      setProperty(element2("accept-draft-reconciliation"), "disabled", locked || !reconciliation || assessDraft(reconciliation.draft, reconciliation.draft.baseline).conflicts.length > 0 || reconciliation.draft.editor !== null);
+      setProperty(element2("destination-draft-items"), "hidden", !reviewOpen && !conflicts.length);
+      const removal = !!state && !!assessment?.candidatePolicy && isWhitelistRemoval(state.policy, assessment.candidatePolicy);
+      setProperty(element2("submit-destination-draft"), "disabled", locked || !!session?.unsaved || !!session?.failure || !reviewOpen || !assessment?.candidatePolicy || !!assessment.stale.length || !!draft?.editor || !draft?.changes.length || assessment.policyChanged && !removal && state?.vaultState.pendingProposal != null || preferences.pending !== null);
+      text2("submit-destination-draft", removal ? "Apply removal" : assessment?.policyChanged ? "Send to Vault" : "Save details");
+      text2("draft-submit-help", activeReceipt() ? "Review the waiting change in Vault before editing." : state?.vaultState.pendingProposal && !removal ? "Finish or cancel the change already in Vault first." : session?.unsaved || session?.failure ? "Retry saving your edits before continuing." : !state ? "Your saved rules are unavailable. Open Troubleshooting to recover them." : draft?.editor ? "Finish or discard your unfinished edit first." : !reviewOpen && draft?.changes.length ? "Review your changes before applying them." : assessment?.stale.length ? "Review the newer saved changes first." : conflicts.length ? "Resolve the conflicting changes above first." : removal ? "You can apply this removal now." + (state?.vaultState.pendingProposal ? " The change waiting in Vault will need a new review." : "") : assessment?.policyChanged ? `Wait ${vaultWait(state.configuration.vaultTiming.waitMs, 0).replace(" left", "")} in Vault, then confirm here.` : "Names, categories and pins save without waiting.");
+      setProperty(element2("discard-destination-draft"), "disabled", submitting || !draft || !!activeReceipt());
+      setProperty(element2("destination-receipt"), "hidden", !receipt || ["DONE", "KEPT"].includes(receipt.phase));
+      setProperty(element2("destination-draft-panel"), "hidden", !reviewOpen && !assessment?.stale.length && !conflicts.length && !displayFailed && !legacyFailed && !reconciliation && !status.trim() && (!receipt || ["DONE", "KEPT"].includes(receipt.phase)));
+      const receiptPanel = element2("destination-receipt");
+      if (receipt && receiptPanel.dataset.phase !== receipt.phase) {
+        setProperty(receiptPanel.dataset, "phase", receipt.phase);
+        setProperty(receiptPanel, "open", !["DONE", "KEPT"].includes(receipt.phase));
+      }
+      const outcome = receipt && state && !["DONE", "KEPT", "RESOLVED"].includes(receipt.phase) ? receiptOutcome(receipt, state) : null;
+      setProperty(element2("destination-draft-panel").dataset, "pending", String(receipt?.phase === "PROPOSED" && outcome === "WAITING" && !draft && !session?.unsaved && !session?.failure && !session?.conflict && !loadFailure && !displayFailed && !legacyFailed));
+      text2("destination-receipt-status", !receipt ? "" : receipt.phase === "DONE" ? "Changes applied." : receipt.phase === "KEPT" ? "Your saved site details were kept." : receipt.phase === "RESOLVED" ? "The waiting change ended. Restore your edits to review them again." : outcome === "COMMITTED" ? receipt.kind !== "DISPLAY" ? "Access changes are active. Site details still need saving." : "Site details are waiting to be saved." : outcome === "WAITING" ? "Waiting for confirmation in Vault." : "Check the saved change before trying again.");
+      setProperty(element2("check-draft-submission"), "hidden", !receipt || ["DONE", "KEPT", "RESOLVED"].includes(receipt.phase));
+      setProperty(element2("retry-site-save"), "hidden", !legacyFailed && !(receipt?.phase === "APPLYING" || displayFailed));
+      const uncorrelated = receipt?.phase === "PREPARED" && outcome === "UNKNOWN" && state && !state.vaultState.pendingProposal && state.vaultState.nextProposalId > receipt.expectedProposalId;
+      setProperty(element2("restore-submitted-draft"), "hidden", receipt?.phase !== "RESOLVED");
+      setProperty(element2("keep-current-display"), "hidden", receipt?.phase !== "APPLYING" && !uncorrelated);
+      text2("keep-current-display", uncorrelated ? "Discard these local edits" : "Keep saved site details");
+      setProperty(element2("keep-current-display"), "disabled", submitting || !!session?.unsaved || !!session?.failure || !!session?.conflict);
+      setProperty(element2("retry-site-save"), "disabled", submitting || displaying || !state || !!session?.failure || !!session?.conflict);
+      setProperty(element2("check-draft-submission"), "disabled", submitting || !state || !!session?.conflict);
+      const receiptList = element2("destination-receipt-items"), receiptKey = json2(receipt);
+      if (receiptList.dataset.receipt !== receiptKey) {
+        setProperty(receiptList.dataset, "receipt", receiptKey);
+        receiptList.replaceChildren(...(receipt?.draft.changes ?? []).map((change) => {
+          const li = document.createElement("li");
+          setProperty(li, "textContent", destinationChangeSummary(change, receipt.draft.baseline.policy, receipt.candidatePolicy).join("\n"));
+          return li;
+        }));
+      }
+    }
+    element2("continue-destination-editing").addEventListener("click", () => {
+      showView("browse");
+      queueMicrotask(() => page2.focusPending());
+    });
+    element2("resume-reviewed-edit").addEventListener("click", revealEditor);
+    element2("submit-destination-draft").addEventListener("click", () => void workflow.submit());
+    element2("discard-destination-draft").addEventListener("click", () => {
+      if (!workflow.session || workflow.activeReceipt() || workflow.submitting || !window.confirm(uiText.discardDraftQuestion)) return;
+      void workflow.session.setDraft(null).then((saved) => {
+        reconciliation = null;
+        view2.reviewOpen = false;
+        restoreEditor();
+        notice(saved ? uiText.draftDiscarded : uiText.draftDiscardUncertain, saved ? "status" : "uncertain");
+      });
+    });
+    element2("reconcile-destination-draft").addEventListener("click", () => {
+      void (async () => {
+        const draft = workflow.session?.value.draft, state = await workflow.verifiedSnapshot();
+        if (!state || !draft || workflow.session?.value.draft !== draft) {
+          notice("Saved state or the draft changed while checking. Review the current draft before reconciling.", "error");
+          return;
+        }
+        reconciliation = reconcileDraft(draft, workflow.baseline(state));
+        options.changed();
+        notice("Reconciliation preview only. Review current committed values and proposed results, then explicitly accept; no authority changed.");
+      })();
+    });
+    element2("accept-draft-reconciliation").addEventListener("click", () => void (async () => {
+      const reviewed = reconciliation, state = await workflow.verifiedSnapshot();
+      if (!state || !workflow.session || !reviewed || reviewed !== reconciliation) return;
+      const preview = reviewed.draft;
+      if (assessDraft(preview, workflow.baseline(state)).stale.length || assessDraft(preview, workflow.baseline(state)).conflicts.length || preview.editor) {
+        notice("Preview is stale or conflicting. Close the editor, resolve conflicts and review reconciliation again.", "error");
+        return;
+      }
+      if (await workflow.session.setDraft(preview)) {
+        reconciliation = null;
+        view2.reviewOpen = true;
+        notice("Reviewed reconciliation saved against current state. Submission still needs ordinary Vault waiting and confirmation.");
+      }
+    })());
+    element2("retry-site-save").addEventListener("click", () => void workflow.retryDisplay());
+    element2("check-draft-submission").addEventListener("click", () => void workflow.checkSubmission());
+    element2("restore-submitted-draft").addEventListener("click", () => {
+      const receipt = workflow.session?.value.receipt;
+      if (!workflow.session || receipt?.phase !== "RESOLVED" || workflow.session.value.draft) {
+        notice("Finish the current draft before restoring a resolved batch.");
+        return;
+      }
+      void workflow.session.setDraft(receipt.draft);
+      notice("Resolved batch restored as editable work. Review stale baselines; a revised proposal requires a full new wait.");
+    });
+    element2("keep-current-display").addEventListener("click", () => void workflow.keepCurrentDisplay());
+    return { render: renderBatch, clear: () => draftRows.clear() };
+  }
+
+  // src/ui/presentation/presentation-storage.ts
+  function savePresentation(source, key2, value) {
+    let storage;
+    try {
+      storage = typeof source === "function" ? source() : source;
+    } catch {
+      return "UNCERTAIN";
+    }
+    let before;
+    try {
+      before = storage.getItem(key2);
+    } catch {
+    }
+    try {
+      storage.setItem(key2, value);
+      return "SAVED";
+    } catch {
+      try {
+        const after = storage.getItem(key2);
+        if (after === value) return "SAVED";
+        return before !== void 0 && after === before ? "FAILED" : "UNCERTAIN";
+      } catch {
+        return "UNCERTAIN";
+      }
+    }
+  }
+
+  // src/ui/pages/sites/site-workflow.ts
+  var json = JSON.stringify;
+  function createSiteWorkflow(options, view2) {
+    const { notice, restoreEditor } = view2;
     const newId = options.newId ?? (() => crypto.randomUUID()), owner = newId();
     let preferences = emptyDestinationPreferences(), preferencesAvailable = true, session = null;
     preferences = readPreferences();
     let loadFailure = false, submitting = false, displayFailed = false, legacyFailed = false, disposed2 = false;
-    let pinSaving = false;
-    let stagingValue = null;
-    const savingForm = () => stagingValue !== null && stagingValue === session?.value;
-    let refreshing = null;
-    let displaying = null;
-    let entriesKey = "", savedEntries = [];
-    let savedOutcomes = /* @__PURE__ */ new Map();
+    let refreshing = null, displaying = null;
     let lastPresentationSave = "SAVED";
-    const position = options.position ?? emptySitesPosition();
-    let selection = typeof options.initialSelection === "string" ? options.initialSelection : position.selection, listKey = "", detailKey = "", batchKey = "";
-    let detailVisible = options.initialView === "detail";
-    let infoOnly = false, returnToReview = false;
-    const actions = directoryActions(element("directory-actions"));
-    let iconTarget = null;
-    const draftRows = /* @__PURE__ */ new Map();
-    const siteRows = /* @__PURE__ */ new Map();
-    let restoredList = false;
-    let directory = directoryView(options.initialDirectory), searchFocused = false, suggestionKey = "";
-    const categoryNodes = /* @__PURE__ */ new Map();
-    const dialog = element("sites-editor");
-    function chooseDirectory(value, record = true) {
-      if (directory === directoryView(value) && !searchFocused) return;
-      directory = directoryView(value);
-      searchFocused = false;
-      element("sites-list").scrollTop = 0;
-      if (record) options.directoryChanged?.();
-      options.changed();
-    }
-    function chooseCategory(key2) {
-      const next = "category:" + key2;
-      chooseDirectory(next);
-      queueMicrotask(() => {
-        if (directory === next && !element("sites-section").hidden) element("sites-directory-title").focus({ preventScroll: true });
-      });
-    }
-    let dialogOpener = null;
-    function syncDialog() {
-      const open = detailVisible && !!(selection || session?.value.draft?.editor || savingForm()) && !reviewOpen && !element("sites-section").hidden && !element("sites-workspace").hidden;
-      setAttribute(dialog, "aria-labelledby", !infoOnly && (session?.value.draft?.editor || savingForm()) ? "site-draft-title" : "site-detail-title");
-      if (open && !dialog.open) {
-        dialogOpener = document.activeElement;
-        dialog.showModal?.();
-      }
-      if (!open && dialog.open) dialog.close();
-    }
-    async function keepEdit() {
-      if (savingForm()) return;
-      if (infoOnly || !session?.value.draft?.editor) {
-        closeDetails();
-        return;
-      }
-      await session.idle();
-      if (disposed2 || !detailVisible) return;
-      if (session.unsaved || session.failure || session.conflict) {
-        closeDetails();
-        notice("Your edits are in this window. Keep it open and resolve the saving problem.", "uncertain");
-        return;
-      }
-      if (!meaningfulEditor() && !await clearIdleEditor()) return;
-      closeDetails();
-    }
-    async function clearIdleEditor() {
-      const draft = session?.value.draft;
-      if (!session || !draft?.editor || meaningfulEditor()) return false;
-      const save = session.setDraft(draft.changes.length ? { ...draft, editor: null } : null);
-      const published = session.value;
-      if (!await save || published !== session.value) return false;
-      restoreEditor();
-      return true;
-    }
-    function closeDetails() {
-      const opener = dialogOpener;
-      showView(returnToReview ? "review" : "browse");
-      returnToReview = false;
-      syncDialog();
-      queueMicrotask(() => {
-        if (element("sites-section").hidden || element("sites-workspace").hidden) return;
-        if (opener?.isConnected && opener !== document.body && opener.getClientRects().length) opener.focus({ preventScroll: true });
-        else focusSelection();
-      });
-    }
-    setProperty(input("sites-search"), "value", position.search);
-    setProperty(element("sites-filter"), "value", position.filter);
-    const navigation2 = () => ({
-      selection,
-      search: input("sites-search").value,
-      filter: element("sites-filter").value,
-      scroll: element("sites-list").scrollTop ?? 0
-    });
-    const remember = () => options.positionChanged?.(navigation2());
-    function focusSelection() {
-      if (reviewOpen) {
-        element("draft-review-title").focus({ preventScroll: true });
-        return;
-      }
-      if (detailVisible && !reviewOpen) {
-        (element("site-draft").hidden ? element("site-detail") : input("site-hostname")).focus({ preventScroll: true });
-        return;
-      }
-      const row = [...element("sites-list").querySelectorAll(".site-row")].find((r) => r.dataset.destinationId === selection);
-      (directory !== null && row ? row : input("sites-search")).focus({ preventScroll: true });
-    }
-    let lastController = null;
-    let reconciliation = null, reviewOpen = options.initialView === "review";
-    function showView(next, rememberView = true) {
-      reviewOpen = next === "review";
-      detailVisible = next === "detail";
-      if (rememberView) options.viewChanged?.(next, selection);
-      options.changed();
-    }
     const drafts = options.drafts ?? openDraftRepository();
     const initialized = drafts.then(async (repository) => {
       if (disposed2) {
@@ -7365,7 +8616,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       }
       session = new DestinationWorkspaceSession(repository, options.changed);
       loadFailure = !await session.load();
-      if (detailVisible && !session.value.draft?.editor) infoOnly = true;
+      view2.loaded();
       restoreEditor();
       options.changed();
     }).catch(() => {
@@ -7382,11 +8633,6 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
         return preferences;
       }
     }
-    function notice(message, tone = "status") {
-      if (disposed2) return;
-      renderFeedback(element("site-save-feedback"), { message, tone });
-      options.feedback(message, tone);
-    }
     const snapshot = () => options.controller()?.status === "READY" ? options.controller()?.snapshot : null;
     const verifiedSnapshot = async () => {
       if (!options.verify) return snapshot();
@@ -7398,186 +8644,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       }
     };
     const baseline = (state) => draftBaseline(state, preferences, options.pins());
-    const entries2 = () => {
-      const policy = (options.controller()?.snapshot ? options.controller() : lastController)?.snapshot?.policy;
-      const key2 = json([policy, preferences.destinations, options.pins()]);
-      if (key2 !== entriesKey) {
-        entriesKey = key2;
-        savedEntries = policy ? policyDestinationIndex(policy, preferences.destinations, options.pins()) : [];
-        const hosts = [...new Set(savedEntries.flatMap((entry) => entry.hostnames))];
-        const decisions = evaluateMany(hosts, policy);
-        savedOutcomes = new Map(hosts.map((host2, index) => [host2, decisions[index].outcome]));
-      }
-      return savedEntries;
-    };
-    const classification2 = (entry) => {
-      const outcomes = new Set(entry.hostnames.map((hostname2) => savedOutcomes.get(hostname2)));
-      return outcomes.size > 1 ? "MIXED" : outcomes.has("DENY") ? "BLACKLIST" : outcomes.has("ALLOW") ? "WHITELIST" : "GREYLIST";
-    };
-    const editorControls = initializeDestinationEditor({
-      editor: () => session?.value.draft?.editor,
-      policy: () => session?.value.draft?.baseline.policy,
-      live: () => !disposed2,
-      hasOtherEdits: () => {
-        const draft = session?.value.draft;
-        return draft?.changes.some((change) => change.id !== draft.editor?.id) ?? false;
-      }
-    });
-    const { read: currentEditor, restore: restoreEditor, scope, clearError: clearFieldError } = editorControls;
     const activeReceipt = () => session?.value.receipt && !["DONE", "KEPT", "RESOLVED"].includes(session.value.receipt.phase) ? session.value.receipt : null;
-    function persistEditor(event) {
-      if (!session?.value.draft || submitting || activeReceipt() || session.conflict) return;
-      clearFieldError();
-      const website = input("site-hostname");
-      if (event?.target === website) {
-        const pastedLink = /^https?:\/\//i.test(website.value) && editorHostname(website.value);
-        if (pastedLink) text("site-address-note", `Applies to all pages and ports on ${pastedLink}.`);
-        setProperty(element("site-address-note"), "hidden", !pastedLink);
-      }
-      if (event?.target === website && /^https?:\/\//i.test(website.value) && (event.type === "change" || event.inputType !== "insertText")) {
-        const hostname2 = editorHostname(website.value);
-        if (hostname2) setProperty(website, "value", hostname2);
-      }
-      scope();
-      const editor = currentEditor();
-      if (!editor) return;
-      editorControls.remember(editor);
-      session.setEditor(editor);
-    }
-    function initialEditor(draft, id) {
-      const item = id ? draft.changes.find((c) => c.id === id)?.after ?? draft.baseline.entries.find((e) => e.metadata.id === id) : null;
-      const counterpart = commonWwwCounterpart(item?.metadata.primaryHostname ?? "");
-      return {
-        id: item?.metadata.id ?? null,
-        name: item?.metadata.label ?? "",
-        hostname: item?.metadata.primaryHostname ?? "",
-        category: item?.metadata.category ?? "Your destinations",
-        access: item?.classification ?? "WHITELIST",
-        www: item?.metadata.hostnames.includes(counterpart ?? "") ?? false,
-        extra: item?.metadata.hostnames.filter((h) => h !== item.metadata.primaryHostname && h !== counterpart).join(", ") ?? "",
-        pinned: item?.pinned ?? false,
-        ...item?.includeSubdomains ? { includeSubdomains: true } : {}
-      };
-    }
-    function meaningfulEditor() {
-      const draft = session?.value.draft, editor = draft?.editor;
-      if (!draft || !editor) return false;
-      const initial = initialEditor(draft, editor.id ?? void 0);
-      const category = editor.category.trim() || (!editor.id ? initial.category : "");
-      return editor.name.trim() !== initial.name || editor.hostname.trim() !== initial.hostname || category !== initial.category || editor.extra.trim() !== initial.extra || editor.access !== initial.access || editor.www !== initial.www || editor.pinned !== initial.pinned || !!editor.includeSubdomains !== !!initial.includeSubdomains;
-    }
-    function begin(id) {
-      const state = options.controller()?.snapshot;
-      if (!state || !options.canEdit() || !session?.loaded || submitting || activeReceipt() || session.conflict) return;
-      const draft = session.value.draft ?? newDestinationDraft(newId(), baseline(state));
-      if (id && !draft.changes.some((change) => change.id === id) && !draft.baseline.entries.some((entry) => entry.metadata.id === id)) {
-        notice("This site was added after your draft baseline. Review and reconcile the stale draft before editing its new terms. Your current work is preserved.");
-        element("reconcile-destination-draft").focus();
-        return;
-      }
-      if (draft.editor) {
-        if (draft.editor.id === (id ?? null)) {
-          revealEditor();
-          return;
-        }
-        if (meaningfulEditor()) {
-          notice("Review or discard your unfinished edit before editing another site.");
-          revealEditor();
-          return;
-        }
-      }
-      setProperty(element("site-address-note"), "hidden", true);
-      const initial = initialEditor(draft, id);
-      const noMatches = !entries2().some((entry) => matchesSite(entry, input("sites-search").value));
-      const editor = !id && noMatches ? { ...initial, ...siteSearchPrefill(element("sites-search").value) } : initial;
-      void session.setDraft({ ...draft, editor });
-      restoreEditor();
-      revealEditor();
-      notice("");
-    }
-    function revealEditor() {
-      if (!detailVisible) returnToReview = reviewOpen;
-      infoOnly = false;
-      setProperty(element("site-draft"), "hidden", false);
-      showView("detail");
-      const expectedFocus = document.activeElement;
-      queueMicrotask(() => {
-        if (!detailVisible || reviewOpen || !session?.value.draft?.editor || document.activeElement !== expectedFocus || !element("site-field-error").hidden) return;
-        const panel = element("site-draft"), top = panel.getBoundingClientRect?.().top ?? 0;
-        if (top < 0 || top > window.innerHeight - 80) panel.scrollIntoView?.({ block: "start" });
-        input("site-hostname").focus({ preventScroll: true });
-      });
-    }
-    async function stage(immediateDisplay = false) {
-      const state = options.controller()?.snapshot ?? lastController?.snapshot, editor = currentEditor(), draft = session?.value.draft;
-      if (!state || !editor || !draft || !session || submitting || session.conflict || activeReceipt()) return;
-      const hosts = explicitDestinationHosts(editor.hostname.trim(), commonWwwCounterpart(editor.hostname) !== null && editor.www, editor.extra);
-      const name = editor.name.trim() || (editor.id === null ? hosts?.[0]?.slice(0, 100) ?? "" : "");
-      const invalid = editor.id !== null && !name || name.length > 100 ? "site-name" : !explicitDestinationHosts(editor.hostname.trim(), false, "") || editor.includeSubdomains && editor.access === "WHITELIST" && !canUseSubdomainScope(editor.hostname) ? "site-hostname" : !hosts ? "site-extra" : !editor.category.trim() || editor.category.trim().length > 64 ? "site-category" : null;
-      if (invalid !== null || !hosts) {
-        const messages = {
-          "site-name": "Enter a site name of 1\u2013100 characters.",
-          "site-hostname": "Enter a website such as example.com or paste an HTTP(S) link without sign-in details.",
-          "site-extra": "Enter valid additional exact hostnames, separated by commas. URLs and wildcards are unsupported.",
-          "site-category": "Enter a category of 1\u201364 characters."
-        };
-        const field = input(invalid ?? "site-hostname");
-        setAttribute(field, "aria-invalid", "true");
-        const message = invalid === "site-hostname" && editor.includeSubdomains && editor.access === "WHITELIST" && !canUseSubdomainScope(editor.hostname) ? "For all-subdomain access, enter a registered hostname or one of its subdomains. Public and private suffixes cannot be allowed as a whole." : messages[invalid ?? "site-hostname"];
-        renderFeedback(element("site-field-error"), { message, tone: "error" });
-        const disclosure = field.closest("details");
-        if (disclosure) disclosure.open = true;
-        field.closest("label")?.after?.(element("site-field-error"));
-        field.focus();
-        return;
-      }
-      const suggestions = categorySuggestions(preferences.destinations.map((d) => d.category), draft.changes.flatMap((c) => c.after ? [c.after.metadata.category] : []));
-      const id = editor.id ?? `host:${hosts[0]}`;
-      const after = {
-        metadata: { id, label: name, category: canonicalCategory(editor.category, suggestions), primaryHostname: hosts[0], hostnames: hosts },
-        classification: editor.access,
-        pinned: input("site-pin").disabled ? false : editor.pinned,
-        ...editor.includeSubdomains && editor.access !== "BLACKLIST" ? { includeSubdomains: true } : {}
-      };
-      const staged = stageDestination(draft, id, after);
-      immediateDisplay = immediateDisplay && staged.changes.every((change) => change.id === id) && !assessDraft(staged, baseline(state)).policyChanged;
-      const saving = session.setDraft(staged), published = session.value;
-      stagingValue = published;
-      const saved = await saving;
-      if (stagingValue === published) stagingValue = null;
-      if (!saved) {
-        if (session.value === published) {
-          session.value = { ...session.value, draft: { ...staged, editor } };
-          editorControls.remember(editor);
-        }
-        notice("Your edits could not be saved. Keep this page open and retry.", session.conflict ? "error" : "uncertain");
-        options.changed();
-        return;
-      }
-      if (published !== session.value) return;
-      restoreEditor();
-      closeDetails();
-      notice("");
-      if (immediateDisplay) {
-        reviewOpen = true;
-        await submit();
-      }
-    }
-    async function stageRemoval(id) {
-      const state = options.controller()?.snapshot;
-      if (!state || !session?.loaded || submitting || activeReceipt() || session.conflict) return;
-      if (session.value.draft?.editor) {
-        if (meaningfulEditor()) {
-          revealEditor();
-          notice("Finish or discard this edit before removing a site.");
-          return;
-        }
-        if (!await clearIdleEditor()) return;
-      }
-      const draft = session.value.draft ?? newDestinationDraft(newId(), baseline(state));
-      const saved = await session.setDraft(stageDestination(draft, id, null));
-      notice(saved ? "" : "The removal could not be saved. Keep this page open and retry.", saved ? "status" : "uncertain");
-    }
     async function submit() {
       if (submitting || !session?.loaded) return;
       await session.idle();
@@ -7588,7 +8655,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
         notice("Atlas couldn\u2019t check your saved sites. Recover your rules in Troubleshooting, then review your edits again.", "error");
         return;
       }
-      if (!options.canEdit() || !preferencesAvailable || !reviewOpen || !draft || draft.editor || !draft.changes.length || session.unsaved || session.failure || session.conflict || activeReceipt()) {
+      if (!options.canEdit() || !preferencesAvailable || !view2.reviewOpen() || !draft || draft.editor || !draft.changes.length || session.unsaved || session.failure || session.conflict || activeReceipt()) {
         notice("Finish saving your edits and resolve any conflicting changes before continuing.", "error");
         return;
       }
@@ -7789,11 +8856,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       restoreEditor();
       options.changed();
       notice(receipt.kind === "REMOVAL" ? "Allowed sites removals applied without a cooldown. Display details and pins are saved." : receipt.kind === "POLICY" ? "Complete batch policy committed. Accompanying display details and pins are saved." : "Display details and pins saved. Exact access rules are unchanged.", "success");
-      if (receipt.kind !== "POLICY" && !element("sites-section").hidden && !session.value.draft?.editor) {
-        reviewOpen = false;
-        options.changed();
-        queueMicrotask(focusSelection);
-      }
+      if (receipt.kind !== "POLICY" && !session.value.draft?.editor) view2.displayApplied();
     }
     let legacyApplying = false;
     async function legacyDisplay() {
@@ -7815,179 +8878,12 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
         legacyApplying = false;
       }
     }
-    function renderFrozenReview() {
-      const state = options.controller()?.snapshot, receipt = session?.value.receipt;
-      const matched = receipt?.kind === "POLICY" && state?.vaultState.pendingProposal && (receipt.proposalId ?? receipt.expectedProposalId) === state.vaultState.pendingProposal.id && samePolicy3(receipt.candidatePolicy, state.vaultState.pendingProposal.candidatePolicy);
-      const panel = element("vault-destination-review");
-      setProperty(panel, "hidden", !matched);
-      if (matched) setProperty(element("vault-changes"), "hidden", true);
-      const key2 = matched ? json(receipt) : "";
-      if (panel.dataset.review === key2) return;
-      setProperty(panel.dataset, "review", key2);
-      element("vault-destination-items").replaceChildren(...(matched ? receipt.draft.changes : []).map((change) => {
-        const li = document.createElement("li");
-        renderDestinationChange(li, change, receipt.draft.baseline.policy, receipt.candidatePolicy);
-        return li;
-      }));
-    }
-    function renderBatch(state) {
-      const draft = session?.value.draft, receipt = session?.value.receipt;
-      const frozen = activeReceipt();
-      const workspace = session?.loaded && !draft && (!receipt || ["DONE", "KEPT"].includes(receipt.phase)) && !session.unsaved && !session.failure && !session.conflict && !loadFailure ? "empty" : "work";
-      setProperty(element("destination-draft-panel").dataset, "quiet", String(!!session?.loaded && !draft && !frozen && !session.unsaved && !session.failure && !session.conflict && !loadFailure));
-      if (element("destination-draft-panel").dataset.workspace !== workspace) setProperty(element("destination-draft-panel").dataset, "workspace", workspace);
-      const current2 = draft ? state ? baseline(state) : draft.baseline : void 0;
-      const assessment = draft && current2 ? state ? validateDraftCandidate(draft, current2, state) : assessDraft(draft, current2) : null;
-      let status = !session?.loaded ? session?.loadReason === "INVALID" ? "Atlas couldn\u2019t read your saved edits. Your existing sites are safe." : loadFailure ? "Your saved edits are unavailable. Retry loading them." : "Loading your edits\u2026" : session.conflict ? "Another Atlas window saved a newer draft. Your local work is retained. Explicitly reload the shared draft before continuing." : session.failure ? "Unsaved local work. Keep this page open and retry saving; recovery is not guaranteed." : "";
-      if (!state && draft) status += " Your saved rules are unavailable. Keep this page open.";
-      text("destination-draft-status", status);
-      const problem = !!loadFailure || !!session?.failure || !!session?.conflict;
-      setProperty(element("draft-problem"), "hidden", !problem);
-      text("draft-problem-title", session?.conflict ? "A newer draft exists in another Atlas page" : !session?.loaded ? "Your saved draft could not be loaded" : session.failure === "UNCERTAIN" ? "Your draft save could not be verified" : "Your draft could not be saved");
-      text("draft-problem-copy", session?.conflict ? "Your edits remain in this page. Loading the newer shared draft will ask before replacing them." : !session?.loaded ? "Existing saved data has not been replaced. Retry loading before preparing or submitting changes." : session.failure === "UNCERTAIN" ? "Your entered values remain in this page. The saved outcome is uncertain. Keep this page open and retry verification before submitting or closing." : "Your entered values remain in this page. Keep it open and retry saving before submitting or closing.");
-      text("draft-problem-detail", session?.conflict ? "DRAFT_CONFLICT" : session?.loadReason ?? session?.failure ?? (loadFailure ? "DRAFT_STORAGE_UNAVAILABLE" : ""));
-      if (session?.loaded && reviewOpen && !draft?.changes.length) reviewOpen = false;
-      setProperty(element("destination-draft-panel").dataset, "review", String(reviewOpen));
-      setProperty(element("sites-section").dataset, "view", reviewOpen ? "review" : detailVisible ? "detail" : "browse");
-      syncDialog();
-      text("draft-review-count", `${draft?.changes.length ?? 0} ${draft?.changes.length === 1 ? "change" : "changes"} prepared`);
-      const unfinished = meaningfulEditor();
-      setProperty(element("resume-destination-editor"), "hidden", !unfinished || detailVisible || reviewOpen);
-      setProperty(element("resume-reviewed-edit"), "hidden", !unfinished || !reviewOpen);
-      setProperty(element("cancel-site-draft"), "hidden", !unfinished);
-      text("destination-draft-stale", assessment?.stale.length ? `Your saved sites changed. Review the newer values before applying your edits.` : "");
-      setProperty(element("destination-draft-stale"), "hidden", !assessment?.stale.length);
-      const conflicts = assessment?.conflicts ?? [], key2 = json([draft?.changes, conflicts, reviewOpen, reconciliation]);
-      if (key2 !== batchKey) {
-        batchKey = key2;
-        const retained = /* @__PURE__ */ new Set();
-        const rows = (draft?.changes ?? []).map((change) => {
-          retained.add(change.id);
-          let row = draftRows.get(change.id);
-          if (!row) {
-            const node = document.createElement("li");
-            node.className = "draft-item";
-            node.dataset.destinationId = change.id;
-            const content = document.createElement("div"), actions2 = document.createElement("div");
-            actions2.className = "actions";
-            const edit = document.createElement("button");
-            edit.type = "button";
-            edit.className = "secondary compact";
-            edit.dataset.draftAction = "EDIT";
-            edit.addEventListener("click", () => begin(change.id));
-            const remove = document.createElement("button");
-            remove.type = "button";
-            remove.textContent = "Remove from draft";
-            remove.className = "text-button destructive";
-            remove.dataset.draftAction = "REMOVE";
-            remove.addEventListener("click", () => {
-              if (session?.value.draft) void session.setDraft(unstageDestination(session.value.draft, change.id));
-            });
-            const removeRule = document.createElement("button");
-            removeRule.type = "button";
-            removeRule.textContent = "Stage removal";
-            removeRule.className = "text-button";
-            removeRule.dataset.draftAction = "REMOVE_RULE";
-            removeRule.addEventListener("click", () => void stageRemoval(change.id));
-            actions2.append(edit, remove, removeRule);
-            node.append(content, actions2);
-            row = { node, content, edit, removeRule, key: "" };
-            draftRows.set(change.id, row);
-          }
-          const lines = destinationChangeSummary(change, draft.baseline.policy, assessment?.candidatePolicy ?? draft.baseline.policy);
-          const shown = reviewOpen ? lines : lines.filter((line, index) => index < 3 || line.startsWith("Domain + all subdomains:") || line.startsWith("Still allowed by another saved scope:"));
-          const errors = conflicts.filter((c) => c.id === change.id), contentKey = json([shown, errors]);
-          if (row.key !== contentKey) {
-            row.key = contentKey;
-            renderDestinationChange(row.content, change, draft.baseline.policy, assessment?.candidatePolicy ?? draft.baseline.policy);
-            row.content.append(...errors.map((c) => {
-              const p = document.createElement("p");
-              p.textContent = c.message;
-              p.className = "draft-conflict";
-              return p;
-            }));
-          }
-          setProperty(row.edit, "textContent", change.after ? "Edit" : "Restore / edit");
-          setProperty(row.removeRule, "hidden", change.after === null || change.before === null);
-          return row.node;
-        });
-        for (const id of draftRows.keys()) if (!retained.has(id)) draftRows.delete(id);
-        reconcileChildren(element("destination-draft-items"), rows);
-        element("destination-draft-conflicts").replaceChildren(...conflicts.map((c) => {
-          const p = document.createElement("p");
-          setProperty(p, "textContent", c.message);
-          return p;
-        }));
-        const preview = reconciliation;
-        const reconciledPolicy = preview ? assessDraft(preview.draft, preview.draft.baseline).candidatePolicy ?? preview.draft.baseline.policy : null;
-        element("draft-reconciliation-items").replaceChildren(...(preview?.draft.changes ?? []).map((change) => {
-          const li = document.createElement("li");
-          setProperty(li, "textContent", destinationChangeSummary(
-            change,
-            preview.draft.baseline.policy,
-            reconciledPolicy
-          ).join("\n"));
-          return li;
-        }));
-        text("draft-reconciliation-conflicts", preview?.conflicts.map((c) => `${c.id}: ${c.message}`).join("\n") ?? "");
-      }
-      const locked = submitting || !state || !session?.loaded || !!session?.conflict || !!activeReceipt();
-      for (const button of element("destination-draft-items").querySelectorAll("[data-draft-action]")) {
-        setProperty(button, "disabled", submitting || !!activeReceipt() || !!session?.conflict || button.dataset.draftAction !== "REMOVE" && !state);
-      }
-      setProperty(element("draft-reconciliation"), "hidden", reconciliation === null);
-      setProperty(element("reconcile-destination-draft"), "disabled", locked || !assessment?.stale.length);
-      setProperty(element("reconcile-destination-draft"), "hidden", !assessment?.stale.length);
-      setProperty(element("accept-draft-reconciliation"), "disabled", locked || !reconciliation || assessDraft(reconciliation.draft, reconciliation.draft.baseline).conflicts.length > 0 || reconciliation.draft.editor !== null);
-      setProperty(element("review-destination-draft"), "disabled", !draft?.changes.length);
-      setProperty(element("review-destination-draft"), "hidden", !draft?.changes.length || reviewOpen);
-      setAttribute(element("review-destination-draft"), "aria-expanded", String(reviewOpen));
-      setProperty(element("destination-draft-items"), "hidden", !reviewOpen && !conflicts.length);
-      text("review-destination-draft", `${draft?.changes.length ?? 0} ${draft?.changes.length === 1 ? "change" : "changes"} to review`);
-      const removal = !!state && !!assessment?.candidatePolicy && isWhitelistRemoval(state.policy, assessment.candidatePolicy);
-      setProperty(element("submit-destination-draft"), "disabled", locked || !!session?.unsaved || !!session?.failure || !reviewOpen || !assessment?.candidatePolicy || !!assessment.stale.length || !!draft?.editor || !draft?.changes.length || assessment.policyChanged && !removal && state?.vaultState.pendingProposal != null || preferences.pending !== null);
-      text("submit-destination-draft", removal ? "Apply removal" : assessment?.policyChanged ? "Send to Vault" : "Save details");
-      text("draft-submit-help", activeReceipt() ? "Review the waiting change in Vault before editing." : state?.vaultState.pendingProposal && !removal ? "Finish or cancel the change already in Vault first." : session?.unsaved || session?.failure ? "Retry saving your edits before continuing." : !state ? "Your saved rules are unavailable. Open Troubleshooting to recover them." : draft?.editor ? "Finish or discard your unfinished edit first." : !reviewOpen && draft?.changes.length ? "Review your changes before applying them." : assessment?.stale.length ? "Review the newer saved changes first." : conflicts.length ? "Resolve the conflicting changes above first." : removal ? "You can apply this removal now." + (state?.vaultState.pendingProposal ? " The change waiting in Vault will need a new review." : "") : assessment?.policyChanged ? `Wait ${vaultWait(state.configuration.vaultTiming.waitMs, 0).replace(" left", "")} in Vault, then confirm here.` : "Names, categories and pins save without waiting.");
-      setProperty(element("retry-destination-draft"), "hidden", !loadFailure && !session?.unsaved && !session?.failure);
-      setProperty(element("discard-damaged-draft"), "hidden", session?.loadReason !== "INVALID");
-      setProperty(element("reload-shared-draft"), "hidden", !session?.conflict);
-      setProperty(element("discard-destination-draft"), "disabled", submitting || !draft || !!activeReceipt());
-      setProperty(element("destination-receipt"), "hidden", !receipt || ["DONE", "KEPT"].includes(receipt.phase));
-      setProperty(element("destination-draft-panel"), "hidden", !reviewOpen && !assessment?.stale.length && !conflicts.length && !displayFailed && !legacyFailed && !reconciliation && !status.trim() && (!receipt || ["DONE", "KEPT"].includes(receipt.phase)));
-      const receiptPanel = element("destination-receipt");
-      if (receipt && receiptPanel.dataset.phase !== receipt.phase) {
-        setProperty(receiptPanel.dataset, "phase", receipt.phase);
-        setProperty(receiptPanel, "open", !["DONE", "KEPT"].includes(receipt.phase));
-      }
-      const outcome = receipt && state && !["DONE", "KEPT", "RESOLVED"].includes(receipt.phase) ? receiptOutcome(receipt, state) : null;
-      setProperty(element("destination-draft-panel").dataset, "pending", String(receipt?.phase === "PROPOSED" && outcome === "WAITING" && !draft && !session?.unsaved && !session?.failure && !session?.conflict && !loadFailure && !displayFailed && !legacyFailed));
-      text("destination-receipt-status", !receipt ? "" : receipt.phase === "DONE" ? "Changes applied." : receipt.phase === "KEPT" ? "Your saved site details were kept." : receipt.phase === "RESOLVED" ? "The waiting change ended. Restore your edits to review them again." : outcome === "COMMITTED" ? receipt.kind !== "DISPLAY" ? "Access changes are active. Site details still need saving." : "Site details are waiting to be saved." : outcome === "WAITING" ? "Waiting for confirmation in Vault." : "Check the saved change before trying again.");
-      setProperty(element("check-draft-submission"), "hidden", !receipt || ["DONE", "KEPT", "RESOLVED"].includes(receipt.phase));
-      setProperty(element("retry-site-save"), "hidden", !legacyFailed && !(receipt?.phase === "APPLYING" || displayFailed));
-      const uncorrelated = receipt?.phase === "PREPARED" && outcome === "UNKNOWN" && state && !state.vaultState.pendingProposal && state.vaultState.nextProposalId > receipt.expectedProposalId;
-      setProperty(element("restore-submitted-draft"), "hidden", receipt?.phase !== "RESOLVED");
-      setProperty(element("keep-current-display"), "hidden", receipt?.phase !== "APPLYING" && !uncorrelated);
-      text("keep-current-display", uncorrelated ? "Discard these local edits" : "Keep saved site details");
-      setProperty(element("keep-current-display"), "disabled", submitting || !!session?.unsaved || !!session?.failure || !!session?.conflict);
-      setProperty(element("retry-site-save"), "disabled", submitting || displaying !== null || !state || !!session?.failure || !!session?.conflict);
-      setProperty(element("check-draft-submission"), "disabled", submitting || !state || !!session?.conflict);
-      renderFrozenReview();
-      const receiptList = element("destination-receipt-items"), receiptKey = json(receipt);
-      if (receiptList.dataset.receipt !== receiptKey) {
-        setProperty(receiptList.dataset, "receipt", receiptKey);
-        receiptList.replaceChildren(...(receipt?.draft.changes ?? []).map((change) => {
-          const li = document.createElement("li");
-          setProperty(li, "textContent", destinationChangeSummary(change, receipt.draft.baseline.policy, receipt.candidatePolicy).join("\n"));
-          return li;
-        }));
-      }
-    }
     function refresh() {
       if (refreshing) return refreshing;
       if (disposed2 || !session?.loaded || submitting) return Promise.resolve();
       refreshing = session.refresh().then(async () => {
         if (disposed2) return;
-        if (!savingForm()) restoreEditor();
+        if (!view2.savingForm()) restoreEditor();
         const receipt = activeReceipt(), current2 = snapshot();
         if (receipt && current2 && !session.unsaved && !session.failure && !session.conflict) {
           const outcome = receiptOutcome(receipt, current2);
@@ -7999,308 +8895,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       });
       return refreshing;
     }
-    function inspect(id) {
-      const tone = element("site-save-feedback").dataset.tone;
-      if (tone !== "error" && tone !== "uncertain") notice("");
-      infoOnly = true;
-      returnToReview = false;
-      selection = id;
-      detailKey = "";
-      remember();
-      showView("detail");
-      const expectedFocus = document.activeElement;
-      queueMicrotask(() => {
-        if (detailVisible && !reviewOpen && document.activeElement === expectedFocus && element("site-field-error").hidden) (element("site-draft").hidden ? element("site-detail") : input("site-hostname")).focus({ preventScroll: true });
-      });
-    }
-    function siteItem(button, id, label) {
-      return actions.item(button, label, () => {
-        iconTarget = null;
-        selection = id;
-        render2(options.canEdit());
-      });
-    }
-    function categoryItem(button, key2, label) {
-      return actions.item(button, label, (source) => {
-        iconTarget = { key: key2, source };
-        render2(options.canEdit());
-      });
-    }
-    function renderSuggestions(matches2, categories, query, ready) {
-      const panel = element("sites-search-results");
-      const matchingCategories = query ? categories.filter((c) => query.toLowerCase().split(/\s+/).every((w) => c.label.toLowerCase().includes(w))) : [];
-      const key2 = json([query, matches2, matchingCategories, ready]);
-      if (key2 !== suggestionKey) {
-        suggestionKey = key2;
-        const nodes = [];
-        const button = (label, action, wrap) => {
-          const node = document.createElement("button");
-          node.type = "button";
-          node.textContent = label;
-          node.addEventListener("click", action);
-          node.disabled = !ready;
-          node.className = "directory-result";
-          nodes.push(wrap ? wrap(node) : node);
-        };
-        for (const category of matchingCategories) button(`${category.label} \xB7 ${category.count} sites`, () => {
-          input("sites-search").value = "";
-          chooseCategory(category.key);
-          remember();
-        }, (node) => categoryItem(node, category.key, category.label));
-        for (const entry of matches2.slice(0, 12)) button(`${entry.label} \xB7 ${entry.hostname}`, () => openSite(destinationId(entry)), (node) => siteItem(node, destinationId(entry), entry.label));
-        if (matches2.length) button(`View all ${matches2.length} results`, () => chooseDirectory("all"));
-        else {
-          const message = document.createElement("p");
-          message.className = "note";
-          message.textContent = ready ? "No matching sites. Add a site to prepare new access rules." : "Sites cannot be verified right now.";
-          nodes.push(message);
-        }
-        reconcileChildren(panel, nodes);
-      }
-      setProperty(panel, "hidden", !searchFocused || !query);
-      setAttribute(input("sites-search"), "aria-expanded", String(searchFocused && !!query));
-    }
-    function render2(ready) {
-      if (disposed2) return;
-      const controller = options.controller();
-      if (controller?.status === "READY" && controller.snapshot) lastController = controller;
-      const display = controller?.snapshot ?? lastController?.snapshot;
-      const presentationState = hasCommittedCollection(controller) ? controller.snapshot : null;
-      legacyDisplay();
-      if (element("sites-section").hidden) {
-        renderBatch(presentationState ?? null);
-        return;
-      }
-      const all = entries2(), query = input("sites-search").value.trim(), filter = element("sites-filter").value;
-      const allowedByFilter = all.filter((entry) => filter === "ALL" || classification2(entry) === filter || filter === "WHITELIST" && entry.hostnames.some((host2) => savedOutcomes.get(host2) === "ALLOW") || filter === "BLACKLIST" && entry.hostnames.some((host2) => savedOutcomes.get(host2) === "DENY"));
-      const matches2 = allowedByFilter.filter((entry) => matchesSite(entry, query));
-      const visible = directory?.startsWith("category:") ? allowedByFilter.filter((entry) => categoryKey(entry.category || "Uncategorized") === directory.slice(9)) : matches2;
-      let usage = {};
-      try {
-        usage = readDestinationUsage(JSON.parse(localStorage.getItem(usagePreferencesKey) ?? "null"));
-      } catch {
-      }
-      const categories = orderCategories(
-        directoryCategories(allowedByFilter),
-        options.categoryOrderMode?.() ?? "custom",
-        options.categoryOrder?.() ?? [],
-        allowedByFilter,
-        usage,
-        Date.now()
-      );
-      const groups = categories.map((category) => {
-        let node = categoryNodes.get(category.key);
-        if (!node) {
-          node = document.createElement("section");
-          categoryNodes.set(category.key, node);
-        }
-        setProperty(node.dataset, "categoryKey", category.key);
-        setProperty(node.dataset, "category", category.label);
-        setProperty(node.dataset, "count", String(category.count));
-        setProperty(node.dataset, "icon", options.categoryIcon?.(category.key, category.label) ?? "category");
-        return node;
-      });
-      options.renderCategories?.(groups);
-      setProperty(element("sites-categories"), "hidden", directory !== null);
-      setProperty(element("sites-category-order-label"), "hidden", directory !== null);
-      setProperty(element("sites-list"), "hidden", directory === null);
-      setAttribute(element("sites-categories-back"), "aria-pressed", String(directory === null));
-      setAttribute(element("sites-show-all"), "aria-pressed", String(directory === "all"));
-      text("sites-directory-title", directory?.startsWith("category:") ? categories.find((c) => c.key === directory.slice(9))?.label ?? "Category" : directory === "all" ? "All sites" : "Categories");
-      renderSuggestions(matches2, categories, query, ready);
-      const phase = collectionPresentation(controller, all.length, options.attempted?.() === true || controller != null, display != null);
-      setProperty(element("sites-section").dataset, "phase", phase.phase);
-      setProperty(element("sites-recovery"), "hidden", phase.phase !== "UNAVAILABLE");
-      text("sites-status", phase.phase === "READY" || phase.phase === "EMPTY" ? `${all.length} sites` : phase.message);
-      setProperty(element("sites-pending"), "hidden", controller?.snapshot?.vaultState.pendingProposal == null);
-      const marked = new Set(session?.value.draft?.changes.map((change) => change.id));
-      const key2 = json([visible, display?.policy, visible.map((entry) => marked.has(destinationId(entry)))]);
-      if (key2 !== listKey) {
-        listKey = key2;
-        const list = element("sites-list"), scroll = list.scrollTop ?? 0;
-        const focused = document.activeElement, focusId = focused?.dataset.destinationId;
-        const nodes = visible.map((entry) => {
-          const id = destinationId(entry);
-          let row = siteRows.get(id);
-          if (!row) {
-            const node = document.createElement("button");
-            node.type = "button";
-            node.className = "site-row";
-            node.dataset.destinationId = id;
-            const name = document.createElement("strong"), category = document.createElement("span"), badge = document.createElement("span");
-            category.className = "note";
-            badge.className = "pill";
-            const mark = options.siteMark?.(entry.hostname);
-            if (mark) node.append(mark);
-            node.append(name, category, badge);
-            node.addEventListener("click", () => openSite(id));
-            const wrapper = siteItem(node, id, entry.label);
-            wrapper.dataset.destinationId = id;
-            row = { wrapper, node, name, category, badge, mark };
-            siteRows.set(id, row);
-          }
-          setProperty(row.name, "textContent", entry.label);
-          setProperty(row.category, "textContent", `${entry.hostname} \xB7 ${entry.category}`);
-          if (row.mark && row.mark.dataset.hostname !== entry.hostname) options.siteMark(entry.hostname, row.mark);
-          const kind = classification2(entry);
-          setProperty(row.badge, "textContent", `${kind === "WHITELIST" ? "Allowed" : kind === "BLACKLIST" ? "Blocked" : "Mixed rules"}${marked.has(id) ? " \xB7 Draft" : ""}`);
-          setProperty(row.node, "title", entry.hostnames.join(", "));
-          setAttribute(row.wrapper.children[1], "aria-label", "Actions for " + entry.label);
-          return row.wrapper;
-        });
-        const liveIds = new Set(all.map(destinationId));
-        for (const id of siteRows.keys()) if (!liveIds.has(id)) siteRows.delete(id);
-        reconcileChildren(list, nodes);
-        list.scrollTop = scroll;
-        if (focusId) [...list.querySelectorAll(".site-row")].find((r) => r.dataset.destinationId === focusId)?.focus({ preventScroll: true });
-      }
-      if (!restoredList && all.length && !element("sites-section").hidden) {
-        element("sites-list").scrollTop = position.scroll;
-        restoredList = true;
-      }
-      setProperty(element("sites-empty"), "hidden", (directory === null ? categories.length : visible.length) !== 0 || phase.phase === "LOADING" || phase.phase === "UNAVAILABLE");
-      const selected2 = all.find((entry) => destinationId(entry) === selection);
-      const editing = (!!session?.value.draft?.editor || savingForm()) && !infoOnly;
-      setProperty(element("site-draft"), "hidden", !editing);
-      setProperty(element("sites-back"), "hidden", !selected2 || editing);
-      setProperty(element("site-selection-empty"), "hidden", !!selected2 || editing);
-      setProperty(element("site-detail"), "hidden", !selected2 || editing);
-      const detail = json([selected2, display?.policy]);
-      if (selected2 && detail !== detailKey) {
-        detailKey = detail;
-        text("site-detail-title", selected2.label);
-        text("site-detail-category", selected2.category);
-        element("site-detail-hosts").replaceChildren(...selected2.hostnames.map((hostname2) => {
-          const row = document.createElement("li"), result = evaluate({ hostname: hostname2 }, display.policy);
-          const heading = document.createElement("div");
-          heading.className = "site-host-heading";
-          const address = document.createElement("strong"), status = document.createElement("span");
-          status.className = "pill";
-          address.textContent = hostname2;
-          status.textContent = result.outcome === "DENY" ? uiText.blocked : result.outcome === "ALLOW" ? uiText.allowed : uiText.greylist;
-          heading.append(address, status);
-          row.append(heading);
-          if (display.policy.whitelistSubdomains?.includes(hostname2)) {
-            const scope2 = document.createElement("p");
-            scope2.className = "note";
-            scope2.textContent = uiText.includedSubdomains;
-            row.append(scope2);
-          }
-          return row;
-        }));
-      }
-      text("pin-site", selected2 && pinnedDestinations([selected2], options.pins()).length ? uiText.unpinFromHome : uiText.pinToHome);
-      for (const id of ["edit-site", "pin-site", "site-info-action", "remove-site"]) setProperty(element(id), "hidden", iconTarget !== null);
-      setProperty(element("category-icon-action"), "hidden", !iconTarget);
-      setProperty(element("category-icon-action"), "disabled", !options.canChooseIcon?.());
-      setProperty(element("pin-site"), "disabled", !ready || !selected2 || pinSaving);
-      const locked = !ready || submitting || !session?.loaded || !!session?.conflict || !!activeReceipt();
-      for (const id of ["add-site", "propose-site", "save-site-display"]) setProperty(element(id), "disabled", locked);
-      for (const id of ["edit-site", "remove-site"]) setProperty(element(id), "disabled", locked || !selected2);
-      setProperty(element("site-info-action"), "disabled", !selected2);
-      setProperty(element("keep-site-edit"), "disabled", savingForm());
-      setProperty(element("cancel-site-draft"), "disabled", savingForm() || submitting || !!activeReceipt());
-      const editorLocked = savingForm() || submitting || !!activeReceipt() || !!session?.conflict;
-      editorControls.lock(editorLocked);
-      for (const row of element("sites-list").querySelectorAll(".site-row")) setProperty(row, "disabled", !ready);
-      const suggestions = categorySuggestions([...all.map((e) => e.category), ...preferences.destinations.map((e) => e.category)], session?.value.draft?.changes.flatMap((c) => c.after ? [c.after.metadata.category] : []) ?? []);
-      const categoryOptions = element("site-categories"), categoriesKey = json(suggestions);
-      if (categoryOptions.dataset.categories !== categoriesKey) {
-        setProperty(categoryOptions.dataset, "categories", categoriesKey);
-        categoryOptions.replaceChildren(...suggestions.map((label) => {
-          const option = document.createElement("option");
-          setProperty(option, "value", label);
-          return option;
-        }));
-      }
-      renderBatch(presentationState ?? null);
-    }
-    element("add-site").addEventListener("click", () => begin());
-    element("edit-site").addEventListener("click", () => begin(selection));
-    element("site-info-action").addEventListener("click", () => inspect(selection));
-    element("category-icon-action").addEventListener("click", () => {
-      if (iconTarget) options.chooseIcon?.(iconTarget.source, iconTarget.key);
-    });
-    function openSite(id) {
-      if (disposed2 || !options.canEdit() || !snapshot()) return;
-      const selected2 = entries2().find((entry) => destinationId(entry) === id);
-      if (selected2) void options.propose({ kind: "OPEN_DESTINATION", url: `https://${selected2.hostname}/` });
-    }
-    element("pin-site").addEventListener("click", () => void (async () => {
-      if (disposed2 || pinSaving || !options.canEdit() || !snapshot()) return;
-      const selected2 = entries2().find((entry) => destinationId(entry) === selection);
-      if (!selected2) return;
-      pinSaving = true;
-      options.changed();
-      try {
-        const result = await options.pin(destinationId(selected2), !pinnedDestinations([selected2], options.pins()).length, selected2.hostnames);
-        notice(result === "SAVED" ? "" : uiText.pinSaveFailed, result === "SAVED" ? "status" : result === "UNCERTAIN" ? "uncertain" : "error");
-      } catch {
-        notice(uiText.pinSaveFailed, "uncertain");
-      } finally {
-        pinSaving = false;
-        options.changed();
-      }
-    })());
-    element("remove-site").addEventListener("click", () => void stageRemoval(selection));
-    input("site-hostname").addEventListener("change", persistEditor);
-    element("site-form").addEventListener("submit", (event) => {
-      event.preventDefault();
-      void stage();
-    });
-    element("save-site-display").addEventListener("click", () => void stage(true));
-    element("cancel-site-draft").addEventListener("click", () => {
-      if (session?.value.draft && !activeReceipt() && !submitting) {
-        void session.setDraft({ ...session.value.draft, editor: null }).then((saved) => {
-          restoreEditor();
-          if (saved) {
-            closeDetails();
-            notice("");
-          }
-        });
-      }
-    });
-    for (const id of ["site-name", "site-hostname", "site-category", "site-access", "site-www", "site-extra", "site-pin", "site-subdomains"]) element(id).addEventListener("input", persistEditor);
-    element("review-destination-draft").addEventListener("click", async () => {
-      if (session?.value.draft?.editor && !meaningfulEditor() && !await clearIdleEditor()) return;
-      showView("review");
-      notice("");
-      queueMicrotask(() => {
-        if (reviewOpen) {
-          element("draft-review-title").focus({ preventScroll: true });
-          element("destination-draft-items").scrollTop = 0;
-          element("main-content").scrollTop = 0;
-          window.scrollTo?.({ top: 0, behavior: "instant" });
-        } else focusSelection();
-      });
-    });
-    element("sites-back").addEventListener("click", closeDetails);
-    element("keep-site-edit").addEventListener("click", keepEdit);
-    dialog.addEventListener("cancel", (event) => {
-      event.preventDefault();
-      keepEdit();
-    });
-    dialog.addEventListener("click", (event) => {
-      if (event.target !== dialog) return;
-      const r = dialog.getBoundingClientRect();
-      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) keepEdit();
-    });
-    element("continue-destination-editing").addEventListener("click", () => {
-      showView("browse");
-      queueMicrotask(() => element("review-destination-draft").focus({ preventScroll: true }));
-    });
-    for (const id of ["resume-destination-editor", "resume-reviewed-edit"]) element(id).addEventListener("click", revealEditor);
-    element("submit-destination-draft").addEventListener("click", () => void submit());
-    element("discard-destination-draft").addEventListener("click", () => {
-      if (!session || activeReceipt() || submitting || !window.confirm(uiText.discardDraftQuestion)) return;
-      void session.setDraft(null).then((saved) => {
-        reconciliation = null;
-        reviewOpen = false;
-        restoreEditor();
-        notice(saved ? uiText.draftDiscarded : uiText.draftDiscardUncertain, saved ? "status" : "uncertain");
-      });
-    });
-    element("retry-destination-draft").addEventListener("click", () => void (async () => {
+    async function retryDraft() {
       if (!session) {
         try {
           const repository = await openDraftRepository();
@@ -8319,8 +8914,8 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       restoreEditor();
       options.changed();
       if (!loadFailure && !session.failure && !session.unsaved && !session.conflict) notice("Local draft saved.", "success");
-    })());
-    element("discard-damaged-draft").addEventListener("click", () => void (async () => {
+    }
+    async function discardDamagedDraft() {
       if (!session || session.loadReason !== "INVALID" || !window.confirm("Discard damaged local draft and display receipt data? These unsaved cosmetic terms will be lost. Active policy, pending Vault proposals and committed display details will remain.")) return;
       if (!await session.repository.discardInvalid?.()) {
         notice("Draft recovery did not discard data. Retry loading; a newer valid draft may have been saved elsewhere.", "error");
@@ -8329,162 +8924,387 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       loadFailure = !await session.load();
       restoreEditor();
       notice("Damaged local draft data discarded. Active policy and saved display details are unchanged.");
-    })());
-    element("reload-shared-draft").addEventListener("click", () => void (async () => {
-      if (!session || !window.confirm("Load the newer shared draft? Unsaved local edits in this window will be discarded.")) return;
-      await session.idle();
-      await session.load();
-      reconciliation = null;
-      restoreEditor();
-      notice("Newer saved draft loaded. Review it before submission.");
-    })());
-    element("reconcile-destination-draft").addEventListener("click", () => {
-      void (async () => {
-        const draft = session?.value.draft, state = await verifiedSnapshot();
-        if (!state || !draft || session?.value.draft !== draft) {
-          notice("Saved state or the draft changed while checking. Review the current draft before reconciling.", "error");
-          return;
-        }
-        reconciliation = reconcileDraft(draft, baseline(state));
-        options.changed();
-        notice("Reconciliation preview only. Review current committed values and proposed results, then explicitly accept; no authority changed.");
-      })();
-    });
-    element("accept-draft-reconciliation").addEventListener("click", () => void (async () => {
-      const reviewed = reconciliation, state = await verifiedSnapshot();
-      if (!state || !session || !reviewed || reviewed !== reconciliation) return;
-      const preview = reviewed.draft;
-      if (assessDraft(preview, baseline(state)).stale.length || assessDraft(preview, baseline(state)).conflicts.length || preview.editor) {
-        notice("Preview is stale or conflicting. Close the editor, resolve conflicts and review reconciliation again.", "error");
-        return;
-      }
-      if (await session.setDraft(preview)) {
-        reconciliation = null;
-        reviewOpen = true;
-        notice("Reviewed reconciliation saved against current state. Submission still needs ordinary Vault waiting and confirmation.");
-      }
-    })());
-    element("retry-site-save").addEventListener("click", () => void (async () => {
-      if (legacyFailed) {
-        legacyFailed = false;
-        legacyDisplay();
-      } else await applyDisplay(true);
-      options.changed();
-    })());
-    element("check-draft-submission").addEventListener("click", () => void checkSubmission());
-    element("restore-submitted-draft").addEventListener("click", () => {
-      const receipt = session?.value.receipt;
-      if (!session || receipt?.phase !== "RESOLVED" || session.value.draft) {
-        notice("Finish the current draft before restoring a resolved batch.");
-        return;
-      }
-      void session.setDraft(receipt.draft);
-      notice("Resolved batch restored as editable work. Review stale baselines; a revised proposal requires a full new wait.");
-    });
-    element("keep-current-display").addEventListener("click", () => void keepCurrentDisplay());
-    element("sites-review-pending").addEventListener("click", options.vault);
-    for (const id of ["sites-search", "sites-filter"]) element(id).addEventListener("input", () => {
-      searchFocused = true;
-      render2(options.canEdit());
-      remember();
-    });
-    element("sites-search").addEventListener("focus", () => {
-      searchFocused = true;
-      render2(options.canEdit());
-    });
-    element("sites-categories-back").addEventListener("click", () => {
-      chooseDirectory(null);
-    });
-    element("sites-show-all").addEventListener("click", () => {
-      chooseDirectory("all");
-    });
-    const searchKey2 = (event) => {
-      const panel = element("sites-search-results");
-      if (event.key === "Escape") {
-        event.preventDefault();
-        searchFocused = false;
-        panel.hidden = true;
-        input("sites-search").focus();
-        searchFocused = false;
-        panel.hidden = true;
-        setAttribute(input("sites-search"), "aria-expanded", "false");
-        return;
-      }
-      if (panel.hidden || !["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) return;
-      const buttons = [...panel.querySelectorAll(".directory-result:not(:disabled)")];
-      if (!buttons.length) return;
-      if (event.key === "Enter" && document.activeElement === input("sites-search")) {
-        event.preventDefault();
-        buttons[0].click();
-        return;
-      }
-      if (event.key !== "Enter") {
-        event.preventDefault();
-        const index = buttons.indexOf(document.activeElement);
-        buttons[(index + (event.key === "ArrowDown" ? 1 : buttons.length - 1)) % buttons.length].focus();
-      }
-    };
-    input("sites-search").addEventListener("keydown", searchKey2);
-    element("sites-search-results").addEventListener("keydown", searchKey2);
-    window.addEventListener("pointerdown", (event) => {
-      const target = event.target;
-      if (!element("directory-actions").contains(target) && target !== input("sites-search") && !element("sites-search-results").contains(target)) {
-        searchFocused = false;
-        element("sites-search-results").hidden = true;
-        setAttribute(input("sites-search"), "aria-expanded", "false");
-      }
-    });
-    element("sites-list").addEventListener("scroll", remember, { passive: true });
-    window.addEventListener("storage", (event) => {
-      if (event.key !== destinationPreferencesKey && event.key !== null) return;
+    }
+    function preferenceChanged() {
       const before = json([preferences, preferencesAvailable]);
       preferences = readPreferences();
       if (before !== json([preferences, preferencesAvailable])) options.changed();
-    });
-    window.addEventListener("pagehide", () => {
-      disposed2 = true;
-      void initialized.then(() => session?.idle()).finally(() => session?.repository.close());
-      draftRows.clear();
-      siteRows.clear();
-    });
+    }
     return {
-      categoryItem,
-      render: render2,
-      refresh,
-      metadata: () => preferences.destinations,
+      newId,
       initialized,
-      idle: async () => {
+      snapshot,
+      baseline,
+      verifiedSnapshot,
+      activeReceipt,
+      submit,
+      refresh,
+      legacyDisplay,
+      checkSubmission,
+      keepCurrentDisplay,
+      preferenceChanged,
+      retryDraft,
+      discardDamagedDraft,
+      get session() {
+        return session;
+      },
+      get preferences() {
+        return preferences;
+      },
+      get submitting() {
+        return submitting;
+      },
+      get displayFailed() {
+        return displayFailed;
+      },
+      get legacyFailed() {
+        return legacyFailed;
+      },
+      get displaying() {
+        return displaying !== null;
+      },
+      get loadFailure() {
+        return loadFailure;
+      },
+      async retryDisplay() {
+        if (legacyFailed) {
+          legacyFailed = false;
+          await legacyDisplay();
+        } else await applyDisplay(true);
+        options.changed();
+      },
+      async idle() {
         await initialized;
         await refreshing;
         await displaying;
         await session?.idle();
       },
-      session: () => session,
-      renderFrozenReview,
-      navigation: navigation2,
-      focusSelection,
-      directory: () => directory,
-      chooseCategory,
-      restoreDirectory: (value) => {
-        directory = directoryView(value);
+      dispose() {
+        disposed2 = true;
+        void initialized.then(() => session?.idle()).finally(() => session?.repository.close());
+      }
+    };
+  }
+
+  // src/ui/pages/sites/sites-page.ts
+  function initializeSites(root, options) {
+    const element2 = within(root);
+    const dialog = element2("sites-editor");
+    let disposed2 = false;
+    let lastController = null;
+    const display = () => options.controller()?.snapshot ?? lastController?.snapshot;
+    const view2 = {
+      selection: typeof options.initialSelection === "string" ? options.initialSelection : options.position?.selection ?? "",
+      detailVisible: options.initialView === "detail",
+      reviewOpen: options.initialView === "review",
+      infoOnly: false,
+      returnToReview: false
+    };
+    function showView(next, remember = true) {
+      view2.reviewOpen = next === "review";
+      view2.detailVisible = next === "detail";
+      if (remember) options.viewChanged?.(next, view2.selection);
+      options.changed();
+    }
+    function notice(message, tone = "status") {
+      if (disposed2) return;
+      renderFeedback(element2("site-save-feedback"), { message, tone });
+      options.feedback(message, tone);
+    }
+    function entries() {
+      return directory.entries();
+    }
+    const workflow = createSiteWorkflow(options, {
+      notice,
+      restoreEditor: () => editor.restore(),
+      savingForm: () => editor.saving(),
+      reviewOpen: () => view2.reviewOpen,
+      loaded() {
+        if (view2.detailVisible && !workflow.session?.value.draft?.editor) view2.infoOnly = true;
       },
+      displayApplied() {
+        if (!root.hidden) {
+          view2.reviewOpen = false;
+          options.changed();
+          queueMicrotask(focusSelection);
+        }
+      }
+    });
+    const editor = createSiteEditor(dialog, options, workflow, {
+      view: view2,
+      showView,
+      notice,
+      closeDetails,
+      getViewSnapshot: display,
+      entries,
+      search: () => directory.search(),
+      disposed: () => disposed2,
+      focusReconcile: () => element2("reconcile-destination-draft").focus()
+    });
+    const siteDialog = createSiteDialog(dialog, closeDetails, editor.keepEdit);
+    const details = createSiteDetails(element2("site-detail"));
+    const actions = createSiteActions(element2("directory-actions"), options, view2, {
+      render: render2,
+      inspect,
+      entries,
+      notice,
+      begin: editor.begin,
+      stageRemoval: editor.stageRemoval,
+      available: () => !disposed2 && options.canEdit() && !!workflow.snapshot()
+    });
+    const directory = createSiteDirectory(root, options, workflow, view2, actions, { openSite, display, render: render2 });
+    const pending = createPendingChanges(element2("directory-status"), openReview, editor.reveal, options.vault);
+    const review = createSiteReview(element2("destination-draft-panel"), element2("draft-problem"), options, workflow, editor, view2, { showView, notice, focusPending: pending.focusReview });
+    element2("add-site").addEventListener("click", () => editor.begin());
+    function openSite(id) {
+      if (disposed2 || !options.canEdit() || !workflow.snapshot()) return;
+      const site2 = entries().find((entry) => destinationId(entry) === id);
+      if (site2) void options.propose({ kind: "OPEN_DESTINATION", url: `https://${site2.hostname}/` });
+    }
+    async function openReview() {
+      if (workflow.session?.value.draft?.editor && !editor.meaningful() && !await editor.clearIdleEditor()) return;
+      showView("review");
+      notice("");
+      queueMicrotask(() => {
+        if (!view2.reviewOpen) {
+          focusSelection();
+          return;
+        }
+        element2("draft-review-title").focus({ preventScroll: true });
+        element2("destination-draft-items").scrollTop = 0;
+        const main = root.closest("main");
+        if (main) main.scrollTop = 0;
+        window.scrollTo?.({ top: 0, behavior: "instant" });
+      });
+    }
+    function inspect(id) {
+      const tone = element2("site-save-feedback").dataset.tone;
+      if (tone !== "error" && tone !== "uncertain") notice("");
+      view2.infoOnly = true;
+      view2.returnToReview = false;
+      view2.selection = id;
+      details.invalidate();
+      directory.remember();
+      showView("detail");
+      const expected = document.activeElement;
+      queueMicrotask(() => {
+        if (view2.detailVisible && !view2.reviewOpen && document.activeElement === expected && element2("site-field-error").hidden) focusSelection();
+      });
+    }
+    function focusSelection() {
+      if (view2.reviewOpen) element2("draft-review-title").focus({ preventScroll: true });
+      else if (view2.detailVisible) (element2("site-draft").hidden ? element2("site-detail") : element2("site-hostname")).focus({ preventScroll: true });
+      else directory.focusSelection();
+    }
+    function syncDialog() {
+      const editing = workflow.session?.value.draft?.editor || editor.saving();
+      const open = view2.detailVisible && !!(view2.selection || editing) && !view2.reviewOpen && !root.hidden && !element2("sites-workspace").hidden;
+      siteDialog.render(open, !view2.infoOnly && !!editing);
+    }
+    function closeDetails() {
+      showView(view2.returnToReview ? "review" : "browse");
+      view2.returnToReview = false;
+      syncDialog();
+      siteDialog.restoreFocus(() => !root.hidden && !element2("sites-workspace").hidden, focusSelection);
+    }
+    function render2(ready) {
+      if (disposed2) return;
+      const controller = options.controller();
+      if (controller?.status === "READY" && controller.snapshot) lastController = controller;
+      void workflow.legacyDisplay();
+      const draft = workflow.session?.value.draft, unfinished = editor.meaningful();
+      if (!root.hidden) {
+        const all = directory.render(ready, controller), selected2 = all.find((entry) => destinationId(entry) === view2.selection);
+        const editing = (!!draft?.editor || editor.saving()) && !view2.infoOnly;
+        const locked = !ready || workflow.submitting || !workflow.session?.loaded || !!workflow.session?.conflict || !!workflow.activeReceipt();
+        setProperty(element2("add-site"), "disabled", locked);
+        details.render(selected2, display()?.policy, editing);
+        editor.render(editing, !!selected2, locked, unfinished);
+        actions.render(selected2, ready, locked);
+        editor.setCategories(categorySuggestions(
+          [...all.map((e) => e.category), ...workflow.preferences.destinations.map((e) => e.category)],
+          draft?.changes.flatMap((c) => c.after ? [c.after.metadata.category] : []) ?? []
+        ));
+        pending.vaultPending(controller?.snapshot?.vaultState.pendingProposal != null);
+      }
+      review.render(hasCommittedCollection(controller) ? controller.snapshot : null, unfinished);
+      pending.render(draft?.changes.length ?? 0, unfinished, view2.reviewOpen, view2.detailVisible);
+      setProperty(root.dataset, "view", view2.reviewOpen ? "review" : view2.detailVisible ? "detail" : "browse");
+      syncDialog();
+    }
+    function frozenReceipt() {
+      const proposal = options.controller()?.snapshot?.vaultState.pendingProposal, receipt = workflow.session?.value.receipt;
+      return receipt?.kind === "POLICY" && proposal && (receipt.proposalId ?? receipt.expectedProposalId) === proposal.id && samePolicy3(receipt.candidatePolicy, proposal.candidatePolicy) ? receipt : null;
+    }
+    window.addEventListener("storage", (event) => {
+      if (event.key === destinationPreferencesKey || event.key === null) workflow.preferenceChanged();
+    });
+    window.addEventListener("pagehide", () => {
+      disposed2 = true;
+      workflow.dispose();
+      directory.clear();
+      review.clear();
+    });
+    return {
+      render: render2,
+      refresh: workflow.refresh,
+      initialized: workflow.initialized,
+      idle: workflow.idle,
+      metadata: () => workflow.preferences.destinations,
+      session: () => workflow.session,
+      frozenReceipt,
+      directory: directory.directory,
+      chooseCategory: directory.chooseCategory,
+      setVaultStatus: pending.setVaultStatus,
+      syncFeedback(global, visible) {
+        const local = element2("site-save-feedback");
+        setProperty(local, "hidden", !local.textContent || !visible || !dialog.open && !global.hidden && local.textContent === global.textContent);
+      },
+      restoreDirectory: directory.restoreDirectory,
+      navigation: directory.navigation,
+      focusSelection,
       leave() {
         actions.close();
-        searchFocused = false;
-        if (dialog.open) dialog.close();
+        directory.leave();
+        siteDialog.close();
       },
-      view: () => reviewOpen ? "review" : detailVisible ? "detail" : "browse",
+      view: () => view2.reviewOpen ? "review" : view2.detailVisible ? "detail" : "browse",
       restoreView(value, id) {
         if (typeof id === "string") {
-          selection = id;
-          detailKey = "";
+          view2.selection = id;
+          details.invalidate();
         }
         showView(value === "review" || value === "detail" ? value : "browse", false);
       }
     };
   }
 
-  // src/ui/refresh-loop.ts
+  // src/ui/pages/vault/vault.ts
+  function initializeVault(root, current2, send2, changed, back) {
+    const element2 = within(root);
+    const text2 = (id, value) => setProperty(element2(id), "textContent", value);
+    let vaultCompletion = "", reviewKey = "";
+    element2("return-to-sites").addEventListener("click", back);
+    for (const [id, kind] of Object.entries({ "confirm-policy": "CONFIRM_POLICY", "cancel-policy": "CANCEL_POLICY" })) {
+      element2(id).addEventListener("click", () => {
+        const proposalId = current2()?.snapshot?.vaultState.pendingProposal?.id;
+        const settingsChange = hasSettingsChange(current2());
+        if (proposalId !== void 0) void send2({ kind, proposalId }).then((response) => {
+          if (response?.result?.type !== "COMMITTED") return;
+          vaultCompletion = kind === "CANCEL_POLICY" ? "Change cancelled. Your saved rules are unchanged." : settingsChange ? "Settings updated." : "Access rules updated.";
+          changed();
+        });
+      });
+    }
+    function renderReview(review, hasProposal) {
+      const tone = review?.phase === "WAITING" ? "wait" : review?.phase === "READY" ? "ready" : review?.phase === "EXPIRED" ? "expired" : "unavailable";
+      if (element2("vault-phase").dataset.tone !== tone) setProperty(element2("vault-phase").dataset, "tone", tone);
+      text2("vault-phase", review?.phase === "WAITING" ? "Waiting" : review?.phase === "READY" ? "Ready to confirm" : review?.phase === "EXPIRED" ? "Expired" : "");
+      text2("vault-summary", review ? review.phase === "WAITING" ? "You can leave and come back. Nothing changes until you confirm." : review.phase === "READY" ? "Review your changes, then confirm to apply them." : "The confirmation window ended. Cancel this change to start again." : hasProposal ? "Checking your saved changes. Confirmation is unavailable." : "");
+      const key2 = JSON.stringify(review ? [review.proposalId, review.whitelist, review.blacklist, review.whitelistSubdomains, review.currentConfiguration, review.candidateConfiguration] : null);
+      if (key2 === reviewKey) return;
+      reviewKey = key2;
+      const changes = [];
+      if (review) for (const [label, diff] of [["Allowed sites", review.whitelist], ["Blocked sites", review.blacklist]]) {
+        if (diff.added.length > 0) changes.push(`${label} \xB7 add: ${diff.added.join(", ")}`);
+        if (diff.removed.length > 0) changes.push(`${label} \xB7 remove: ${diff.removed.join(", ")}`);
+      }
+      if (review?.whitelistSubdomains) {
+        if (review.whitelistSubdomains.added.length) changes.push(`Also allow all current/future subdomains at any depth \xB7 add bases: ${review.whitelistSubdomains.added.join(", ")}. Managed and manual blocking still apply to these additional descendants.`);
+        if (review.whitelistSubdomains.removed.length) changes.push(`All-subdomain access \xB7 remove bases: ${review.whitelistSubdomains.removed.join(", ")}`);
+      }
+      element2("vault-changes").replaceChildren(...changes.map((value) => {
+        const li = document.createElement("li");
+        setProperty(li, "textContent", value);
+        return li;
+      }));
+      setProperty(element2("vault-changes"), "hidden", changes.length === 0);
+      const rows = review?.currentConfiguration && review.candidateConfiguration ? timingFields.flatMap((field) => {
+        const current3 = field.value(review.currentConfiguration);
+        const proposed = field.value(review.candidateConfiguration);
+        if (current3 === proposed) return [];
+        const row = document.createElement("tr");
+        for (const cell of [field.label, timingLabel(field, review.currentConfiguration), timingLabel(field, review.candidateConfiguration)]) {
+          const td = document.createElement("td");
+          setProperty(td, "textContent", cell);
+          row.append(td);
+        }
+        return [row];
+      }) : [];
+      element2("vault-settings-rows").replaceChildren(...rows);
+      setProperty(element2("vault-settings-comparison"), "hidden", rows.length === 0);
+    }
+    function renderReceipt(receipt) {
+      const panel = element2("vault-destination-review");
+      setProperty(panel, "hidden", !receipt);
+      if (receipt) setProperty(element2("vault-changes"), "hidden", true);
+      const key2 = receipt ? JSON.stringify(receipt) : "";
+      if (panel.dataset.review === key2) return;
+      setProperty(panel.dataset, "review", key2);
+      element2("vault-destination-items").replaceChildren(...(receipt?.draft.changes ?? []).map((change) => {
+        const row = document.createElement("li");
+        renderDestinationChange(row, change, receipt.draft.baseline.policy, receipt.candidatePolicy);
+        return row;
+      }));
+    }
+    function render2(policyReview2, policyReviewError2, ready, busy2, now, vaultSection2, visible) {
+      const controller = current2();
+      const proposal = controller?.snapshot?.vaultState.pendingProposal;
+      text2("vault-section-title", visible ? "Proposal review" : "Vault");
+      setProperty(root, "hidden", !visible);
+      setProperty(element2("vault-empty"), "hidden", proposal != null);
+      if (proposal) vaultCompletion = "";
+      text2("vault-empty", hasCommittedCollection(controller) ? vaultCompletion || "No changes are waiting." : "Your saved changes are unavailable. Use Recovery in Settings before continuing.");
+      setProperty(element2("vault-panel"), "hidden", proposal == null);
+      const vaultReturn = element2("return-to-sites"), vaultActions = element2(proposal ? "vault-protection-actions" : "vault-empty-actions");
+      text2("return-to-sites", vaultSection2 === "settings" ? "Back to Settings" : "Back to All Sites");
+      if (vaultReturn.parentElement !== vaultActions) vaultActions.append(vaultReturn);
+      setProperty(element2("vault-empty-actions"), "hidden", proposal != null);
+      const review = matchingReview(controller, policyReview2);
+      const vaultStatus = ready && review?.phase === "READY" && now < review.confirmBy ? "Ready to confirm" : review?.phase === "WAITING" ? "Waiting in Vault" : "View Vault change";
+      renderReview(review, proposal != null);
+      text2("vault-review", review ? `Proposal ${review.proposalId} \xB7 policy revision ${review.basePolicyRevision}
+Allowed sites additions: ${review.whitelist.added.join(", ") || "(none)"}
+Allowed sites removals: ${review.whitelist.removed.join(", ") || "(none)"}
+Blocked sites additions: ${review.blacklist.added.join(", ") || "(none)"}
+Blocked sites removals: ${review.blacklist.removed.join(", ") || "(none)"}${review.whitelistSubdomains ? `
+All-subdomain bases added: ${review.whitelistSubdomains.added.join(", ") || "(none)"}
+All-subdomain bases removed: ${review.whitelistSubdomains.removed.join(", ") || "(none)"}` : ""}
+Classification changes:
+${review.classifications.map((change) => `${change.hostname}: ${change.before} \u2192 ${change.after}`).join("\n") || "(none)"}${review.candidateConfiguration ? `
+Current settings: ${settingsCopy(review.currentConfiguration)}
+Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : policyReviewError2 ? `Core review unavailable: ${policyReviewError2}. Cancel or recover before proceeding.` : "Loading the frozen Core review\u2026");
+      text2("vault-deadline", review?.phase === "WAITING" ? vaultWait(review.readyAt, now) : review?.phase === "READY" ? `Confirm within ${countdown(review.confirmBy, now)}` : review?.phase === "EXPIRED" ? "This proposal expired. Cancel it before starting a new proposal." : "");
+      const deadlineFormat = { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" };
+      text2("vault-ready-at", review?.phase === "WAITING" ? `Ready ${new Date(review.readyAt).toLocaleString([], deadlineFormat)}` : review?.phase === "READY" ? `Confirm by ${new Date(review.confirmBy).toLocaleString([], deadlineFormat)}` : review?.phase === "EXPIRED" ? "Confirmation expired" : proposal ? "Review unavailable" : "");
+      setProperty(element2("vault-ready-at"), "title", review ? `Ready at ${new Date(review.readyAt).toLocaleString()}. Confirm by ${new Date(review.confirmBy).toLocaleString()}.` : "");
+      setProperty(element2("confirm-policy"), "hidden", false);
+      text2("confirm-policy", review?.phase === "WAITING" ? "Waiting\u2026" : "Confirm changes");
+      setProperty(element2("confirm-policy"), "disabled", busy2 || !ready || review?.phase !== "READY" || now >= review.confirmBy);
+      setProperty(element2("cancel-policy"), "disabled", busy2 || !ready);
+      text2("vault-impact", !review ? "Checking your saved changes before confirmation." : review.invalidatesAccess ? "Applying these rules ends current temporary access requests, grants and Journeys." : "Existing waits and access keep their original timing. The new settings apply to future activity.");
+      return vaultStatus;
+    }
+    return { render: render2, renderReceipt };
+  }
+
+  // src/ui/app/verified-view.ts
+  async function readVerifiedController(query, pause = () => new Promise((resolve) => setTimeout(resolve, 50))) {
+    for (let attempt = 0; attempt < 21; attempt++) {
+      let view2;
+      try {
+        view2 = await query();
+      } catch {
+        return null;
+      }
+      if (view2?.status === "READY" && view2.snapshot != null) return view2;
+      if (view2 == null || !["LOADING", "COMMITTING"].includes(view2.status) || attempt === 20) return null;
+      await pause();
+    }
+    return null;
+  }
+
+  // src/ui/app/refresh-loop.ts
   var RefreshLoop = class {
     constructor(refresh, options) {
       this.refresh = refresh;
@@ -8537,17 +9357,26 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     }
   };
 
+  // src/ui/app/viewport-scroll.ts
+  function viewportScrollSurface(page2, sitesView) {
+    const ids = page2 === "home" ? [] : page2 === "sites" ? sitesView === "review" ? ["destination-draft-items"] : sitesView === "detail" ? ["sites-editor"] : ["sites-categories", "sites-list"] : page2 === "settings" ? ["settings-workspace"] : page2 === "vault" ? ["vault-contents"] : ["pending-access-list"];
+    for (const id of [...ids, "main-content"]) {
+      const node = document.getElementById(id);
+      if (node && !node.closest("[hidden]") && node.clientHeight > 0 && ["auto", "scroll"].includes(getComputedStyle(node).overflowY)) return node;
+    }
+    return document.scrollingElement ?? document.documentElement;
+  }
+
   // src/ui/main.ts
-  var element2 = (id) => document.getElementById(id);
-  var text2 = (id, value) => {
-    const node = element2(id);
+  var element = within(document.body);
+  var text = (id, value) => {
+    const node = element(id);
     if (node.textContent !== value) setProperty(node, "textContent", value);
   };
   var params = new URL(location.href).searchParams;
   var navigation = navigationMemory({ getItem: (key2) => sessionStorage.getItem(key2), setItem: (key2, value) => sessionStorage.setItem(key2, value) });
   var selected = (!location.hash && params.get("view") === "access" || location.hash === "#access" ? params.get("tab") : null) ?? "";
   var view = null;
-  var lastVerifiedPolicy;
   var queryAttempted = false;
   var busy = false;
   var disposed = false;
@@ -8564,67 +9393,47 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
   }
   var epoch = 0;
   var preparingScopes = /* @__PURE__ */ new Set();
-  var destinationsKey = "";
   var policyReview = null;
   var policyReviewError = "";
   var page = atlasPage(location.hash.slice(1)) ?? (params.get("view") === "access" ? "access" : "home");
   var vaultSection = history.state?.atlasVaultSection === "settings" ? "settings" : "sites";
   var section = page === "vault" ? vaultSection : page;
-  var vaultCompletion = "";
-  var settingsKey = "";
-  var entries = [];
-  var matches = [];
-  var searchKey = "";
-  var searchInputsKey = "";
-  var highlighted = -1;
-  var searchOpen = false;
-  var searchActions = [];
-  var pinsStorageKey = "atlas-home-pins-v1";
-  var pins = [];
-  var pinsLoaded = false;
-  var savingPins = false;
-  var reviewKey = "";
-  var homeGreylist = initializeHomeGreylist({ send, prepare: prepareScope, label: serviceLabel, dismiss: dismissGreylist });
-  var homeCatalog = [];
-  var searchInput = element2("destination-search");
-  var destinationCards = initializeDestinationCards({ open: (url) => send({ kind: "OPEN_DESTINATION", url }), togglePin });
-  var homePins = initializeHomePins({
-    siteMark: destinationCards.siteMark,
-    open: (url) => send({ kind: "OPEN_DESTINATION", url }),
-    togglePin,
-    changed: requestRender,
-    status: (url) => pinAccessStatus(view, url, Date.now())
-  });
-  var bookmarkSync = initializeBookmarkSync(requestRender);
-  var diagnosticPanel = initializeDiagnosticsPanel({ visible: () => page === "settings" && !element2("diagnostics").hidden, selected: () => selected, feedback });
-  var settingsNavigation = initializeSettingsNavigation({
+  var setup = initializeSetup(element("setup"), send);
+  var topNavigation = initializeTopNavigation(element("atlas-sidebar"), (target) => navigate2(target));
+  var siteMarks = initializeSiteMarks(element("main-content"));
+  var homeGreylist = initializeHomeGreylist(element("access-section"), { send, prepare: prepareScope, label: serviceLabel, dismiss: dismissGreylist });
+  var settings = initializeSettings(element("settings"), {
+    current: () => view,
+    selected: () => selected,
+    visible: () => page === "settings",
+    inVault: () => page === "vault",
+    send,
+    feedback,
+    openVault: (preserve) => navigate2("vault", preserve),
+    leaveVault: () => navigate2("settings", true),
+    openBookmarkEditor: (trigger) => home.openBookmarkEditor(trigger),
     initial: history.state?.atlasSettings,
     remember: () => {
       if (page === "settings") history.pushState(historyData(), "", "#settings");
       requestRender();
     }
   });
-  var presetHostnames = compileCuratedWhitelist().whitelist;
-  var presetCoverage = createPresetCoverage(presetHostnames);
+  var vault = initializeVault(element("vault-section"), () => view?.controller, send, render, () => navigate2(vaultSection, true));
+  var homeOrganization = initializeHomeOrganization(element("sites-section"), element("home-layout-warning"), requestRender);
+  var bookmarkSync = initializeBookmarkSync(
+    element("bookmark-sync-dialog"),
+    element("settings-connect-bookmarks"),
+    element("bookmark-sync-warning"),
+    requestRender
+  );
   setProperty(document.body.dataset, "mode", "control");
-  element2("preset-preview").replaceChildren(...curatedWhitelist.map((group) => {
-    const detail = document.createElement("details");
-    detail.className = "preset-group";
-    const summary = document.createElement("summary");
-    setProperty(summary, "textContent", group.label);
-    const content = document.createElement("p");
-    setProperty(content, "textContent", group.services.map((service) => service.label).join(" \xB7 "));
-    detail.append(summary, content);
-    return detail;
-  }));
   function feedback(message, tone = "status") {
-    renderFeedback(element2("feedback"), { message, tone });
-    element2("feedback").dataset.source = "";
+    renderFeedback(element("feedback"), { message, tone });
+    element("feedback").dataset.source = "";
     syncSiteFeedback();
   }
   function syncSiteFeedback() {
-    const local = element2("site-save-feedback"), global = element2("feedback");
-    setProperty(local, "hidden", !local.textContent || section !== "sites" || !element2("sites-editor").open && !global.hidden && local.textContent === global.textContent);
+    sites.syncFeedback(element("feedback"), section === "sites");
   }
   async function send(command) {
     if (busy) return;
@@ -8639,14 +9448,14 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       const kind = command.kind;
       const result = actionFeedback(kind, response);
       const vaultStatusVisible = section === "settings" && response?.result?.type === "COMMITTED" && (kind === "PROPOSE_SETTINGS" || page === "vault" && ["PROPOSE_CURATED_DEFAULTS", "CONFIRM_POLICY", "CANCEL_POLICY"].includes(kind));
-      renderFeedback(element2("feedback"), vaultStatusVisible ? { ...result, message: "" } : result);
-      text2("action-diagnostic", result.detail ? `Last action: ${result.detail}` : "");
+      renderFeedback(element("feedback"), vaultStatusVisible ? { ...result, message: "" } : result);
+      settings.diagnostics.lastAction(result.detail);
       return response;
     } catch {
       view = null;
       queryAttempted = true;
       const result = actionFeedback(command.kind, void 0);
-      renderFeedback(element2("feedback"), result);
+      renderFeedback(element("feedback"), result);
     } finally {
       busy = false;
       ++epoch;
@@ -8679,7 +9488,7 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     history.replaceState(history.state, "", url);
     requestRender();
   }
-  var sites = initializeSites({
+  var sites = initializeSites(element("sites-section"), {
     initialView: history.state?.atlasSitesView,
     initialDirectory: history.state?.atlasSitesDirectory,
     directoryChanged: () => {
@@ -8690,21 +9499,22 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     canChooseIcon: () => homeOrganization.canChooseIcon(),
     categoryOrder: () => homeOrganization.orderKeys(),
     categoryOrderMode: () => homeOrganization.orderMode(),
-    renderCategories: (groups) => renderDirectoryCategories(groups, null, homeOrganization.canMove()),
+    canMoveCategories: homeOrganization.canMove,
+    reorderCategory: homeOrganization.reorder,
     initialSelection: history.state?.atlasSitesSelection,
     viewChanged: () => {
       if (page === "sites") history.pushState(historyData(), "", "#sites");
     },
-    siteMark: destinationCards.siteMark,
+    siteMark: siteMarks.siteMark,
     controller: () => view?.controller,
-    pins: () => presentationView()?.pins ?? pins,
+    pins: () => home.pins(),
     propose: send,
     vault: () => navigate2("vault", true),
     feedback: (message, tone = "status") => {
       if (tone === "error" || tone === "uncertain") {
         feedback(message, tone);
-        element2("feedback").dataset.source = "sites";
-      } else if (element2("feedback").dataset.source === "sites") feedback("");
+        element("feedback").dataset.source = "sites";
+      } else if (element("feedback").dataset.source === "sites") feedback("");
       else syncSiteFeedback();
     },
     canEdit: () => !busy && canQueueOperation(view?.controller),
@@ -8720,63 +9530,68 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       ++epoch;
       return view.controller;
     }),
-    pin: async (id, pinned, hosts) => {
-      const result = await setPin(id, pinned, hosts);
-      if (result === "SAVED") pins = presentationView().pins;
-      else feedback("Your pin could not be verified as saved. Retry the pin change; access rules are unchanged.", "error");
-      return result;
-    }
+    pin: (id, pinned, hosts) => home.savePin(id, pinned, hosts)
   });
-  var homeOrganization = initializeHomeOrganization(requestRender);
-  var renderDirectoryCategories = initializeHomeShortcuts(
-    element2("sites-categories"),
-    (key2) => sites.chooseCategory(key2),
-    (key2, target) => homeOrganization.reorder(key2, target, [...element2("sites-categories").children].map((n) => n.dataset.categoryKey)),
-    "sites-list",
-    sites.categoryItem
-  );
+  var home = initializeHome(element("workspace"), {
+    chooser: element("pin-chooser"),
+    editor: element("bookmark-editor"),
+    setBookmarkEditorAvailable: settings.setBookmarkEditorAvailable,
+    current: () => view,
+    busy: () => busy,
+    attempted: () => queryAttempted,
+    metadata: () => sites.metadata(),
+    chooseCategory: (key2) => {
+      sites.chooseCategory(key2);
+      navigate2("sites");
+    },
+    categories: homeOrganization,
+    siteMark: siteMarks.siteMark,
+    open: (url) => send({ kind: "OPEN_DESTINATION", url }),
+    feedback,
+    changed: requestRender,
+    renderApp: render,
+    retry: () => {
+      void poll();
+    },
+    recover: openRecovery
+  });
   var restoredPage = false;
   function render() {
     if (disposed) return;
     renderQueued = false;
     const focused = document.activeElement;
-    text2("page-title", page === "vault" ? "Vault" : section === "settings" ? "Settings" : section === "sites" ? "All sites" : section === "access" ? "Greylist & Journeys" : "Atlas");
-    text2("page-eyebrow", section === "settings" ? "YOUR SAVED COMMITMENTS" : section === "sites" ? "YOUR COMMITTED DESTINATIONS" : "YOUR INTERNET, WITH INTENTION");
-    text2("page-description", page === "vault" ? "Review your commitments. Active rules stay in place until a change is confirmed and saved." : section === "settings" ? "Intentional friction and the timing of your commitments." : section === "sites" ? "Your complete collection. Select a site to review or edit its access." : "A place for the things you choose.");
+    text("page-title", page === "vault" ? "Vault" : section === "settings" ? "Settings" : section === "sites" ? "All sites" : section === "access" ? "Greylist & Journeys" : "Atlas");
+    text("page-eyebrow", section === "settings" ? "YOUR SAVED COMMITMENTS" : section === "sites" ? "YOUR COMMITTED DESTINATIONS" : "YOUR INTERNET, WITH INTENTION");
+    text("page-description", page === "vault" ? "Review your commitments. Active rules stay in place until a change is confirmed and saved." : section === "settings" ? "Intentional friction and the timing of your commitments." : section === "sites" ? "Your complete collection. Select a site to review or edit its access." : "A place for the things you choose.");
     setProperty(document.body.dataset, "section", section);
     setProperty(document.body.dataset, "page", page);
-    text2("vault-section-title", page === "vault" ? "Proposal review" : "Vault");
     setProperty(document.body.dataset, "mode", "control");
     const controller = view?.controller;
     const ready = canQueueOperation(controller);
     const status = controller?.status;
     const startupMessage = startupCopy(view?.startup);
-    text2("startup-warning", startupMessage);
-    setProperty(element2("startup-warning"), "hidden", startupMessage === "");
-    setProperty(element2("setup"), "hidden", status !== "UNINITIALIZED");
-    setProperty(element2("workspace"), "hidden", status === "UNINITIALIZED" || section !== "home");
-    setProperty(element2("settings"), "hidden", section !== "settings");
-    const vaultHost = element2(vaultSection === "sites" ? "sites-vault-host" : "settings-workspace");
-    if (element2("vault-section").parentElement !== vaultHost) vaultHost.append(element2("vault-section"));
-    settingsNavigation.render(section === "settings", page === "vault" ? "vault-section" : void 0);
-    setProperty(element2("vault-section"), "hidden", page !== "vault");
-    setProperty(element2("sites-workspace"), "hidden", page === "vault");
-    setAttribute(element2("show-vault"), "aria-current", page === "vault" ? "page" : "false");
-    setAttribute(element2("show-vault"), "aria-pressed", String(page === "vault"));
-    setProperty(element2("sites-section"), "hidden", section !== "sites");
-    setProperty(element2("access-section"), "hidden", section !== "access");
-    setProperty(element2("destinations"), "hidden", false);
-    for (const name of ["home", "sites", "access", "settings"]) {
-      const button = element2(`show-${name}`);
-      setAttribute(button, "aria-pressed", String(section === name));
-      if (section === name) setAttribute(button, "aria-current", "page");
-      else setAttribute(button, "aria-current", null);
-    }
-    setProperty(element2("save-setup"), "disabled", busy || status !== "UNINITIALIZED");
+    text("startup-warning", startupMessage);
+    setProperty(element("startup-warning"), "hidden", startupMessage === "");
+    setup.render(status === "UNINITIALIZED", busy);
+    setProperty(element("workspace"), "hidden", status === "UNINITIALIZED" || section !== "home");
+    setProperty(element("settings"), "hidden", section !== "settings");
+    const vaultHost = element(vaultSection === "sites" ? "sites-vault-host" : "settings-workspace");
+    if (element("vault-section").parentElement !== vaultHost) vaultHost.append(element("vault-section"));
+    settings.navigation.render(section === "settings", page === "vault" ? "vault-section" : void 0);
+    setProperty(element("sites-workspace"), "hidden", page === "vault");
+    setProperty(element("sites-section"), "hidden", section !== "sites");
+    setProperty(element("access-section"), "hidden", section !== "access");
+    setProperty(element("destinations"), "hidden", false);
+    const proposal = controller?.snapshot?.vaultState.pendingProposal;
+    topNavigation.render(section, proposal != null, hasSettingsChange(controller));
     const now = Date.now();
-    renderSettings(controller, ready, now);
-    renderHome(controller?.snapshot?.policy, ready);
+    const vaultStatus = vault.render(policyReview, policyReviewError, ready, busy, now, vaultSection, page === "vault");
+    sites.setVaultStatus(vaultStatus);
+    settings.render(view, ready, busy, vaultStatus);
+    bookmarkSync.render();
+    home.render();
     sites.render(ready && !busy);
+    vault.renderReceipt(sites.frozenReceipt());
     syncSiteFeedback();
     homeGreylist.render(view, now, busy, selected);
     if (!restoredPage && ready && sites.session()?.loaded && homeOrganization.session()?.saved) {
@@ -8789,339 +9604,8 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
         else document.getElementById(position.focus)?.focus({ preventScroll: true });
       });
     }
-    if (focused instanceof HTMLButtonElement && focused.closest("#vault-section") && (focused.disabled || focused.closest("[hidden]")) && page === "vault") element2("vault-heading").focus({ preventScroll: true });
+    if (focused instanceof HTMLButtonElement && focused.closest("#vault-section") && (focused.disabled || focused.closest("[hidden]")) && page === "vault") element("vault-heading").focus({ preventScroll: true });
   }
-  function renderSettings(controller, ready, now) {
-    const status = controller?.status;
-    const policy = controller?.snapshot?.policy;
-    const proposal = controller?.snapshot?.vaultState.pendingProposal;
-    const timingPending = hasSettingsChange(controller);
-    setProperty(element2("settings-nav-status"), "hidden", !timingPending);
-    setProperty(element2("sites-nav-status"), "hidden", proposal == null || timingPending);
-    setAttribute(element2("show-sites"), "aria-label", proposal != null && !timingPending ? "All sites, pending change" : "All sites");
-    const settingsLabel = timingPending ? "Settings, pending change" : "Settings";
-    setAttribute(element2("show-settings"), "aria-label", settingsLabel);
-    setProperty(element2("show-settings"), "title", settingsLabel);
-    setProperty(element2("vault-empty"), "hidden", proposal != null);
-    if (proposal) vaultCompletion = "";
-    text2("vault-empty", hasCommittedCollection(controller) ? vaultCompletion || "No changes are waiting." : "Your saved changes are unavailable. Use Recovery in Settings before continuing.");
-    const showCoverage = page === "settings" && settingsNavigation.value() === "recovery-section";
-    const missingDefaults = showCoverage ? presetCoverage(policy) : null;
-    const missingCount = policy ? missingDefaults?.length ?? 0 : 0;
-    setProperty(element2("curated-settings"), "hidden", missingCount === 0);
-    if (missingCount) text2("preset-update-status", `${missingCount} bundled ${missingCount === 1 ? "address is" : "addresses are"} missing from your allowed sites. Your saved sites and blocks are kept.`);
-    setProperty(element2("propose-defaults"), "hidden", missingCount === 0);
-    setProperty(element2("propose-defaults"), "disabled", busy || !ready || proposal != null);
-    setProperty(element2("vault-panel"), "hidden", proposal == null);
-    const vaultReturn = element2("return-to-sites"), vaultActions = element2(proposal ? "vault-protection-actions" : "vault-empty-actions");
-    text2("return-to-sites", vaultSection === "settings" ? "Back to Settings" : "Back to All Sites");
-    if (vaultReturn.parentElement !== vaultActions) vaultActions.append(vaultReturn);
-    setProperty(element2("vault-empty-actions"), "hidden", proposal != null);
-    const review = matchingReview(controller, policyReview);
-    const vaultStatus = ready && review?.phase === "READY" && now < review.confirmBy ? "Ready to confirm" : review?.phase === "WAITING" ? "Waiting in Vault" : "View Vault change";
-    text2("sites-review-pending", vaultStatus);
-    text2("settings-pending", vaultStatus);
-    setProperty(element2("settings-pending"), "hidden", proposal == null);
-    setProperty(element2("settings-vault-label"), "hidden", proposal != null);
-    setAttribute(element2("show-vault"), "aria-label", proposal ? `Vault, ${vaultStatus}` : "Vault");
-    renderReview(review, proposal != null);
-    text2("vault-review", review ? `Proposal ${review.proposalId} \xB7 policy revision ${review.basePolicyRevision}
-Allowed sites additions: ${review.whitelist.added.join(", ") || "(none)"}
-Allowed sites removals: ${review.whitelist.removed.join(", ") || "(none)"}
-Blocked sites additions: ${review.blacklist.added.join(", ") || "(none)"}
-Blocked sites removals: ${review.blacklist.removed.join(", ") || "(none)"}${review.whitelistSubdomains ? `
-All-subdomain bases added: ${review.whitelistSubdomains.added.join(", ") || "(none)"}
-All-subdomain bases removed: ${review.whitelistSubdomains.removed.join(", ") || "(none)"}` : ""}
-Classification changes:
-${review.classifications.map((change) => `${change.hostname}: ${change.before} \u2192 ${change.after}`).join("\n") || "(none)"}${review.candidateConfiguration ? `
-Current settings: ${settingsCopy(review.currentConfiguration)}
-Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : policyReviewError ? `Core review unavailable: ${policyReviewError}. Cancel or recover before proceeding.` : "Loading the frozen Core review\u2026");
-    text2("vault-deadline", review?.phase === "WAITING" ? vaultWait(review.readyAt, now) : review?.phase === "READY" ? `Confirm within ${countdown(review.confirmBy, now)}` : review?.phase === "EXPIRED" ? "This proposal expired. Cancel it before starting a new proposal." : "");
-    const deadlineFormat = { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" };
-    text2("vault-ready-at", review?.phase === "WAITING" ? `Ready ${new Date(review.readyAt).toLocaleString([], deadlineFormat)}` : review?.phase === "READY" ? `Confirm by ${new Date(review.confirmBy).toLocaleString([], deadlineFormat)}` : review?.phase === "EXPIRED" ? "Confirmation expired" : proposal ? "Review unavailable" : "");
-    setProperty(element2("vault-ready-at"), "title", review ? `Ready at ${new Date(review.readyAt).toLocaleString()}. Confirm by ${new Date(review.confirmBy).toLocaleString()}.` : "");
-    setProperty(element2("confirm-policy"), "hidden", false);
-    text2("confirm-policy", review?.phase === "WAITING" ? "Waiting\u2026" : "Confirm changes");
-    setProperty(element2("confirm-policy"), "disabled", busy || !ready || review?.phase !== "READY" || now >= review.confirmBy);
-    setProperty(element2("cancel-policy"), "disabled", busy || !ready);
-    const managed = view?.managed;
-    text2("managed-status", managed?.active ? `Active \xB7 ${managed.count.toLocaleString()} domains` : "The built-in block list is unavailable.");
-    text2("managed-details", managed ? `StevenBlack \xB7 Categories: ${managed.categories.join(" + ")}. Last updated: ${managed.lastUpdatedAt === null ? "bundled offline snapshot" : new Date(managed.lastUpdatedAt).toLocaleString()}. Upstream: ${managed.upstreamDate ?? "unknown"}.` : "");
-    text2("managed-source", managed ? `Origin: ${managed.origin}
-Update: ${managed.updateStatus}
-Last attempt: ${managed.lastAttemptAt === null ? "none" : new Date(managed.lastAttemptAt).toLocaleString()}
-Source: ${managed.sourceUrl}
-Version: ${managed.upstreamVersion ?? "unknown"}
-Unsupported names skipped: ${managed.ignoredNames}` : "");
-    text2("managed-conflicts", managed ? `Allowed sites exceptions in managed data (${managed.conflicts.length}): ${managed.conflicts.join(", ") || "none"}.` : "");
-    const activeConfiguration = controller?.snapshot?.configuration;
-    if (activeConfiguration) {
-      const configKey = JSON.stringify(activeConfiguration);
-      if (configKey !== settingsKey) {
-        settingsKey = configKey;
-        for (const field of timingFields) {
-          const { amount, unit } = timingDisplay(field, activeConfiguration);
-          setProperty(element2(field.id), "value", amount);
-          if (unit !== "hops") setProperty(element2(`${field.id}-unit`), "value", unit);
-          text2(`active-${field.id}`, `Current: ${timingLabel(field, activeConfiguration)}`);
-        }
-        renderTimingEdits();
-      }
-    }
-    setProperty(element2("propose-settings"), "disabled", busy || !ready || proposal != null);
-    text2("vault-impact", !review ? "Checking your saved changes before confirmation." : review.invalidatesAccess ? "Applying these rules ends current temporary access requests, grants and Journeys." : "Existing waits and access keep their original timing. The new settings apply to future activity.");
-    setProperty(element2("recover"), "disabled", busy || ready || status === "UNINITIALIZED" || status === "COMMITTING");
-    text2("recover", view?.startup.status === "FAILED" ? "Retry startup" : "Recover saved rules");
-    text2("startup-diagnostic", view?.startup.status === "FAILED" ? `Startup: ${view.startup.stage} \xB7 ${view.startup.reason}` : "");
-    diagnosticPanel.render(view);
-    const interruption = authorityInterruptionCopy(view?.authorityInterruption);
-    const curated = view?.curatedUpgrade;
-    text2("policy", controller?.snapshot ? `Exact Allowed sites hosts: ${policy.whitelist.length}
-Manual Blocked sites hosts: ${policy.blacklist.length}
-Policy revision: ${controller.snapshot.policyRevision}
-State: ${status}${controller.reason ? ` \xB7 ${controller.reason}` : ""}${status === "UNAVAILABLE" && view?.storage?.lastFailure ? `
-${storageFailureCopy(view.storage)}` : ""}` + (policy.whitelistSubdomains?.length ? `
-Subdomain scope bases: ${policy.whitelistSubdomains.join(", ")}` : "") + (curated ? `
-Curated expansion: ${curated.added.length} added, ${curated.alreadyPresent.length} already present, ${curated.skippedBlacklisted.length + curated.skippedManaged.length} skipped. Exact results are in the diagnostics export.` : "") + (interruption ? `
-${interruption}` : "") : startupCopy(view?.startup) || "No verified policy loaded.");
-  }
-  function renderHome(policy, ready) {
-    const savedPins = presentationView();
-    if (savedPins) {
-      pins = savedPins.pins;
-      pinsLoaded = true;
-    }
-    const verified = view?.controller?.status === "READY" && policy !== void 0;
-    if (verified) lastVerifiedPolicy = policy;
-    const displayPolicy = verified ? policy : lastVerifiedPolicy ?? policy;
-    const destinationKey = JSON.stringify([displayPolicy ?? null, sites.metadata(), pins]);
-    if (destinationsKey !== destinationKey) {
-      destinationsKey = destinationKey;
-      entries = displayPolicy ? destinationIndex(displayPolicy, sites.metadata(), pins) : [];
-      homeCatalog = homeCategories(entries, displayPolicy ? policyDestinationIndex(displayPolicy, sites.metadata(), pins) : [], sites.metadata().map((d) => d.category));
-    }
-    const catalog = homeCatalog;
-    homeOrganization.observe(catalog, verified);
-    renderPins();
-    homeOrganization.render();
-    renderSearch();
-    const state = collectionPresentation(view?.controller, entries.length, queryAttempted && view?.startup?.status !== "LOADING", displayPolicy !== void 0);
-    setAttribute(element2("destinations"), "aria-busy", String(state.phase === "LOADING"));
-    setProperty(element2("destinations").dataset, "phase", state.phase);
-    text2("destination-state-message", state.message);
-    setProperty(element2("destination-state"), "hidden", state.phase !== "UNAVAILABLE");
-    setProperty(element2("retry-destinations"), "hidden", state.phase !== "UNAVAILABLE");
-    setProperty(element2("open-destination-recovery"), "hidden", state.phase !== "UNAVAILABLE");
-    setProperty(element2("empty-destinations"), "hidden", state.phase !== "EMPTY");
-    setProperty(element2("pinned-empty"), "hidden", state.phase !== "READY" && state.phase !== "EMPTY" || pinnedDestinations(pinEntries(), pins).length > 0);
-    for (const button of document.querySelectorAll(".destination-open")) {
-      setProperty(button, "disabled", busy || !ready || !hasCommittedCollection(view?.controller));
-    }
-  }
-  function pinEntries() {
-    const v = presentationView();
-    const combined = entries.map((e) => v?.sync.labels[destinationId(e)] ? { ...e, label: v.sync.labels[destinationId(e)] } : e);
-    for (const g of v?.sync.groups ?? []) {
-      const index = combined.findIndex((e) => destinationId(e) === g.id);
-      const entry = { id: g.id, label: v?.sync.labels[g.id] ?? g.label, hostname: g.hostname, hostnames: [g.hostname], category: "Bookmarks" };
-      if (index < 0) combined.push(entry);
-      else combined[index] = { ...combined[index], label: entry.label };
-    }
-    return combined;
-  }
-  function renderPins() {
-    bookmarkSync.render();
-    const saved = presentationView();
-    if (saved) {
-      pins = saved.pins;
-      pinsLoaded = true;
-    }
-    const all = pinEntries();
-    const active = pinnedDestinations(all, pins);
-    setAttribute(element2("pinned-section"), "data-action-pending", busy && hasCommittedCollection(view?.controller) && canQueueOperation(view?.controller) ? "true" : null);
-    homePins.render(all, pins, !busy && hasCommittedCollection(view?.controller) && canQueueOperation(view?.controller), pinsLoaded && !savingPins && canQueueOperation(view?.controller));
-    for (const button of document.querySelectorAll(".pin-button")) {
-      const pinned = active.some((entry) => destinationId(entry) === button.dataset.pinId);
-      const label = `${pinned ? "Unpin" : "Pin"} ${button.dataset.label}`;
-      if (button.getAttribute("aria-pressed") !== String(pinned)) setAttribute(button, "aria-pressed", String(pinned));
-      if (button.getAttribute("aria-label") !== label) setAttribute(button, "aria-label", label);
-      if (button.title !== label) setProperty(button, "title", label);
-      const disabled = !pinsLoaded || savingPins || !canQueueOperation(view?.controller);
-      if (button.disabled !== disabled) setProperty(button, "disabled", disabled);
-    }
-  }
-  async function togglePin(id) {
-    if (!pinsLoaded || savingPins) return;
-    const focused = document.activeElement;
-    const pinnedFocus = focused instanceof HTMLButtonElement && focused.closest("#pinned-list") !== null;
-    const entry = pinEntries().find((item) => destinationId(item) === id);
-    const pinned = pins.includes(id);
-    const next = updateDestinationPin(pins, id, !pinned, entry?.hostnames);
-    if (next.length > 200) {
-      feedback("Your pinned list is full. Unpin a site first.", "error");
-      return;
-    }
-    savingPins = true;
-    renderPins();
-    try {
-      const saved = await setPin(id, !pinned, entry?.hostnames);
-      if (saved === "SAVED") {
-        pins = presentationView().pins;
-        feedback("");
-      } else feedback(saved === "FAILED" ? "Your pin could not be saved. Access and policy are unchanged." : "The pin save outcome could not be verified. Access and policy are unchanged.", saved === "FAILED" ? "error" : "uncertain");
-    } finally {
-      savingPins = false;
-      render();
-      if (pinnedFocus && !focused.isConnected) {
-        searchInput.focus({ preventScroll: true });
-      }
-    }
-  }
-  function renderReview(review, hasProposal) {
-    const tone = review?.phase === "WAITING" ? "wait" : review?.phase === "READY" ? "ready" : review?.phase === "EXPIRED" ? "expired" : "unavailable";
-    if (element2("vault-phase").dataset.tone !== tone) setProperty(element2("vault-phase").dataset, "tone", tone);
-    text2("vault-phase", review?.phase === "WAITING" ? "Waiting" : review?.phase === "READY" ? "Ready to confirm" : review?.phase === "EXPIRED" ? "Expired" : "");
-    text2("vault-summary", review ? review.phase === "WAITING" ? "You can leave and come back. Nothing changes until you confirm." : review.phase === "READY" ? "Review your changes, then confirm to apply them." : "The confirmation window ended. Cancel this change to start again." : hasProposal ? "Checking your saved changes. Confirmation is unavailable." : "");
-    const key2 = JSON.stringify(review ? [review.proposalId, review.whitelist, review.blacklist, review.whitelistSubdomains, review.currentConfiguration, review.candidateConfiguration] : null);
-    if (key2 === reviewKey) return;
-    reviewKey = key2;
-    const changes = [];
-    if (review) for (const [label, diff] of [["Allowed sites", review.whitelist], ["Blocked sites", review.blacklist]]) {
-      if (diff.added.length > 0) changes.push(`${label} \xB7 add: ${diff.added.join(", ")}`);
-      if (diff.removed.length > 0) changes.push(`${label} \xB7 remove: ${diff.removed.join(", ")}`);
-    }
-    if (review?.whitelistSubdomains) {
-      if (review.whitelistSubdomains.added.length) changes.push(`Also allow all current/future subdomains at any depth \xB7 add bases: ${review.whitelistSubdomains.added.join(", ")}. Managed and manual blocking still apply to these additional descendants.`);
-      if (review.whitelistSubdomains.removed.length) changes.push(`All-subdomain access \xB7 remove bases: ${review.whitelistSubdomains.removed.join(", ")}`);
-    }
-    element2("vault-changes").replaceChildren(...changes.map((value) => {
-      const li = document.createElement("li");
-      setProperty(li, "textContent", value);
-      return li;
-    }));
-    setProperty(element2("vault-changes"), "hidden", changes.length === 0);
-    const rows = review?.currentConfiguration && review.candidateConfiguration ? timingFields.flatMap((field) => {
-      const current2 = field.value(review.currentConfiguration);
-      const proposed = field.value(review.candidateConfiguration);
-      if (current2 === proposed) return [];
-      const row = document.createElement("tr");
-      for (const cell of [field.label, timingLabel(field, review.currentConfiguration), timingLabel(field, review.candidateConfiguration)]) {
-        const td = document.createElement("td");
-        setProperty(td, "textContent", cell);
-        row.append(td);
-      }
-      return [row];
-    }) : [];
-    element2("vault-settings-rows").replaceChildren(...rows);
-    setProperty(element2("vault-settings-comparison"), "hidden", rows.length === 0);
-  }
-  function renderSearch() {
-    const searching = searchInput.value.trim().length > 0;
-    setProperty(element2("home-search-panel"), "hidden", !searching || !searchOpen);
-    const inputsKey = `${destinationsKey}
-${JSON.stringify(presentationView()?.sync.groups)}
-${searchInput.value}`;
-    if (inputsKey !== searchInputsKey) {
-      searchInputsKey = inputsKey;
-      const next = searchDestinationTargets(pinEntries(), searchInput.value);
-      const key2 = JSON.stringify([searchInput.value, next, homeCatalog]);
-      if (key2 !== searchKey) {
-        searchKey = key2;
-        matches = next;
-        highlighted = next.length === 1 ? 0 : -1;
-        searchActions = [];
-        element2("search-results").replaceChildren(...matches.map(({ entry, hostname: hostname2 }, index) => {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.id = `search-result-${index}`;
-          setAttribute(button, "role", "option");
-          button.tabIndex = -1;
-          button.addEventListener("mousedown", (event) => {
-            event.preventDefault();
-          });
-          const copy = document.createElement("span");
-          copy.className = "result-copy";
-          const label = document.createElement("strong");
-          setProperty(label, "textContent", entry.label);
-          const host2 = document.createElement("small");
-          setProperty(host2, "textContent", hostname2);
-          copy.append(label, host2);
-          button.append(copy, icon("arrow"));
-          const action = () => {
-            searchOpen = false;
-            renderSearch();
-            void send({ kind: "OPEN_DESTINATION", url: `https://${hostname2}/` });
-          };
-          searchActions.push(action);
-          button.addEventListener("click", () => {
-            if (!button.disabled) action();
-          });
-          return button;
-        }));
-        if (searching) for (const category of homeCatalog.filter((c) => c.members.length && searchInput.value.toLowerCase().trim().split(/\s+/).every((w) => c.label.toLowerCase().includes(w)))) {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.id = `search-result-${searchActions.length}`;
-          button.tabIndex = -1;
-          button.className = "search-category";
-          button.setAttribute("role", "option");
-          button.textContent = `${category.label} ? Category`;
-          const action = () => {
-            searchOpen = false;
-            sites.chooseCategory(category.key);
-            navigate2("sites");
-          };
-          searchActions.push(action);
-          button.addEventListener("mousedown", (e) => e.preventDefault());
-          button.addEventListener("click", () => {
-            if (!button.disabled) action();
-          });
-          element2("search-results").append(button);
-        }
-      }
-    }
-    setProperty(element2("search-results"), "hidden", searchActions.length === 0);
-    setProperty(element2("search-empty"), "hidden", !hasCommittedCollection(view?.controller) || searchInput.value.trim() === "" || searchActions.length > 0);
-    setAttribute(searchInput, "aria-expanded", String(searchOpen && searching));
-    if (searchOpen && highlighted >= 0) setAttribute(searchInput, "aria-activedescendant", `search-result-${highlighted}`);
-    else setAttribute(searchInput, "aria-activedescendant", null);
-    for (const [index, button] of [...element2("search-results").children].entries()) {
-      setAttribute(button, "aria-selected", String(index === highlighted));
-      setProperty(button, "disabled", busy || !hasCommittedCollection(view?.controller));
-    }
-  }
-  searchInput.addEventListener("input", () => {
-    searchOpen = true;
-    renderSearch();
-  });
-  searchInput.addEventListener("focus", () => {
-    searchOpen = true;
-    renderSearch();
-  });
-  window.addEventListener("pointerdown", (event) => {
-    if (!element2("search-form").contains(event.target)) {
-      searchOpen = false;
-      renderSearch();
-    }
-  });
-  searchInput.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      searchOpen = false;
-      renderSearch();
-    }
-    if (searchActions.length > 0 && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
-      event.preventDefault();
-      searchOpen = true;
-      highlighted = (highlighted + (event.key === "ArrowDown" ? 1 : highlighted < 0 ? 0 : -1) + searchActions.length) % searchActions.length;
-      renderSearch();
-      element2(`search-result-${highlighted}`).scrollIntoView({ block: "nearest" });
-    }
-  });
-  element2("search-form").addEventListener("submit", (event) => {
-    event.preventDefault();
-    const action = searchActions[highlighted] ?? (searchActions.length === 1 ? searchActions[0] : void 0);
-    if (action && searchOpen && !busy && hasCommittedCollection(view?.controller)) action();
-  });
   function rememberPage() {
     const focus = document.activeElement;
     navigation.save({
@@ -9132,30 +9616,29 @@ ${searchInput.value}`;
     });
   }
   function historyData() {
-    return { atlasSitesDirectory: sites.directory(), atlasSettings: settingsNavigation.value(), atlasSitesView: sites.view(), atlasSitesSelection: sites.navigation().selection, atlasVaultSection: vaultSection };
+    return { atlasSitesDirectory: sites.directory(), atlasSettings: settings.navigation.value(), atlasSitesView: sites.view(), atlasSitesSelection: sites.navigation().selection, atlasVaultSection: vaultSection };
   }
   function navigate2(name, preserveFeedback = false, fromHistory = false) {
     const accessLink2 = name === "access";
     if (name === "home" && !fromHistory) selected = "";
     rememberPage();
-    homePins.leave();
+    home.leave();
     sites.leave();
-    searchOpen = false;
     if (!preserveFeedback) feedback("");
     if (name === "vault" && !fromHistory && page !== "vault") vaultSection = section === "settings" ? "settings" : "sites";
     if (!fromHistory && page !== name) history.pushState(historyData(), "", `#${name}`);
     if (fromHistory) {
       sites.restoreDirectory(history.state?.atlasSitesDirectory);
-      settingsNavigation.restore(history.state?.atlasSettings);
+      settings.navigation.restore(history.state?.atlasSettings);
       sites.restoreView(history.state?.atlasSitesView, history.state?.atlasSitesSelection);
     }
     if (fromHistory) vaultSection = history.state?.atlasVaultSection === "settings" ? "settings" : "sites";
     page = name;
     section = name === "vault" ? vaultSection : name;
     render();
-    const target = name === "vault" ? element2("vault-section") : accessLink2 ? element2("temporary-title") : element2("main-content");
+    const target = name === "vault" ? element("vault-section") : accessLink2 ? element("temporary-title") : element("main-content");
     if (name === "sites") sites.focusSelection();
-    else (name === "vault" ? element2("vault-heading") : target.id === "main-content" ? target : target.querySelector("summary, h2") ?? target).focus({ preventScroll: true });
+    else (name === "vault" ? element("vault-heading") : target.id === "main-content" ? target : target.querySelector("summary, h2") ?? target).focus({ preventScroll: true });
     const initialFocus = document.activeElement;
     const saved = navigation.value().pages[name];
     requestAnimationFrame(() => {
@@ -9188,106 +9671,18 @@ ${searchInput.value}`;
     navigate2(atlasPage(location.hash.slice(1)) ?? "home", true, true);
   });
   window.addEventListener("pagehide", rememberPage);
-  element2("return-to-sites").addEventListener("click", () => navigate2(vaultSection, true));
-  for (const name of ["home", "sites", "access", "vault", "settings"]) element2(`show-${name}`).addEventListener("click", () => {
-    navigate2(name);
-  });
-  for (const button of document.querySelectorAll("[data-settings-panel]")) button.addEventListener("click", () => {
-    if (page === "vault") navigate2("settings", true);
-  });
-  element2("brand-home").addEventListener("click", (event) => {
-    event.preventDefault();
-    navigate2("home");
-  });
-  element2("retry-destinations").addEventListener("click", () => {
-    void poll();
-  });
-  for (const id of ["open-destination-recovery", "sites-recovery"]) element2(id).addEventListener("click", () => {
+  function openRecovery() {
     navigate2("settings");
-    settingsNavigation.choose("recovery-section");
-    element2("recover").focus();
-  });
+    settings.recovery();
+  }
+  element("sites-recovery").addEventListener("click", openRecovery);
   document.addEventListener("keydown", (event) => {
     if (document.querySelector("dialog[open]")) return;
     if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || event.target instanceof HTMLElement && (event.target.closest("input, textarea, select") || event.target.isContentEditable)) return;
     event.preventDefault();
     navigate2("home");
-    searchInput.focus();
+    home.focusSearch();
   });
-  for (const field of timingFields) {
-    if (field.id !== "journey-hops") {
-      const select = element2(`${field.id}-unit`);
-      for (const unit of Object.keys(durationUnits)) select.add(new Option(unit, unit));
-    }
-  }
-  function timingUnit(id) {
-    return element2(`${id}-unit`).value;
-  }
-  function renderTimingEdits() {
-    const config = view?.controller?.snapshot?.configuration;
-    let count = 0;
-    for (const field of timingFields) {
-      const input2 = element2(field.id);
-      if (field.id !== "journey-hops") {
-        for (const option of element2(`${field.id}-unit`).options) {
-          setProperty(option, "label", Number(input2.value) === 1 ? option.value.slice(0, -1) : option.value);
-        }
-      }
-      const value = timingValue(input2.value, field.id === "journey-hops" ? "hops" : timingUnit(field.id));
-      const edited = config != null && value !== field.value(config);
-      const invalid = edited && !(value > 0);
-      setAttribute(input2, "aria-invalid", invalid ? "true" : null);
-      input2.setCustomValidity(invalid ? field.id === "journey-hops" ? "Enter a positive whole number of hops." : "Enter a positive duration that is exact to a millisecond." : "");
-      setProperty(input2.dataset, "edited", String(edited));
-      setProperty(element2(`active-${field.id}`), "hidden", !edited);
-      if (edited) count++;
-    }
-    text2("timing-edited-count", count ? `${count} ${count === 1 ? "edited value" : "edited values"}` : "");
-  }
-  element2("settings-form").addEventListener("input", renderTimingEdits);
-  element2("settings-form").addEventListener("submit", (event) => {
-    event.preventDefault();
-    const draft = Object.fromEntries(timingFields.map((field) => [field.id, element2(field.id).value]));
-    const units = {};
-    for (const field of timingFields) if (field.id !== "journey-hops") units[field.id] = timingUnit(field.id);
-    const candidateConfiguration = configurationFromDraft(draft, units);
-    if (candidateConfiguration === null) {
-      feedback("Enter a positive duration for each field and a whole number of hops. Durations must be exact to a millisecond.", "error");
-      return;
-    }
-    void send({ kind: "PROPOSE_SETTINGS", candidateConfiguration }).then((response) => {
-      if (response?.result?.type === "COMMITTED") navigate2("vault", true);
-    });
-  });
-  element2("setup-form").addEventListener("submit", (event) => {
-    event.preventDefault();
-    const hosts = (id) => element2(id).value.split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
-    const defaults = element2("use-defaults").checked ? compileCuratedWhitelist() : null;
-    const blacklist = hosts("blacklist");
-    void send({ kind: "SETUP", policy: {
-      whitelist: [.../* @__PURE__ */ new Set([...defaults?.whitelist ?? [], ...hosts("whitelist")])],
-      blacklist,
-      ...defaults ? { whitelistSubdomains: defaults.whitelistSubdomains?.filter((host2) => !blacklist.includes(host2)) } : {}
-    } });
-  });
-  element2("recover").addEventListener("click", () => {
-    void send({ kind: "RECOVER" });
-  });
-  element2("propose-defaults").addEventListener("click", () => {
-    void send({ kind: "PROPOSE_CURATED_DEFAULTS" });
-    navigate2("vault");
-  });
-  for (const [id, kind] of Object.entries({ "confirm-policy": "CONFIRM_POLICY", "cancel-policy": "CANCEL_POLICY" })) {
-    element2(id).addEventListener("click", () => {
-      const proposalId = view?.controller?.snapshot?.vaultState.pendingProposal?.id;
-      const settingsChange = hasSettingsChange(view?.controller);
-      if (proposalId !== void 0) void send({ kind, proposalId }).then((response) => {
-        if (response?.result?.type !== "COMMITTED") return;
-        vaultCompletion = kind === "CANCEL_POLICY" ? "Change cancelled. Your saved rules are unchanged." : settingsChange ? "Settings updated." : "Access rules updated.";
-        render();
-      });
-    });
-  }
   async function refreshView() {
     const ticket = epoch;
     try {
@@ -9310,13 +9705,7 @@ ${searchInput.value}`;
         }
         if (ticket === epoch) render();
         if (ticket === epoch) void homeOrganization.refresh();
-        if (ticket === epoch) {
-          const before = presentationView();
-          void Promise.resolve(homePins.refresh()).then(() => {
-            const after = presentationView();
-            if (before?.sync.revision !== after?.sync.revision || before?.bookmarks.revision !== after?.bookmarks.revision || JSON.stringify(before?.pins) !== JSON.stringify(after?.pins) || JSON.stringify(before?.sync.warnings) !== JSON.stringify(after?.sync.warnings)) requestRender();
-          });
-        }
+        if (ticket === epoch) void home.refresh();
         if (ticket === epoch) void sites.refresh();
       }
     } catch {
@@ -9327,7 +9716,7 @@ ${searchInput.value}`;
         render();
       }
     } finally {
-      await diagnosticPanel.refresh();
+      await settings.diagnostics.refresh();
     }
   }
   var refreshLoop = new RefreshLoop(refreshView, { delay: () => view?.controller?.status === "COMMITTING" || view?.controller?.status === "LOADING" ? 100 : 1e3 });
@@ -9336,34 +9725,19 @@ ${searchInput.value}`;
   }
   document.addEventListener("visibilitychange", () => {
     ++epoch;
-    diagnosticPanel.invalidate();
+    settings.diagnostics.invalidate();
     refreshLoop.setActive(!document.hidden);
     if (!document.hidden) render();
   });
   window.addEventListener("pagehide", () => {
     disposed = true;
     ++epoch;
-    diagnosticPanel.dispose();
+    settings.diagnostics.dispose();
     refreshLoop.dispose();
-    homePins.dispose();
-    destinationCards.dispose();
+    home.dispose();
+    siteMarks.dispose();
   });
-  window.addEventListener("storage", (event) => {
-    if (event.key !== pinsStorageKey && event.key !== null) return;
-    if (event.key === pinsStorageKey || event.key === null) void Promise.resolve(homePins.refresh()).then(requestRender);
-    const before = JSON.stringify(pins);
-    try {
-      if (event.key === pinsStorageKey || event.key === null) pins = readPins(JSON.parse(localStorage.getItem(pinsStorageKey) ?? "null"));
-    } catch {
-    }
-    if (before !== JSON.stringify(pins)) render();
-  });
-  try {
-    pins = readPins(JSON.parse(localStorage.getItem(pinsStorageKey) ?? "null"));
-  } catch {
-    feedback("Pinned sites are unavailable. Your saved policy is unaffected.", "error");
-  }
-  pinsLoaded = true;
+  home.loadPins();
   render();
   refreshLoop.setActive(!document.hidden);
 })();

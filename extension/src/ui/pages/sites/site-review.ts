@@ -1,0 +1,196 @@
+import { createDraftProblem } from './draft-problem.js';
+import { isWhitelistRemoval, type AtlasSnapshot } from '@atlas/core';
+import { within, reconcileChildren, setProperty } from '../../dom.js';
+import { assessDraft, destinationChangeSummary, reconcileDraft, unstageDestination, validateDraftCandidate } from '../../destinations/destination-draft.js';
+import { renderDestinationChange } from '../../components/destination-change/destination-change.js';
+import { receiptOutcome } from '../../destinations/destination-workspace.js';
+import type { FeedbackTone } from '../../components/feedback.js';
+import { uiText } from '../../ui-text.js';
+import { vaultWait } from '../vault/vault-presentation.js';
+import type { SiteWorkflow } from './site-workflow.js';
+import type { SiteView } from './sites-options.js';
+import type { createSiteEditor } from './site-editor.js';
+import type { SitesOptions } from './sites-options.js';
+
+export function createSiteReview(root: HTMLElement, problemRoot: HTMLElement, options: SitesOptions, workflow: SiteWorkflow,
+  editor: ReturnType<typeof createSiteEditor>, view: SiteView, page: {
+    showView(next: 'review' | 'detail' | 'browse'): void;
+    notice(message: string, tone?: FeedbackTone): void;
+    focusPending(): void;
+  }) {
+  const element = within(root);
+  const text = (id: string, value: string) => setProperty(element(id), 'textContent', value);
+  const json = JSON.stringify;
+  const { begin, stageRemoval, restore: restoreEditor, reveal: revealEditor } = editor;
+  const { showView, notice } = page;
+  const { baseline, activeReceipt } = workflow;
+  let batchKey = '';
+  let reconciliation: ReturnType<typeof reconcileDraft> | null = null;
+  const draftRows = new Map<string, { node: HTMLLIElement; content: HTMLDivElement; edit: HTMLButtonElement; removeRule: HTMLButtonElement; key: string }>();
+  const renderProblem = createDraftProblem(problemRoot, workflow, () => {
+    reconciliation = null; restoreEditor();
+  }, notice);
+  function renderBatch(state: AtlasSnapshot | null, unfinished: boolean): void {
+    renderProblem();
+    const { session, loadFailure, submitting, preferences, displayFailed, legacyFailed, displaying } = workflow;
+    const draft = session?.value.draft, receipt = session?.value.receipt;
+    const frozen = activeReceipt();
+    // Empty is a verified local presentation state, never a substitute for authority.
+    const workspace = session?.loaded && !draft && (!receipt || ['DONE', 'KEPT'].includes(receipt.phase))
+      && !session.unsaved && !session.failure && !session.conflict && !loadFailure ? 'empty' : 'work';
+    setProperty(element('destination-draft-panel').dataset, 'quiet', String(!!session?.loaded && !draft && !frozen && !session.unsaved && !session.failure && !session.conflict && !loadFailure));
+    if (element('destination-draft-panel').dataset.workspace !== workspace) setProperty(element('destination-draft-panel').dataset, 'workspace', workspace);
+    // No draft means no candidate to assess. Do not reconstruct every committed
+    // destination on every Home/Settings tick just to discard that baseline.
+    const current = draft ? state ? baseline(state) : draft.baseline : undefined;
+    const assessment = draft && current ? state ? validateDraftCandidate(draft, current, state) : assessDraft(draft, current) : null;
+    let status = !session?.loaded ? session?.loadReason === 'INVALID' ? 'Atlas couldn’t read your saved edits. Your existing sites are safe.'
+      : loadFailure ? 'Your saved edits are unavailable. Retry loading them.' : 'Loading your edits…'
+      : session.conflict ? 'Another Atlas window saved a newer draft. Your local work is retained. Explicitly reload the shared draft before continuing.'
+        : session.failure ? 'Unsaved local work. Keep this page open and retry saving; recovery is not guaranteed.'
+          : '';
+    if (!state && draft) status += ' Your saved rules are unavailable. Keep this page open.';
+    text('destination-draft-status', status);
+    if (session?.loaded && view.reviewOpen && !draft?.changes.length) view.reviewOpen = false;
+    const { reviewOpen } = view;
+    setProperty(element('destination-draft-panel').dataset, 'review', String(reviewOpen));
+    text('draft-review-count', `${draft?.changes.length ?? 0} ${draft?.changes.length === 1 ? 'change' : 'changes'} prepared`);
+    setProperty(element('resume-reviewed-edit'), 'hidden', !unfinished || !reviewOpen);
+    text('destination-draft-stale', assessment?.stale.length ? `Your saved sites changed. Review the newer values before applying your edits.` : '');
+    setProperty(element('destination-draft-stale'), 'hidden', !assessment?.stale.length);
+    const conflicts = assessment?.conflicts ?? [], key = json([draft?.changes, conflicts, reviewOpen, reconciliation]);
+    if (key !== batchKey) {
+      batchKey = key;
+      const retained = new Set<string>();
+      const rows = (draft?.changes ?? []).map(change => {
+        retained.add(change.id);
+        let row = draftRows.get(change.id);
+        if (!row) {
+          const node = document.createElement('li'); node.className = 'draft-item'; node.dataset.destinationId = change.id;
+          const content = document.createElement('div'), actions = document.createElement('div'); actions.className = 'actions';
+          const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'secondary compact'; edit.dataset.draftAction = 'EDIT';
+          edit.addEventListener('click', () => begin(change.id));
+          const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Remove from draft'; remove.className = 'text-button destructive'; remove.dataset.draftAction = 'REMOVE';
+          remove.addEventListener('click', () => { if (session?.value.draft) void session.setDraft(unstageDestination(session.value.draft, change.id)); });
+          const removeRule = document.createElement('button'); removeRule.type = 'button'; removeRule.textContent = 'Stage removal'; removeRule.className = 'text-button'; removeRule.dataset.draftAction = 'REMOVE_RULE';
+          removeRule.addEventListener('click', () => void stageRemoval(change.id));
+          actions.append(edit, remove, removeRule); node.append(content, actions);
+          row = { node, content, edit, removeRule, key: '' }; draftRows.set(change.id, row);
+        }
+        const lines = destinationChangeSummary(change, draft!.baseline.policy, assessment?.candidatePolicy ?? draft!.baseline.policy);
+        const shown = reviewOpen ? lines : lines.filter((line, index) => index < 3 || line.startsWith('Domain + all subdomains:') || line.startsWith('Still allowed by another saved scope:'));
+        const errors = conflicts.filter(c => c.id === change.id), contentKey = json([shown, errors]);
+        if (row.key !== contentKey) {
+          row.key = contentKey;
+          renderDestinationChange(row.content, change, draft!.baseline.policy, assessment?.candidatePolicy ?? draft!.baseline.policy);
+          row.content.append(...errors.map(c => { const p = document.createElement('p'); p.textContent = c.message; p.className = 'draft-conflict'; return p; }));
+        }
+        setProperty(row.edit, 'textContent', change.after ? 'Edit' : 'Restore / edit');
+        setProperty(row.removeRule, 'hidden', change.after === null || change.before === null);
+        return row.node;
+      });
+      for (const id of draftRows.keys()) if (!retained.has(id)) draftRows.delete(id);
+      reconcileChildren(element('destination-draft-items'), rows);
+      element('destination-draft-conflicts').replaceChildren(...conflicts.map(c => { const p = document.createElement('p'); setProperty(p, 'textContent', c.message); return p; }));
+      const preview = reconciliation;
+      const reconciledPolicy = preview ? assessDraft(preview.draft, preview.draft.baseline).candidatePolicy ?? preview.draft.baseline.policy : null;
+      element('draft-reconciliation-items').replaceChildren(...(preview?.draft.changes ?? []).map(change => {
+        const li = document.createElement('li'); setProperty(li, 'textContent', destinationChangeSummary(change, preview!.draft.baseline.policy,
+          reconciledPolicy!).join('\n')); return li;
+      }));
+      text('draft-reconciliation-conflicts', preview?.conflicts.map(c => `${c.id}: ${c.message}`).join('\n') ?? '');
+    }
+    const locked = submitting || !state || !session?.loaded || !!session?.conflict || !!activeReceipt();
+    for (const button of element('destination-draft-items').querySelectorAll<HTMLButtonElement>('[data-draft-action]')) {
+      setProperty(button, 'disabled', submitting || !!activeReceipt() || !!session?.conflict
+        || button.dataset.draftAction !== 'REMOVE' && !state);
+    }
+    setProperty(element('draft-reconciliation'), 'hidden', reconciliation === null);
+    setProperty(element<HTMLButtonElement>('reconcile-destination-draft'), 'disabled', locked || !assessment?.stale.length);
+    setProperty(element('reconcile-destination-draft'), 'hidden', !assessment?.stale.length);
+    setProperty(element<HTMLButtonElement>('accept-draft-reconciliation'), 'disabled', locked || !reconciliation
+      || assessDraft(reconciliation.draft, reconciliation.draft.baseline).conflicts.length > 0 || reconciliation.draft.editor !== null);
+    setProperty(element('destination-draft-items'), 'hidden', !reviewOpen && !conflicts.length);
+    const removal = !!state && !!assessment?.candidatePolicy && isWhitelistRemoval(state.policy, assessment.candidatePolicy);
+    setProperty(element<HTMLButtonElement>('submit-destination-draft'), 'disabled', locked || !!session?.unsaved || !!session?.failure || !reviewOpen || !assessment?.candidatePolicy
+      || !!assessment.stale.length || !!draft?.editor || !draft?.changes.length || assessment.policyChanged && !removal && state?.vaultState.pendingProposal != null || preferences.pending !== null);
+    text('submit-destination-draft', removal ? 'Apply removal' : assessment?.policyChanged ? 'Send to Vault' : 'Save details');
+    text('draft-submit-help', activeReceipt() ? 'Review the waiting change in Vault before editing.'
+      : state?.vaultState.pendingProposal && !removal ? 'Finish or cancel the change already in Vault first.'
+      : session?.unsaved || session?.failure ? 'Retry saving your edits before continuing.'
+      : !state ? 'Your saved rules are unavailable. Open Troubleshooting to recover them.'
+      : draft?.editor ? 'Finish or discard your unfinished edit first.' : !reviewOpen && draft?.changes.length ? 'Review your changes before applying them.'
+        : assessment?.stale.length ? 'Review the newer saved changes first.' : conflicts.length ? 'Resolve the conflicting changes above first.'
+          : removal ? 'You can apply this removal now.' + (state?.vaultState.pendingProposal ? ' The change waiting in Vault will need a new review.' : '')
+          : assessment?.policyChanged ? `Wait ${vaultWait(state!.configuration.vaultTiming.waitMs, 0).replace(' left', '')} in Vault, then confirm here.` : 'Names, categories and pins save without waiting.');
+    setProperty(element<HTMLButtonElement>('discard-destination-draft'), 'disabled', submitting || !draft || !!activeReceipt());
+    setProperty(element('destination-receipt'), 'hidden', !receipt || ['DONE', 'KEPT'].includes(receipt.phase));
+    setProperty(element('destination-draft-panel'), 'hidden', !reviewOpen && !assessment?.stale.length && !conflicts.length
+      && !displayFailed && !legacyFailed && !reconciliation && !status.trim() && (!receipt || ['DONE', 'KEPT'].includes(receipt.phase)));
+    const receiptPanel = element<HTMLDetailsElement>('destination-receipt');
+    if (receipt && receiptPanel.dataset.phase !== receipt.phase) {
+      setProperty(receiptPanel.dataset, 'phase', receipt.phase);
+      setProperty(receiptPanel, 'open', !['DONE', 'KEPT'].includes(receipt.phase));
+    }
+    // Terminal receipts have no pending action; do not re-assess historical
+    // policy on every page tick when its result cannot affect any control.
+    const outcome = receipt && state && !['DONE', 'KEPT', 'RESOLVED'].includes(receipt.phase) ? receiptOutcome(receipt, state) : null;
+    // A verified waiting proposal already has the Vault link above the directory.
+    // Keep uncertain outcomes, unsaved work and display retries in view.
+    setProperty(element('destination-draft-panel').dataset, 'pending', String(receipt?.phase === 'PROPOSED' && outcome === 'WAITING'
+      && !draft && !session?.unsaved && !session?.failure && !session?.conflict && !loadFailure && !displayFailed && !legacyFailed));
+    text('destination-receipt-status', !receipt ? '' : receipt.phase === 'DONE' ? 'Changes applied.'
+      : receipt.phase === 'KEPT' ? 'Your saved site details were kept.'
+      : receipt.phase === 'RESOLVED' ? 'The waiting change ended. Restore your edits to review them again.'
+        : outcome === 'COMMITTED' ? receipt.kind !== 'DISPLAY' ? 'Access changes are active. Site details still need saving.' : 'Site details are waiting to be saved.'
+          : outcome === 'WAITING' ? 'Waiting for confirmation in Vault.' : 'Check the saved change before trying again.');
+    setProperty(element('check-draft-submission'), 'hidden', !receipt || ['DONE', 'KEPT', 'RESOLVED'].includes(receipt.phase));
+    setProperty(element('retry-site-save'), 'hidden', !legacyFailed && !(receipt?.phase === 'APPLYING' || displayFailed));
+    const uncorrelated = receipt?.phase === 'PREPARED' && outcome === 'UNKNOWN' && state && !state.vaultState.pendingProposal
+      && state.vaultState.nextProposalId > receipt.expectedProposalId;
+    setProperty(element('restore-submitted-draft'), 'hidden', receipt?.phase !== 'RESOLVED'); setProperty(element('keep-current-display'), 'hidden', receipt?.phase !== 'APPLYING' && !uncorrelated);
+    text('keep-current-display', uncorrelated ? 'Discard these local edits' : 'Keep saved site details');
+    setProperty(element<HTMLButtonElement>('keep-current-display'), 'disabled', submitting || !!session?.unsaved || !!session?.failure || !!session?.conflict);
+    setProperty(element<HTMLButtonElement>('retry-site-save'), 'disabled', submitting || displaying || !state || !!session?.failure || !!session?.conflict);
+    setProperty(element<HTMLButtonElement>('check-draft-submission'), 'disabled', submitting || !state || !!session?.conflict);
+    const receiptList = element('destination-receipt-items'), receiptKey = json(receipt);
+    if (receiptList.dataset.receipt !== receiptKey) {
+      setProperty(receiptList.dataset, 'receipt', receiptKey);
+      receiptList.replaceChildren(...(receipt?.draft.changes ?? []).map(change => {
+        const li = document.createElement('li'); setProperty(li, 'textContent', destinationChangeSummary(change, receipt!.draft.baseline.policy, receipt!.candidatePolicy).join('\n')); return li;
+      }));
+    }
+  }
+  element('continue-destination-editing').addEventListener('click', () => {
+    showView('browse'); queueMicrotask(() => page.focusPending());
+  });
+  element('resume-reviewed-edit').addEventListener('click', revealEditor);
+  element('submit-destination-draft').addEventListener('click', () => void workflow.submit());
+  element('discard-destination-draft').addEventListener('click', () => {
+    if (!workflow.session || workflow.activeReceipt() || workflow.submitting || !window.confirm(uiText.discardDraftQuestion)) return;
+    void workflow.session.setDraft(null).then(saved => {
+      reconciliation = null; view.reviewOpen = false; restoreEditor();
+      notice(saved ? uiText.draftDiscarded : uiText.draftDiscardUncertain, saved ? 'status' : 'uncertain');
+    });
+  });
+  element('reconcile-destination-draft').addEventListener('click', () => { void (async () => {
+    const draft = workflow.session?.value.draft, state = await workflow.verifiedSnapshot();
+    if (!state || !draft || workflow.session?.value.draft !== draft) { notice('Saved state or the draft changed while checking. Review the current draft before reconciling.', 'error'); return; }
+    reconciliation = reconcileDraft(draft, workflow.baseline(state)); options.changed();
+    notice('Reconciliation preview only. Review current committed values and proposed results, then explicitly accept; no authority changed.');
+  })(); });
+  element('accept-draft-reconciliation').addEventListener('click', () => void (async () => {
+    const reviewed = reconciliation, state = await workflow.verifiedSnapshot();
+    if (!state || !workflow.session || !reviewed || reviewed !== reconciliation) return; const preview = reviewed.draft;
+    if (assessDraft(preview, workflow.baseline(state)).stale.length || assessDraft(preview, workflow.baseline(state)).conflicts.length || preview.editor) { notice('Preview is stale or conflicting. Close the editor, resolve conflicts and review reconciliation again.', 'error'); return; }
+    if (await workflow.session.setDraft(preview)) { reconciliation = null; view.reviewOpen = true; notice('Reviewed reconciliation saved against current state. Submission still needs ordinary Vault waiting and confirmation.'); }
+  })());
+  element('retry-site-save').addEventListener('click', () => void workflow.retryDisplay());
+  element('check-draft-submission').addEventListener('click', () => void workflow.checkSubmission());
+  element('restore-submitted-draft').addEventListener('click', () => {
+    const receipt = workflow.session?.value.receipt; if (!workflow.session || receipt?.phase !== 'RESOLVED' || workflow.session.value.draft) { notice('Finish the current draft before restoring a resolved batch.'); return; }
+    void workflow.session.setDraft(receipt.draft); notice('Resolved batch restored as editable work. Review stale baselines; a revised proposal requires a full new wait.');
+  });
+  element('keep-current-display').addEventListener('click', () => void workflow.keepCurrentDisplay());
+  return { render: renderBatch, clear: () => draftRows.clear() };
+}

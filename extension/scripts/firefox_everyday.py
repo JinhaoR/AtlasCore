@@ -1,6 +1,35 @@
 """Everyday controls in a disposable Firefox profile, called by compact harness."""
 import time
 
+def verify_popup(client, h):
+    # The toolbar popup owns a separate Firefox document and may reuse this control tab.
+    js = client.script
+    def wait(source, label): return h.wait_for(lambda: js(source), label, 15)
+    def api(source):
+        return js('const done=arguments[0];(async()=>{' + source + '})().then(done,e=>done({error:String(e)}));', asynchronous=True)
+    result = {}
+    client.call('Marionette:SetContext',value='chrome')
+    client.script('CustomizableUI.addWidgetToArea("atlas-development_atlas_invalid-browser-action",CustomizableUI.AREA_NAVBAR);')
+    button=client.call('WebDriver:FindElement',using='css selector',value='#atlas-development_atlas_invalid-browser-action')
+    client.call('WebDriver:ElementClick',id=button['element-6066-11e4-a52e-4f735466cecf'])
+    result['headlessToolbarClickOpenedPanel']=client.script('return [...document.querySelectorAll("panel")].some(p=>p.state==="open");')
+    client.call('Marionette:SetContext',value='content')
+    assert api('await browser.browserAction.openPopup();return true;') is True
+    wait('return browser.extension.getViews({type:"popup"}).length===1;','native popup')
+    wait('return browser.extension.getViews({type:"popup"})[0]?.document.getElementById("popup-status").textContent!=="Checking status…";','popup status')
+    result['popup']=js('const d=browser.extension.getViews({type:"popup"})[0].document;return {status:d.getElementById("popup-status").textContent,host:d.getElementById("popup-host").textContent,buttons:[...d.querySelectorAll("[data-page]")].map(b=>b.textContent)};')
+    # Native popup is a separate document. It must refuse the control page command surface.
+    denied=api('return await browser.extension.getViews({type:"popup"})[0].browser.runtime.sendMessage({kind:"RECOVER"});')
+    assert denied.get('error')=='INVALID_COMMAND'
+    # Marionette sends keys to its selected tab, not this native popup document.
+    # Earlier probing activated the underlying site's draft form. Do not repeat
+    # that unrelated action or count it as popup keyboard verification.
+    result['popupKeyboardActivation']='Not verified: headless Marionette retains the underlying tab as its keyboard target.'
+    js('browser.extension.getViews({type:"popup"})[0].document.querySelector("[data-page=home]").click();')
+    wait('return document.body.dataset.section==="home";','popup reuse home')
+    return result
+
+
 def run_everyday(get_client,h,shot,record,stop,start):
     def c(): return get_client()
     def js(source,*args): return c().script(source,*args)
@@ -44,25 +73,7 @@ def run_everyday(get_client,h,shot,record,stop,start):
     assert js('return document.getElementById("site-hostname").value;')=='new-site.example'
     shot('everyday-search-add')
     # Preserve this dirty editor through a popup shortcut instead of cancelling it.
-    c().call('Marionette:SetContext',value='chrome')
-    c().script('CustomizableUI.addWidgetToArea("atlas-development_atlas_invalid-browser-action",CustomizableUI.AREA_NAVBAR);')
-    button=c().call('WebDriver:FindElement',using='css selector',value='#atlas-development_atlas_invalid-browser-action')
-    c().call('WebDriver:ElementClick',id=button['element-6066-11e4-a52e-4f735466cecf'])
-    r['headlessToolbarClickOpenedPanel']=c().script('return [...document.querySelectorAll("panel")].some(p=>p.state==="open");')
-    c().call('Marionette:SetContext',value='content')
-    assert api('await browser.browserAction.openPopup();return true;') is True
-    wait('return browser.extension.getViews({type:"popup"}).length===1;','native popup')
-    wait('return browser.extension.getViews({type:"popup"})[0]?.document.getElementById("popup-status").textContent!=="Checking status…";','popup status')
-    r['popup']=js('const d=browser.extension.getViews({type:"popup"})[0].document;return {status:d.getElementById("popup-status").textContent,host:d.getElementById("popup-host").textContent,buttons:[...d.querySelectorAll("[data-page]")].map(b=>b.textContent)};')
-    # Native popup is a separate document. It must refuse the control page command surface.
-    denied=api('return await browser.extension.getViews({type:"popup"})[0].browser.runtime.sendMessage({kind:"RECOVER"});')
-    assert denied.get('error')=='INVALID_COMMAND'
-    # Marionette sends keys to its selected tab, not this native popup document.
-    # Earlier probing activated the underlying site's draft form. Do not repeat
-    # that unrelated action or count it as popup keyboard verification.
-    r['popupKeyboardActivation']='Not verified: headless Marionette retains the underlying tab as its keyboard target.'
-    js('browser.extension.getViews({type:"popup"})[0].document.querySelector("[data-page=home]").click();')
-    wait('return document.body.dataset.section==="home";','popup reuse home')
+    r.update(verify_popup(c(), h))
     click('#show-sites');wait('return document.getElementById("site-name").value==="https://new-site.example/path";','retained site editor')
     r['popupRetainedEditor']=True
     click('#show-home')

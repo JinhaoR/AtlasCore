@@ -1,0 +1,38 @@
+#pin-chooser {
+  width: min(var(--dialog-small), calc(100vw - 24px));
+  max-height: min(520px, calc(100dvh - 24px));
+  overflow-y: auto;
+  border: var(--border-width) solid var(--accent-muted);
+  padding: 18px;
+  background: var(--page);
+  box-shadow: var(--popover-shadow);
+}
+
+#pin-chooser h3 { margin: 0 0 10px; }
+
+#pin-chooser-pages { display: grid; }
+
+.bookmark-open {
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  padding: 12px 0;
+  display: grid;
+  gap: 4px;
+  text-align: left;
+}
+
+.bookmark-open span {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+#pin-service-entry-points { margin-top: 12px; }
+
+#pin-service-pages { display: grid; justify-items: start; }
+
+#edit-pin-pages { margin-top: 12px; }

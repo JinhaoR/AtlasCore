@@ -1,0 +1,108 @@
+body[data-section="home"][data-mode="control"] .page-header .intro { display: none; }
+
+body[data-section="home"][data-mode="control"] .page-header { display: none; }
+
+.workspace { display: block; }
+
+.destinations { min-width: 0; }
+
+.destination-state-slot .pending-notice { margin: 0; padding: 6px 12px; font-size: 14px; }
+
+@media (min-width: 1200px) and (min-height: 800px) {
+  #workspace, #destinations { display: flex; flex-direction: column; }
+}
+
+body[data-section="home"][data-mode="control"] .app-shell { height: auto; min-height: 100dvh; }
+
+/* Clip rotating decoration inside Home. Short windows and expanded notices scroll with the document. */
+body[data-section="home"][data-mode="control"] main {
+  display: block;
+  overflow: clip;
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: 1268px;
+  padding-top: 0;
+}
+
+body[data-section="home"][data-mode="control"] #workspace, #destinations { display: block; }
+
+#destinations { max-width: 880px; margin-inline: auto; }
+
+.destination-state-slot { min-height: 12px; }
+
+.home-intro {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  text-align: center;
+  margin: 4px 0 28px;
+}
+
+.home-intro h1 {
+  font: var(--weight-heading) clamp(40px, 4.6vw, 64px)/1.05 var(--font-title);
+  letter-spacing: var(--wordmark-spacing);
+  text-transform: uppercase;
+  margin: 0;
+}
+
+.home-intro img { flex: none; }
+
+.home-intro > p { font: italic var(--weight-heading) clamp(23px, 2.4vw, 30px)/1.3 var(--font-title); margin: 0; }
+
+@media (max-width: 1000px) {
+  body[data-mode="control"][data-section="home"] {
+    background: var(--page-workspace-background, var(--page-background));
+    background-attachment: var(--page-attachment);
+  }
+}
+
+@media (min-width: 1200px) and (min-height: 800px) {
+  body[data-section="home"][data-mode="control"] main {
+    display: flex;
+    justify-content: flex-start;
+    padding-block: clamp(20px, 3vh, 36px);
+  }
+
+  body[data-section="home"][data-mode="control"] #workspace {
+    display: flex;
+    flex: none;
+    width: 100%;
+    min-height: 0;
+    margin-block: auto;
+  }
+
+  body[data-section="home"][data-mode="control"] #destinations {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+  }
+
+  #destinations .home-intro { padding: 0; margin-bottom: 18px; flex: none; }
+
+  #destinations .destination-state-slot:not(:has(.pending-notice:not([hidden]))) { min-height: 0; }
+
+  #destinations .home-intro h1 { font-size: clamp(48px, 5.6vh, 64px); }
+
+  #destinations .home-intro p { font-size: 26px; margin-block: 2px 8px; }
+
+  #home-layout-warning:not([hidden]), #empty-destinations:not([hidden]) {
+    flex: none;
+    margin: 2px 0;
+    font-size: 13px;
+  }
+}
+
+@media (min-width: 1200px) and (min-height: 800px) and (max-height: 999px) {
+  #destinations .destination-state-slot { min-height: 8px; }
+
+  #destinations .home-intro { margin-bottom: 12px; }
+
+  #destinations .home-intro h1 { font-size: 48px; margin-bottom: 4px; }
+
+  #destinations .home-intro p { font-size: 24px; margin: 0; }
+}
+
+.home-intro img { content: var(--brand-artwork); }
+

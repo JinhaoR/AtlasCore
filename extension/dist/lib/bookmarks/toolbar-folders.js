@@ -1,6 +1,6 @@
-import { categoryIcons } from '../ui/category-icons.js';
+import { categoryIcons } from '../ui/presentation/category-icons.js';
 import { normalizeTarget } from '@atlas/core';
-import { validBookmarkPage } from '../ui/home-bookmarks.js';
+import { validBookmarkPage } from '../ui/presentation/home-bookmarks.js';
 /** Read-only projection. Native folder contents are never synchronization targets. */
 export function toolbarFolders(root) {
     const folders = [], observed = new Set();

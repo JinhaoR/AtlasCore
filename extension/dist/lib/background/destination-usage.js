@@ -1,8 +1,8 @@
 import { evaluate } from '@atlas/core';
-import { destinationIndex } from '../ui/destinations.js';
-import { destinationId } from '../ui/home-model.js';
-import { destinationPreferencesKey, readDestinationPreferences } from '../ui/destination-metadata.js';
-import { readDestinationUsage, recordDestinationLaunch, usagePreferencesKey } from '../ui/destination-usage.js';
+import { destinationIndex } from '../ui/destinations/destinations.js';
+import { destinationId } from '../ui/presentation/home-model.js';
+import { destinationPreferencesKey, readDestinationPreferences } from '../ui/destinations/destination-metadata.js';
+import { readDestinationUsage, recordDestinationLaunch, usagePreferencesKey } from '../ui/destinations/destination-usage.js';
 /** One background writer; failure loses only presentation statistics. */
 export function saveDestinationLaunch(storage, policy, hostname, at) {
     try {

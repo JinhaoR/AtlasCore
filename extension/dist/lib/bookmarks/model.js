@@ -1,6 +1,6 @@
 import { normalizeTarget } from '@atlas/core';
-import { readHomeBookmarks, validBookmarkPage } from '../ui/home-bookmarks.js';
-import { validDestinationId } from '../ui/destination-metadata.js';
+import { readHomeBookmarks, validBookmarkPage } from '../ui/presentation/home-bookmarks.js';
+import { validDestinationId } from '../ui/destinations/destination-metadata.js';
 export const presentationCommands = ['PRESENTATION_READ', 'FOLDER_ICON', 'BOOKMARK_SAVE', 'PIN_SET', 'PIN_LABEL', 'PIN_ORDER', 'SYNC_SETUP', 'SYNC_PREVIEW', 'SYNC_CONNECT', 'SYNC_TOOLBAR', 'SYNC_DISABLE', 'SYNC_RETRY', 'SYNC_COMPARE', 'SYNC_RESOLVE'];
 export const emptySync = () => ({ version: 1, enabled: false, root: null, archive: null, groups: [], bindings: [], labels: {}, metadataLabels: {}, pending: null, mutation: null, conflictRemote: null, issue: 'NONE' });
 export function same(a, b) {

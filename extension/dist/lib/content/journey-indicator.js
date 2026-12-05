@@ -1,4 +1,4 @@
-import { countdown } from '../ui/presentation.js';
+import { countdown } from '../ui/app/presentation.js';
 // Display only, in the isolated content-script world. No page events call Core commands.
 let host = null;
 let label = null;

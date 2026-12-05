@@ -15,11 +15,11 @@ Theme source lives at repository root; the build preserves Firefox runtime URLs.
 | Permission or state transition | `packages/core/src/{evaluate,access,vault,journey,download,atlas-planner}.ts` | matching domain tests; `atlas`, `controller`, failure tests |
 | Persistence/upgrade/recovery | Core controller; `extension/src/storage/indexeddb-repository.ts`, `background/startup.ts`, `presets/curated-upgrade.ts` | repository, curated-upgrade, startup/storage-reliability; matching native upgrade/recovery |
 | Firefox navigation | `extension/src/adapter/firefox-adapter.ts`; Journey/download contracts | adapter, journey*, root-departure, download, authorization failure tests; matching native flows |
-| Greylist & Journeys page | `adapter/temporary-access.ts`, `ui/home-greylist.ts`, `ui/home-access.ts`, `ui/presentation.ts`; existing `access` route in `ui/main.ts` | temporary-access, home-greylist, home-organization, startup-shell |
-| Destination editing | `ui/sites.ts` coordinates; `destination-editor.ts` owns form DOM/caret/scope copy; `destination-draft.ts` derives candidates; `destination-workspace.ts` owns local save/reconciliation; `draft-storage.ts` owns IndexedDB | destination-batch, editor*, whitelist-removal, subdomain* |
-| Home/layout/search | `ui/main.ts`, `home-model.ts`, `home-organization.ts`, `home-layout*.ts`, `destinations.ts`; `destination-cards.ts` owns launcher/icon lifecycle | home*, navigation*, ui-stability, ui-performance, website-icons |
-| Diagnostic evidence | `adapter/runtime-diagnostics.ts` owns bounded faults; `storage/runtime-journal.ts` retains sanitized incident data; `ui/diagnostics-panel.ts` owns refresh/export | runtime-diagnostics, runtime-journal, diagnostics-panel, controller-fault; native internal-fault |
-| Shared UI appearance | [UI conventions](ui-design.md), [theme contract](themes.md), `ui/assets/foundation.css`, `ui/assets/style.css`, root `themes/`, `dom.ts`, `feedback.ts` | affected interaction tests and native screenshots/width checks |
+| Greylist & Journeys page | `adapter/temporary-access.ts`, `ui/pages/access/` | temporary-access, greylist-journeys, home-organization, startup-shell |
+| Destination editing | `ui/pages/sites/` owns directory, dialogs and batch review. `ui/destinations/` owns draft data and workspace persistence. | destination-batch, editor*, whitelist-removal, subdomain* |
+| Home, categories and search | `ui/pages/home/`, `ui/pages/sites/category-grid.ts`, `ui/presentation/` and `ui/components/site-mark/` | home*, navigation*, ui-stability, ui-performance, website-icons |
+| Diagnostic evidence | `adapter/runtime-diagnostics.ts` owns bounded faults. `storage/runtime-journal.ts` retains incidents. `ui/pages/settings/panels/diagnostics.ts` owns refresh and export. | runtime-diagnostics, runtime-journal, diagnostics-panel, controller-fault |
+| Shared UI appearance | [Where to edit the UI](ui-architecture.md), [UI conventions](ui-design.md), [theme contract](themes.md), `ui/components/foundation.css` | `extension/tests/ui/`, native screenshots and width checks |
 | Packaging | `scripts/release.mjs`, release guide | release, distribution; separate authorized release validation |
 
 The [everyday controls](everyday-controls.md) add a small read-only toolbar popup.
@@ -30,7 +30,7 @@ and participating presentation writes; it has no Core controller access.
 
 The page's single `RefreshLoop` owns visible-page scheduling; `main.ts` projects
 the authoritative view. Extracted UI owners never start another polling loop.
-Cards release icon observers/listeners/object URLs on page disposal. Diagnostics
+The site-mark owner releases icon observers, listeners and object URLs on page disposal. Diagnostics
 fence obsolete replies independently; the editor updates existing fields only
 when the workspace editor changes. Routine Sites feedback stays local, while
 errors keep the existing actionable treatment. See the
@@ -47,7 +47,7 @@ snapshot validator's deep-copy/deep-freeze guarantee. Preserve those boundaries.
 
 ```text
 npm --prefix extension run build
-node --test extension/tests/temporary-access.test.mjs extension/tests/home-organization.test.mjs
+node --test extension/tests/temporary-access.test.mjs extension/tests/ui/home/home-organization.test.mjs
 ```
 
 The extension build already builds Core and runs both TypeScript compilers before

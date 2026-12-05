@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
-import { countdown } from '../dist/lib/ui/presentation.js';
+import { countdown } from '../dist/lib/ui/app/presentation.js';
 import { deferred } from './support/fixture.mjs';
 
 const source = (await readFile(new URL('../dist/lib/content/journey-indicator.js', import.meta.url), 'utf8')).replace(/^import .*\r?\n/, '');

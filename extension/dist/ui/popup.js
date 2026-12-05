@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  // src/ui/presentation.ts
+  // src/ui/app/presentation.ts
   function accessCopy(decision) {
     if (decision === null) return { title: "Choose a tab", description: "Select a website to see its access status.", tone: "neutral" };
     switch (decision.outcome) {
@@ -21,7 +21,7 @@
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   }
 
-  // src/ui/refresh-loop.ts
+  // src/ui/app/refresh-loop.ts
   var RefreshLoop = class {
     constructor(refresh, options) {
       this.refresh = refresh;
@@ -79,7 +79,7 @@
     if (node[key] !== value) node[key] = value;
   }
 
-  // src/ui/popup.ts
+  // src/ui/pages/popup/popup.ts
   var el = (id) => document.getElementById(id);
   var tabId = null;
   var status = null;

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { IDBFactory, IDBDatabase } from 'fake-indexeddb';
 import { BookmarkSyncOwner } from '../dist/lib/bookmarks/owner.js';
 import { emptySync, readSync, mergeGroups } from '../dist/lib/bookmarks/model.js';
-import { siteSearchPrefill } from '../dist/lib/ui/search-prefill.js';
+import { siteSearchPrefill } from '../dist/lib/ui/destinations/search-prefill.js';
 import { toolbarRequest } from '../dist/lib/adapter/toolbar.js';
 
 const page=(id='p',url='https://example.org/path?q=1#part',label='Example')=>({id,url,label});

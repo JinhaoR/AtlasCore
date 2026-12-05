@@ -1,5 +1,7 @@
 # Atlas Firefox interface
 
+For source locations, use the [component map and nine common edits](ui-architecture.md).
+
 ## Shared controls and dialogs
 
 Use the native elements and shared `foundation.css` on both Firefox surfaces.

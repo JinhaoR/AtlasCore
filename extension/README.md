@@ -1,8 +1,7 @@
 # Atlas Firefox extension
 
 Firefox integration and UI for [`@atlas/core`](../packages/core/README.md).
-The current unsigned signing candidate is **0.3.3**. Signed 0.3.1 and all retained
-releases remain frozen; see [version history](../docs/version-history.md).
+See [version history](../docs/version-history.md) for retained releases.
 
 ## Build and load
 
@@ -28,6 +27,8 @@ and [curated subdomain migration](../docs/curated-subdomains.md). They preserve
 custom policy/settings and migration receipts. Presentation data never grants
 permission. No development build signs, deploys or updates an everyday profile.
 
+For an individual control, see the [UI component map](../docs/ui-architecture.md).
+
 ## Runtime ownership
 
 | Source | Runtime entry / responsibility |
@@ -38,10 +39,11 @@ permission. No development build signs, deploys or updates an everyday profile.
 | `src/bookmarks/` | One serialized presentation owner for native bookmark integration; no Core controller authority |
 | `src/ui/main.ts` | `ui/main.js`: shared control page, one visible-page refresh owner |
 | `src/ui/startup.ts` | `ui/startup.js`: early route presentation before main initialization |
-| `src/ui/theme-startup.ts`, `src/ui/theme.ts` | `ui/theme-startup.js`: synchronous saved theme selection and acknowledged preference writes |
-| `src/ui/popup.ts` | `ui/popup.js`: read-only toolbar popup, closed shortcuts |
+| `src/ui/theme-startup.ts`, `src/ui/theme/theme.ts` | `ui/theme-startup.js`: synchronous saved theme selection and acknowledged preference writes |
+| `src/ui/pages/popup/popup.ts` | `ui/popup.js`: read-only toolbar popup, closed shortcuts |
 | `src/content/journey-indicator.ts` | `journey-indicator.js`: passive website indicator, manifest-loaded |
-| `src/ui/assets/` | Shared HTML, component/layout CSS and application icons |
+| `src/ui/app/`, `src/ui/pages/`, `src/ui/components/` | Source markup, behavior and styles for the control page and popup |
+| `src/ui/assets/` | Application icons |
 | [`../themes/`](../themes/README.md) | Visual CSS variables, fonts and theme artwork; copied into stable `ui/` runtime paths by `build.mjs` |
 
 The extension imports Core; Core imports no extension modules. UI policy previews

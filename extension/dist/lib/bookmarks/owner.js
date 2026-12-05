@@ -1,10 +1,10 @@
 import { toolbarFolders, readToolbarIcons } from './toolbar-folders.js';
-import { categoryIcons } from '../ui/category-icons.js';
+import { categoryIcons } from '../ui/presentation/category-icons.js';
 import { normalizeTarget } from '@atlas/core';
-import { openBookmarkRepository, openRecord, homeLayoutDatabase } from '../ui/home-layout-storage.js';
-import { readHomeBookmarks, defaultBookmarkPages } from '../ui/home-bookmarks.js';
-import { readPins, updateDestinationPin } from '../ui/home-model.js';
-import { readDestinationPreferences, validDestinationId } from '../ui/destination-metadata.js';
+import { openBookmarkRepository, openRecord, homeLayoutDatabase } from '../ui/presentation/home-layout-storage.js';
+import { readHomeBookmarks, defaultBookmarkPages } from '../ui/presentation/home-bookmarks.js';
+import { readPins, updateDestinationPin } from '../ui/presentation/home-model.js';
+import { readDestinationPreferences, validDestinationId } from '../ui/destinations/destination-metadata.js';
 import { curatedServiceCatalog, serviceHostnames } from '../presets/curated-whitelist.js';
 import { presentationCommands, emptySync, readSync, same, validGroups, mergeGroups } from './model.js';
 const pinsKey = 'atlas-home-pins-v1', metadataKey = 'atlas-destinations-v1';

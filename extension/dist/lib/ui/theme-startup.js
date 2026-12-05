@@ -1,2 +1,2 @@
-import { initializeTheme } from './theme.js';
+import { initializeTheme } from './theme/theme.js';
 initializeTheme(document, window);

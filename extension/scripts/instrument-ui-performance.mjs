@@ -29,6 +29,27 @@ globalThis.__atlasPerf={active:false,functions:{},messages:{},transactions:{},mu
 })();
 `;
 const selected = new Set(['render','renderBatch','renderHome','renderSettings','renderFrozenReview','draftBaseline','assessDraft','validateDraftCandidate','readDestinationDraft','readDestinationWorkspace','receiptOutcome','destinationIndex','policyDestinationIndex','evaluate','refreshView','recheck','checkRetained','accessOverview','temporaryAccessView','pendingAccessView']);
+const pageCounters = new Map([
+  ['initializeSites', 'sites.render'],
+  ['initializeHome', 'renderHome'],
+  ['initializeSettings', 'renderSettings'],
+]);
+
+function counterFor(node, ast) {
+  const name = node.name.getText(ast);
+  // esbuild may suffix a nested render name when the coordinator also has one.
+  // Match the owning function, so row and panel renders cannot inflate the page counter.
+  if (/^render\d*$/.test(name) || name === 'renderReceipt') {
+    let owner = node.parent;
+    while (owner && !ts.isFunctionDeclaration(owner)) owner = owner.parent;
+    if (owner?.name) {
+      if (name === 'renderReceipt') return owner.name.text === 'initializeVault' ? 'renderFrozenReview' : null;
+      return pageCounters.get(owner.name.text);
+    }
+  }
+  return selected.has(name) ? name : null;
+}
+
 for (const name of ['ui/main.js', 'background.js']) {
   const path = resolve(output, name), source = await readFile(path, 'utf8');
   const ast = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS), edits = [];
@@ -37,9 +58,9 @@ for (const name of ['ui/main.js', 'background.js']) {
     // synthetic history benchmark never edits the browser's saved authority.
     if (ts.isFunctionDeclaration(node) && node.name && ['accessOverview','temporaryAccessView','pendingAccessView'].includes(node.name.text))
       edits.push([node.end, `;(globalThis.__atlasAccessProjection??={})[${JSON.stringify(node.name.text)}]=${node.name.text};`]);
-    if ((ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)) && node.body && node.name && selected.has(node.name.getText(ast))) {
-      let label = node.name.getText(ast);
-      if (label === 'render') { let parent=node.parent; while(parent){if(ts.isFunctionDeclaration(parent)&&parent.name?.text==='initializeSites'){label='sites.render';break}parent=parent.parent} }
+    const label = (ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)) && node.body && node.name
+      ? counterFor(node, ast) : null;
+    if (label) {
       edits.push([node.body.getStart(ast)+1, `const __p=globalThis.__atlasPerf,__t=__p?.active?performance.now():null;try{`]);
       edits.push([node.body.end-1, `}finally{if(__t!==null)__p.record(${JSON.stringify(label)},performance.now()-__t)}`]);
     }

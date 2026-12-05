@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAtlasController } from '@atlas/core';
-import { destinationIndex, searchDestinations } from '../dist/lib/ui/destinations.js';
+import { destinationIndex, searchDestinations } from '../dist/lib/ui/destinations/destinations.js';
 import { journeyIndicator } from '../dist/lib/adapter/journey-indicator.js';
 import { fixture, configuration } from './support/fixture.mjs';
 

@@ -55,6 +55,8 @@ in the owning repository document; do not depend on conversation memory. Identif
 conflicting current contracts before changing behavior. Resolve only blocking
 product questions, and never request renewed approval for an already approved rule.
 
+For Firefox UI changes, consult the [markup, behavior and style ownership map](docs/ui-architecture.md).
+
 ## Invariants
 
 - AtlasCore decides; adapters execute. Keep one pure TypeScript Core package and

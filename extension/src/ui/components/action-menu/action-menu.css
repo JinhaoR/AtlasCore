@@ -1,0 +1,74 @@
+.directory-item { position: relative; display: grid; min-width: 0; }
+
+.directory-item > :first-child { width: 100%; }
+
+#sites-section .directory-item > :first-child { padding-inline-end: calc(var(--control-small) + var(--space-3)); }
+
+.directory-item .directory-more {
+  position: absolute;
+  inset-inline-end: var(--space-1);
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: var(--control-small);
+  min-height: var(--control-small);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: 600 1.125rem/1 var(--font-body);
+}
+
+.directory-item .directory-more:is(:hover:enabled, :focus-visible, [aria-expanded="true"]) {
+  color: var(--accent);
+  background: var(--hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .directory-item:not(:hover):not(:focus-within) .directory-more[aria-expanded="false"] { opacity: 0; }
+}
+
+@media (pointer: coarse) {
+  .directory-item .directory-more { width: var(--control-normal); min-height: var(--control-normal); }
+
+  #sites-section .directory-item > :first-child {
+    padding-inline-end: calc(var(--control-normal) + var(--space-3));
+  }
+}
+
+.directory-actions {
+  padding: var(--space-1);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 100vw;
+  max-height: 100dvh;
+  overflow: auto;
+  background: var(--surface);
+  border: var(--border-width) solid color-mix(in srgb, var(--border) 75%, var(--surface));
+}
+
+.directory-actions:popover-open { display: grid; }
+
+.directory-actions button {
+  min-height: var(--control-small);
+  padding: var(--space-1) var(--space-3);
+  text-align: start;
+  font: 400 var(--text-control)/1.4 var(--font-body);
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius);
+}
+
+.directory-actions button.destructive {
+  margin-block-start: var(--space-1);
+  padding-block-start: var(--space-2);
+  border-block-start: var(--border-width) solid var(--border);
+  border-radius: 0;
+  color: var(--error);
+}
+
+.directory-actions button:hover:enabled, .directory-actions button:focus-visible { background: var(--hover); }
+
+.directory-actions button:focus-visible { outline-offset: -2px; }

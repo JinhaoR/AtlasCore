@@ -1,6 +1,6 @@
 import { evaluate } from '@atlas/core';
 import { serviceLabel } from '../presets/curated-whitelist.js';
-import { countdown } from '../ui/presentation.js';
+import { countdown } from '../ui/app/presentation.js';
 /** A display of verified authority. Never an authorization input. */
 export function journeyPresentation(view, journey, now) {
     journey = view?.snapshot?.journeyState.journeys.find((entry) => entry.id === journey?.id && entry.contextId === journey?.contextId) ?? null;

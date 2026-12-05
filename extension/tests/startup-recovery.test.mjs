@@ -7,7 +7,7 @@ import { FirefoxAdapter } from '../dist/lib/adapter/firefox-adapter.js';
 import { StartupError } from '../dist/lib/adapter/startup-status.js';
 import { openRepository } from '../dist/lib/storage/indexeddb-repository.js';
 import { compileCuratedWhitelist } from '../dist/lib/presets/curated-whitelist.js';
-import { startupCopy } from '../dist/lib/ui/presentation.js';
+import { startupCopy } from '../dist/lib/ui/app/presentation.js';
 import { FakeFirefox } from './support/fake-firefox.mjs';
 import { configuration, deferred } from './support/fixture.mjs';
 

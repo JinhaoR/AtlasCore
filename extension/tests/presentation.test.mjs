@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { accessCopy, canQueueOperation, countdown, selectedContext } from '../dist/lib/ui/presentation.js';
+import { accessCopy, canQueueOperation, countdown, selectedContext } from '../dist/lib/ui/app/presentation.js';
 
 test('housekeeping keeps verified UI intents available; startup, failure and uncertainty stay unavailable', () => {
   for (const status of ['READY', 'LOADING', 'COMMITTING']) assert.equal(canQueueOperation({ status, snapshot: {} }), true);

@@ -1,6 +1,6 @@
 import { normalizeTarget } from '@atlas/core';
-import { readHomeBookmarks, validBookmarkPage, type BookmarkPage, type HomeBookmarks } from '../ui/home-bookmarks.js';
-import { validDestinationId } from '../ui/destination-metadata.js';
+import { readHomeBookmarks, validBookmarkPage, type BookmarkPage, type HomeBookmarks } from '../ui/presentation/home-bookmarks.js';
+import { validDestinationId } from '../ui/destinations/destination-metadata.js';
 
 export interface SyncGroup {
   id: string; hostname: string; label: string; pinned: boolean; pages: BookmarkPage[];

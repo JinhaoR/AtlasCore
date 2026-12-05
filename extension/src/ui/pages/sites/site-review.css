@@ -1,0 +1,171 @@
+.batch-draft { margin-bottom: 24px; }
+
+.batch-draft h2 { font-size: 23px; }
+
+.batch-draft[data-workspace="empty"] > .actions, .batch-draft[data-workspace="empty"] > #draft-submit-help {
+  display: none;
+}
+
+.batch-draft[data-workspace="empty"] > .batch-items { margin: 0; }
+
+.batch-draft[data-workspace="empty"] > .note { margin-bottom: 0; }
+
+.batch-items > li {
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  font-size: var(--text-control);
+  line-height: 1.65;
+}
+
+.batch-items > li::first-line { font-weight: 600; }
+
+.draft-item p { margin: 4px 0; font-size: 14px; }
+
+.draft-item .actions {
+  margin: 0;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  max-width: 220px;
+}
+
+.draft-conflict {
+  color: var(--error);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-size: var(--text-small);
+}
+
+.draft-reconciliation { border-top: 1px solid var(--border); padding-top: 16px; margin-top: 18px; }
+
+.draft-reconciliation > summary { font-size: var(--text-control); }
+
+@media (max-width: 750px) {
+  .draft-item .actions { max-width: none; gap: 4px 8px; }
+
+  .batch-draft .section-heading { flex-wrap: wrap; }
+}
+
+.batch-draft[data-workspace="empty"] { border-bottom: 1px solid var(--border); background: transparent; }
+
+.batch-draft[data-workspace="empty"] .section-heading { margin-bottom: 3px; }
+
+.batch-draft[data-workspace="empty"] h2 { font-size: 23px; }
+
+.batch-draft {
+  margin: 28px 0 0;
+  border: var(--border-width) solid var(--accent-muted);
+  padding: 16px 22px;
+  background: var(--page);
+  border-radius: 7px;
+}
+
+.batch-draft[data-workspace="empty"] { border: 0; border-top: 1px solid var(--border); padding: 12px 0; }
+
+.batch-draft[data-review="false"] #draft-review-workspace { display: none; }
+
+#sites-section[data-view="review"] #sites-browser { display: none; }
+
+.batch-draft[data-review="true"] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.batch-items { list-style: none; padding: 0; margin: 0; }
+
+.batch-items > li {
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  padding: 24px 0;
+  white-space: normal;
+}
+
+#destination-receipt {
+  margin-top: 16px;
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+@media (min-width: 1200px) and (min-height: 800px) {
+  .batch-draft {
+    flex: none;
+    max-height: 220px;
+    overflow-y: auto;
+    margin-top: 16px;
+  }
+
+  .batch-draft[data-review="true"] {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+  }
+
+  #draft-review-workspace {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  #destination-draft-items {
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 14px;
+    scrollbar-gutter: stable;
+  }
+
+  #destination-receipt { flex: none; max-height: 180px; overflow-y: auto; }
+}
+
+#destination-draft-panel[data-quiet="true"] { border: 0; padding: 0; margin-top: 16px; }
+
+#destination-draft-panel[data-quiet="true"] .draft-reconciliation { border: 0; padding: 0; font-size: 14px; }
+
+.batch-draft[data-pending="true"] { display: none; }
+
+#destination-draft-panel[data-review="true"] {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+}
+
+#destination-draft-panel[data-review="true"] { overflow-y: auto; scrollbar-gutter: stable; }
+
+.review-intro { margin-bottom: 24px; }
+
+.review-intro h1 { font-size: 40px; line-height: 1.15; margin: 0 0 12px; }
+
+/* Navigation focuses this heading after the page changes. */
+#draft-review-title:focus { outline: none; }
+
+.review-intro > p { font-size: 16px; color: var(--muted); }
+
+.review-layout { display: block; }
+
+#destination-draft-items { overflow: visible; padding: 0; }
+
+.review-actions { border-top: 1px solid var(--border); padding-top: 20px; margin-top: 20px; }
+
+.review-actions .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.draft-item { display: block; }
+
+.draft-item > .actions { margin: 12px 0 0; gap: 14px; }
+
+@media (max-width: 550px) {
+  .review-actions .actions > button { flex: 1 1 auto; }
+}
+
+#destination-draft-status:empty { display: none; }

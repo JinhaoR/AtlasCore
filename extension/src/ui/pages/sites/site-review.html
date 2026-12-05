@@ -1,0 +1,43 @@
+<section id="destination-draft-panel" class="batch-draft" tabindex="-1" aria-label="Site changes" data-review="false">
+  <p id="destination-draft-status" class="note" role="status"></p>
+  <button id="retry-site-save" class="secondary compact" type="button" hidden>{{retryDisplaySave}}</button>
+  <p id="destination-draft-stale" class="pending-notice" hidden></p>
+  <div id="destination-draft-conflicts" class="draft-conflict"></div>
+  <button id="reconcile-destination-draft" class="secondary compact" type="button" disabled>{{reviewStaleDraft}}</button>
+  <div id="draft-review-workspace">
+    <header class="review-intro"><h1 id="draft-review-title" tabindex="-1">{{reviewYourChanges}}</h1></header>
+    <div class="review-layout">
+      <ul id="destination-draft-items" class="batch-items" tabindex="0" aria-label="Prepared changes"></ul>
+      <aside class="review-actions">
+        <h2 id="draft-review-count" class="sr-only"></h2>
+        <p id="draft-submit-help" class="note"></p>
+        <div class="actions">
+          <button id="submit-destination-draft" type="button" disabled>{{submitToVault}}</button>
+          <button id="resume-reviewed-edit" class="text-button" type="button" hidden>Resume edit</button>
+          <button id="continue-destination-editing" type="button" class="secondary">{{continueEditing}}</button>
+          <button id="discard-destination-draft" class="text-button destructive" type="button">{{discardDraft}}</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+  <section id="draft-reconciliation" class="draft-reconciliation" hidden>
+    <h3>{{reconciliationPreview}}</h3>
+    <p class="note">{{currentCommittedValuesYourProposedResult}}</p>
+    <p id="draft-reconciliation-conflicts" class="draft-conflict"></p>
+    <ul id="draft-reconciliation-items" class="batch-items"></ul>
+    <button id="accept-draft-reconciliation" type="button">{{acceptReviewedResultAgainstCurrentState}}</button>
+  </section>
+  <details id="destination-receipt" class="draft-reconciliation" hidden>
+    <summary>{{submittedBatchAndOutcome}}</summary>
+    <p id="destination-receipt-status" class="note"></p>
+    <details>
+      <summary>{{completeSiteOutcome}}</summary>
+      <ul id="destination-receipt-items" class="batch-items"></ul>
+    </details>
+    <div class="actions">
+      <button id="check-draft-submission" type="button" class="secondary compact" hidden>{{checkSavedSubmissionOutcome}}</button>
+      <button id="restore-submitted-draft" type="button" class="secondary compact" hidden>{{restoreAsEditableDraft}}</button>
+      <button id="keep-current-display" type="button" class="text-button" hidden>{{keepCurrentDisplayDetails}}</button>
+    </div>
+  </details>
+</section>

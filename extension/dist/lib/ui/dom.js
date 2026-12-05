@@ -1,3 +1,17 @@
+/** Resolve fixed markup once inside its owning subtree. Dynamic rows keep their own references. */
+export function within(root) {
+    const nodes = new Map();
+    return (id) => {
+        let node = nodes.get(id);
+        if (!node) {
+            node = 'id' in root && root.id === id ? root : root.querySelector(`#${id}`) ?? undefined;
+            if (!node)
+                throw new Error(`Missing UI element #${id}`);
+            nodes.set(id, node);
+        }
+        return node;
+    };
+}
 /** Native DOM setters can mutate or blur controls even when the value is unchanged. */
 export function setProperty(node, key, value) {
     if (node[key] !== value)

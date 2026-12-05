@@ -1,0 +1,285 @@
+.compass-letters {
+  fill: var(--compass-cardinal);
+  font: var(--compass-weight) var(--compass-text-size) var(--compass-font);
+}
+
+.compass-rings { stroke: var(--compass-ring); stroke-width: var(--compass-ring-width); }
+
+.compass-rings > circle:not(.compass-graduations) { stroke-dasharray: var(--compass-ring-dash); }
+
+.compass-ticks, .compass-graduations { stroke: var(--compass-tick); }
+
+.compass-graduations { stroke-width: var(--compass-tick-length); stroke-dasharray: var(--compass-tick-dash); }
+
+.compass-rose { fill: var(--compass-rose); }
+
+.compass-secondary { fill: var(--compass-rose-secondary); stroke: var(--compass-rose-outline); }
+
+.home-launchers {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  justify-content: center;
+  padding: 12px 0;
+}
+
+/* Static bearings share the compass center without participating in rotation or hit testing. */
+.home-launchers::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--compass-field) center / cover no-repeat;
+}
+
+#pinned-title { font-size: 29px; margin: 0; }
+
+#pinned-section {
+  min-width: 0;
+  width: 100%;
+  display: grid;
+  justify-items: center;
+}
+
+#pinned-section > .section-heading { gap: 8px; margin-bottom: 0; }
+
+.compass-composition {
+  position: relative;
+  flex: none;
+  width: 360px;
+  height: 360px;
+  margin-inline: auto;
+}
+
+.compass {
+  position: absolute;
+  width: 304px;
+  height: 304px;
+  inset: 28px;
+  color: var(--compass-ring);
+  opacity: var(--compass-opacity);
+  pointer-events: none;
+}
+
+/* Pins sit above the drag surface. Empty space on the rotating layer passes pointer events through. */
+#pinned-primary {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  transform: rotate(var(--wheel-angle, 0deg));
+}
+
+#pin-compass {
+  transform: rotate(var(--wheel-angle, 0deg));
+  background: var(--compass-artwork) center / contain no-repeat;
+}
+
+.compass-composition[data-moving="true"] #pinned-primary, .compass-composition[data-moving="true"] #pin-compass, .compass-composition[data-moving="true"] .compass-pin {
+  will-change: transform;
+}
+
+#compass-handle {
+  position: absolute;
+  width: 304px;
+  height: 304px;
+  top: 28px;
+  left: 28px;
+  z-index: 1;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  padding: 0;
+  cursor: grab;
+  touch-action: none;
+}
+
+#compass-handle[data-dragging="true"] { cursor: grabbing; }
+
+.compass-pin {
+  z-index: 2;
+  pointer-events: auto;
+  position: absolute;
+  left: calc(50% - 28px);
+  top: calc(50% - 28px);
+  width: 56px;
+  height: 56px;
+  min-height: 56px;
+  padding: 0;
+  border-radius: 50%;
+  border: var(--pin-border-width) solid var(--pin-border);
+  box-shadow: var(--pin-shadow);
+  background: var(--pin-surface);
+  color: var(--pin-ink);
+  transform: translate(var(--pin-x), var(--pin-y)) rotate(calc(-1 * var(--wheel-angle, 0deg)));
+  overflow: visible;
+}
+
+.compass-pin .service-mark {
+  width: 54px;
+  height: 54px;
+  margin: 0;
+  background: transparent;
+  border: 0;
+}
+
+.compass-pin .site-icon { width: 34px; height: 34px; }
+
+/* Keep the opaque pin face steady when hovering a gradient or solid color. */
+.compass-pin { transition: border-color var(--motion), color var(--motion); }
+
+.compass-pin:hover:enabled { background: var(--pin-surface); border-color: var(--accent); }
+
+.pin-count {
+  position: absolute;
+  right: -4px;
+  top: -5px;
+  min-width: 20px;
+  height: 20px;
+  border: var(--border-width) solid var(--accent-muted);
+  border-radius: var(--radius-panel);
+  background: var(--page);
+  color: var(--ink);
+  font: 600 12px/18px var(--font-body);
+}
+
+.pin-label {
+  position: absolute;
+  z-index: 5;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 80px;
+  max-width: 200px;
+  width: max-content;
+  padding: 6px 10px;
+  border: var(--border-width) solid var(--accent-muted);
+  border-radius: 5px;
+  color: var(--ink);
+  background: var(--page);
+  font: var(--weight-heading) 15px/1.3 var(--font-body);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.compass-pin:hover .pin-label, .compass-pin:focus-visible .pin-label { visibility: visible; }
+
+.compass-composition[data-moving="true"] .pin-label { visibility: hidden; }
+
+#pinned-list[data-loading="true"] { min-height: 120px; }
+
+@media (max-width: 600px) {
+  .home-launchers { padding: 12px 0; }
+
+  .home-launchers::before { content: none; }
+
+  #pinned-section { padding: 0; }
+
+  /* On small screens, keep the compass visible above the labelled shortcuts. */
+  .compass-composition {
+    width: 100%;
+    height: auto;
+    margin-top: 16px;
+    padding-top: min(360px, calc(100vw - 40px));
+  }
+
+  .compass {
+    width: min(304px, calc(100vw - 88px));
+    height: auto;
+    aspect-ratio: 1;
+    top: 28px;
+    left: 50%;
+    translate: -50% 0;
+  }
+
+  #compass-handle { display: none; }
+
+  #pinned-primary {
+    transform: none;
+    position: static;
+    display: grid;
+    gap: 10px;
+  }
+
+  #pinned-primary .compass-pin {
+    position: relative;
+    inset: auto;
+    transform: none;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    color: var(--ink);
+    background: transparent;
+  }
+
+  #pinned-primary .service-mark { flex: none; background: var(--pin-surface); }
+
+  #pinned-primary .pin-label {
+    position: static;
+    visibility: visible;
+    transform: none;
+    width: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    font-size: 16px;
+  }
+
+  #pinned-primary .pin-count { right: auto; left: 38px; top: -2px; }
+
+  #pinned-primary { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (min-width: 1200px) and (min-height: 800px) {
+  .home-launchers { flex: none; min-height: 0; padding: 12px 0; }
+
+  #pinned-section {
+    min-height: 0;
+    overflow: visible;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Keep the wheel and footer steady during the initial read. */
+  #pinned-list, #pinned-list[data-loading="true"] {
+    min-height: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    position: relative;
+  }
+
+  #pinned-section .section-heading { margin-bottom: 0; }
+}
+
+.folder-mark { display: grid; place-items: center; }
+
+.folder-mark .icon { width: 30px; height: 30px; }
+
+@media (min-width: 1001px) {
+  /* Reserve room for the wordmark, search, navigation and vertical padding at desktop zoom. */
+  .compass-composition { zoom: clamp(1.25, calc((100dvh - 340px) / 360px), 1.9); }
+}
+
+#pinned-section[data-action-pending="true"] .compass-pin:disabled { opacity: 1; }
+
+.compass-composition::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--compass-decoration) center / contain no-repeat;
+  pointer-events: none;
+}
+
+@media (max-width: 600px) {
+  .compass-composition::before { content: none; }
+}

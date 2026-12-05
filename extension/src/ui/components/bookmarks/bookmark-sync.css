@@ -1,0 +1,5 @@
+#bookmark-sync-dialog ul { overflow-wrap: anywhere; }
+
+#sync-local-groups, #sync-remote-groups { max-height: 280px; overflow-y: auto; }
+
+#bookmark-sync-warning { margin: 2px 0; font-size: 13px; }

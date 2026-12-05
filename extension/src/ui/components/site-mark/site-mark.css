@@ -1,0 +1,22 @@
+.service-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  background: var(--icon-surface);
+  border: var(--border-width) solid var(--icon-border);
+  border-radius: 50%;
+}
+
+.site-icon {
+  display: block;
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  border-radius: 3px;
+}
+
+@media (forced-colors: active)  {
+  .service-mark { border-color: ButtonText !important; }
+}

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { IDBDatabase, IDBObjectStore } from 'fake-indexeddb';
 import { fixture, deferred } from './support/fixture.mjs';
-import { authorityInterruptionCopy, storageDiagnosticsCopy, storageFailureCopy } from '../dist/lib/ui/presentation.js';
+import { authorityInterruptionCopy, storageDiagnosticsCopy, storageFailureCopy } from '../dist/lib/ui/app/presentation.js';
 
 function failReceipt(t, name, count = 1) {
   const original = IDBObjectStore.prototype.add;

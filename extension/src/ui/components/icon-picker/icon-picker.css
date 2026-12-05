@@ -1,0 +1,37 @@
+.category-icon-picker {
+  display: none;
+  grid-template-columns: repeat(4, 48px);
+  gap: 6px;
+  padding: 12px;
+  border: var(--border-width) solid var(--accent-muted);
+  background: var(--page);
+  box-shadow: var(--floating-shadow);
+}
+
+.category-icon-picker:popover-open { display: grid; }
+
+.category-icon-picker { max-height: calc(100dvh - 24px); overflow-y: auto; }
+
+.icon-option {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  min-height: 48px;
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid transparent;
+}
+
+.icon-option .icon { width: 28px; height: 28px; }
+
+.icon-option[aria-pressed="true"], .icon-option:hover {
+  border-color: var(--accent-muted);
+  background: var(--surface);
+}
+
+.icon-option:first-child {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}

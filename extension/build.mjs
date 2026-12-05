@@ -1,8 +1,8 @@
 import { build } from 'esbuild';
 import { mkdir, copyFile, cp, readFile, writeFile, rm, realpath, lstat } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { uiText } from './dist/lib/ui/ui-text.js';
-import { themeIds } from './dist/lib/ui/theme.js';
+import { themeIds } from './dist/lib/ui/theme/theme.js';
 import { verifyBundledFeed, verifyDistribution } from './scripts/verify-bundle.mjs';
 
 const release = process.argv.slice(2);
@@ -13,14 +13,16 @@ const outdir = release.length ? `release/${version}/addon` : 'dist';
 await verifyBundledFeed('.');
 await mkdir(outdir, { recursive: true });
 await build({
-  entryPoints: { background: 'src/background/main.ts', 'ui/main': 'src/ui/main.ts', 'ui/startup': 'src/ui/startup.ts', 'ui/theme-startup': 'src/ui/theme-startup.ts', 'ui/popup': 'src/ui/popup.ts', 'journey-indicator': 'src/content/journey-indicator.ts' },
+  entryPoints: { background: 'src/background/main.ts', 'ui/main': 'src/ui/main.ts', 'ui/startup': 'src/ui/startup.ts', 'ui/theme-startup': 'src/ui/theme-startup.ts', 'ui/popup': 'src/ui/pages/popup/popup.ts', 'journey-indicator': 'src/content/journey-indicator.ts' },
   outdir, bundle: true, platform: 'browser', format: 'iife', target: 'firefox140',
   // Maps are local development artifacts; neither maps nor bundles contain user data.
   sourcemap: !release.length,
 });
 await copyFile('manifest.json', `${outdir}/manifest.json`);
 await copyFile('THIRD-PARTY-NOTICES.txt', `${outdir}/THIRD-PARTY-NOTICES.txt`);
-await cp('src/ui/assets', `${outdir}/ui`, { recursive: true });
+for (const name of ['atlas.svg', 'site.svg']) await copyFile(`src/ui/assets/${name}`, `${outdir}/ui/${name}`);
+await copyFile('src/ui/components/foundation.css', `${outdir}/ui/foundation.css`);
+for (const name of ['popup.html', 'popup.css']) await copyFile(`src/ui/pages/popup/${name}`, `${outdir}/ui/${name}`);
 // Source ownership is independent of Firefox's stable runtime asset URLs.
 // Remove only this generated subtree so retired artwork cannot survive rebuilds.
 const themeOutput = resolve(outdir, 'ui/themes');
@@ -36,11 +38,36 @@ for (const id of themeIds) {
   await copyFile(`../themes/${id}/theme.css`, `${themeOutput}/${id}.css`);
   await cp(`../themes/${id}/assets`, `${themeOutput}/${id}`, { recursive: true });
 }
-const html = await readFile('src/ui/assets/index.html', 'utf8');
+// The static shell is complete before Firefox starts. Feature markup and CSS
+// live beside their TypeScript; no runtime includes or stylesheet requests.
+async function assembleHtml(file, parents = []) {
+  if (parents.includes(file)) throw new Error(`Circular HTML include: ${file}`);
+  const source = await readFile(file, 'utf8');
+  const pieces = source.split(/<!-- include: ([\w./-]+\.html) -->/g);
+  return (await Promise.all(pieces.map((piece, index) => index % 2 === 0 ? piece
+    : assembleHtml(resolve(dirname(file), piece), [...parents, file])))).join('');
+}
+const uiRoot = resolve('src/ui');
+const html = await assembleHtml(resolve(uiRoot, 'app/shell.html'));
+if (html.includes('<!-- include:')) throw new Error('Unresolved UI markup include');
 const escape = value => value.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 await writeFile(`${outdir}/ui/index.html`, html.replace(/\{\{(\w+)\}\}/g, (_, key) => {
   if (!Object.hasOwn(uiText, key)) throw new Error(`Unknown interface text: ${key}`);
   return escape(uiText[key]);
 }));
+const styles = [
+  'app/shell', 'app/top-navigation', 'app/setup',
+  'components/icon/icon', 'components/site-mark/site-mark', 'components/search-results',
+  'pages/home/home', 'pages/home/search', 'pages/home/compass', 'pages/home/pin-chooser',
+  'components/bookmarks/bookmark-editor', 'components/bookmarks/bookmark-sync',
+  'pages/access/access', 'pages/sites/site-directory', 'pages/sites/category-grid', 'pages/sites/site-row',
+  'pages/sites/site-details', 'pages/sites/site-editor', 'components/destination-change/destination-change',
+  'pages/sites/site-review', 'pages/sites/draft-problem', 'pages/sites/pending-changes',
+  'pages/vault/vault', 'pages/settings/settings',
+  'pages/settings/panels/waiting-times', 'pages/settings/panels/diagnostics',
+  'components/icon-picker/icon-picker', 'components/action-menu/action-menu',
+];
+const css = await Promise.all(styles.map(name => readFile(resolve(uiRoot, `${name}.css`), 'utf8')));
+await writeFile(`${outdir}/ui/style.css`, css.join('\n'));
 await cp('data', `${outdir}/data`, { recursive: true });
 await verifyDistribution(outdir);

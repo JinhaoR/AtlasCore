@@ -1,6 +1,6 @@
-import { categoryIcons, type CategoryIcon } from '../ui/category-icons.js';
+import { categoryIcons, type CategoryIcon } from '../ui/presentation/category-icons.js';
 import { normalizeTarget } from '@atlas/core';
-import { validBookmarkPage, type BookmarkPage } from '../ui/home-bookmarks.js';
+import { validBookmarkPage, type BookmarkPage } from '../ui/presentation/home-bookmarks.js';
 
 export interface ToolbarFolder { id: string; label: string; pages: BookmarkPage[] }
 

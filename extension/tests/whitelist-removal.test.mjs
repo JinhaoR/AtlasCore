@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { IDBObjectStore } from 'fake-indexeddb';
 import { evaluate } from '@atlas/core';
 import { sitesFixture, original } from './support/ui-fixture.mjs';
-import { readDestinationWorkspace } from '../dist/lib/ui/draft-storage.js';
+import { readDestinationWorkspace } from '../dist/lib/ui/destinations/draft-storage.js';
 
 async function remove(f, id = original.id) {
   f.sites.render(true);

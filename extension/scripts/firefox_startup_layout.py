@@ -3,6 +3,7 @@ import base64
 from pathlib import Path
 import shutil
 import time
+from firefox_render_probe import instrument_page_renders
 
 
 def instrument_runtime(source, target):
@@ -14,9 +15,10 @@ def instrument_runtime(source, target):
     html = target/'ui/index.html'
     html.write_text(html.read_text(encoding='utf-8').replace('<title>', '<script src="startup-probe.js"></script><title>', 1), encoding='utf-8')
     bundle = target/'ui/main.js'; code = bundle.read_text(encoding='utf-8')
-    for part, call in [('settings', 'renderSettings(controller, ready, now);'), ('sites', 'sites.render(ready && !busy);'), ('home', 'renderHome(controller?.snapshot?.policy, ready);')]:
-        assert code.count(call) == 1, (part, 'unsupported fixture instrumentation target')
-        code = code.replace(call, '{const started=performance.now();'+call+' (window.__startupProbe.profile??=[]).push({part:"'+part+'",at:started,ms:performance.now()-started});}')
+    code = instrument_page_renders(code, {
+        part: '(window.__startupProbe.profile??=[]).push({part:"'+part+'",at:started,ms:performance.now()-started});'
+        for part in ('settings', 'sites', 'home')
+    })
     bundle.write_text(code, encoding='utf-8')
     return target
 

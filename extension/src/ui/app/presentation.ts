@@ -1,0 +1,89 @@
+import type {
+  AtlasControllerView, AtlasNavigationDecision,
+} from '@atlas/core';
+import type { StartupStatus } from '../../adapter/startup-status.js';
+import type { RepositoryDiagnostics } from '../../storage/indexeddb-repository.js';
+import type { AuthorityInterruption } from '../../adapter/diagnostics.js';
+import type { AdapterView } from '../../adapter/firefox-adapter.js';
+
+export function authorityInterruptionCopy(issue: AuthorityInterruption | null | undefined): string {
+  if (!issue) return '';
+  const fault = issue.internalFault;
+  return `Last authority interruption this session: ${issue.reason} · ${issue.status} (retained across recovery).`
+    + (fault ? ` Core fault ${fault.sequence}: ${fault.operation} · ${fault.stage} · ${fault.error}.`
+      + (fault.stateCounts ? ` State counts: ${fault.stateCounts.journeys} Journeys, ${fault.stateCounts.requests} requests, ${fault.stateCounts.grants} grants.` : '') : '');
+}
+
+/** Local storage observations are explanations, never authorization inputs. */
+export function storageFailureCopy(storage: RepositoryDiagnostics | null | undefined): string {
+  const failure = storage?.lastFailure;
+  if (!failure) return '';
+  const code = `Last storage issue: ${failure.operation} · ${failure.stage} · ${failure.cause}.`;
+  if (failure.cause === 'QUOTA_EXCEEDED') return `${code} Firefox reported insufficient storage. Free disk space, then reload and reconcile state. Do not clear Atlas data.`;
+  return `${code} If access remains paused, reload and reconcile state. Your saved policy is retained.`;
+}
+
+export function storageDiagnosticsCopy(storage: RepositoryDiagnostics | null | undefined): string {
+  return storage ? `Storage this background session: ${storage.readTransactions} read transactions, ${storage.writeTransactions} write transactions, ${storage.committedWrites} committed snapshots, ${storage.failedCommits} failed commits. ${storageFailureCopy(storage)}` : '';
+}
+
+/** Explain adapter startup separately from Core authority. This creates no state. */
+export function startupCopy(startup: StartupStatus | undefined): string {
+  if (startup?.status !== 'FAILED') return '';
+  if (startup.stage === 'MANAGED_BLACKLIST') return 'Atlas could not verify its bundled safety list. Retry startup in Settings. If this continues, obtain a verified signed Atlas update; keep the extension installed to preserve saved state.';
+  if (startup.stage === 'STORAGE') return 'Atlas could not open its saved state. Retry startup in Settings. If this continues, check Firefox storage availability.';
+  return 'Atlas could not finish startup. Retry startup in Settings. Your saved policy is preserved.';
+}
+
+/** UI can queue an intent during housekeeping; only a fresh controller result authorizes effects. */
+export function canQueueOperation(view: AtlasControllerView | null | undefined): boolean {
+  return view?.status === 'READY' || view?.snapshot != null
+    && (view.status === 'LOADING' || view.status === 'COMMITTING');
+}
+
+/** Presentation of a Core result, never a substitute for obtaining a fresh result. */
+export function accessOutcomeLabel(decision: AtlasNavigationDecision | null): string {
+  if (!decision) return 'No decision';
+  return { ALLOW: 'Allowed', DENY: decision.reason === 'BLACKLISTED' || decision.reason === 'MANAGED_BLACKLISTED' ? 'Blocked' : 'Unavailable',
+    GREYLIST: 'Requires access request', WAIT: 'Waiting', REQUIRE_CONFIRMATION: 'Confirm access' }[decision.outcome];
+}
+
+export function accessCopy(decision: AtlasNavigationDecision | null): { title: string; description: string; tone: string } {
+  if (decision === null) return { title: 'Choose a tab', description: 'Select a website to see its access status.', tone: 'neutral' };
+  switch (decision.outcome) {
+    case 'GREYLIST': return { title: 'Take a moment before continuing', description: 'This site is outside your allowed sites. Start a request, then return to confirm temporary access.', tone: 'wait' };
+    case 'WAIT': return { title: 'Your waiting period is running', description: 'You can leave this page and come back. When the wait ends, you still need to confirm.', tone: 'wait' };
+    case 'REQUIRE_CONFIRMATION': return { title: 'Ready when you are', description: 'Confirm to open the website with temporary access.', tone: 'ready' };
+    case 'DENY': return { title: decision.reason === 'BLACKLISTED' || decision.reason === 'MANAGED_BLACKLISTED' ? 'This site is blocked' : 'Access is unavailable', description: decision.reason === 'BLACKLISTED' ? 'This website is on your block list.' : decision.reason === 'MANAGED_BLACKLISTED' ? 'This website is on the built-in block list.' : 'Atlas couldn’t verify access to this website.', tone: decision.reason === 'BLACKLISTED' || decision.reason === 'MANAGED_BLACKLISTED' ? 'blocked' : 'unavailable' };
+    case 'ALLOW': return { title: 'You can continue', description: decision.reason === 'WHITELISTED' ? 'This site is in your allowed sites.' : decision.reason === 'WHITELISTED_SCOPE' ? `You allow subdomains of ${decision.scopeRoot}.` : decision.reason === 'ACTIVE_JOURNEY' ? 'Your current Journey includes this site.' : 'Temporary access is active. After it expires, this site will require another access request.', tone: 'ready' };
+  }
+}
+
+/** A selected tab can have a failed browser effect without a Core assessment.
+ * Do not present that as a missing tab, or turn the failure into permission.
+ */
+export function accessContextCopy(context: Pick<AdapterView['contexts'][number], 'latest' | 'hostname' | 'effect'> | undefined) {
+  const result = context?.latest;
+  const decision = result?.type === 'ASSESSMENT' ? result.decision : null;
+  if (!context || decision) return { ...accessCopy(decision), label: accessOutcomeLabel(decision), retryHome: false };
+  if (result?.type === 'ADAPTER_ERROR'
+    && (result.reason === 'NAVIGATION_FAILED' || result.reason === 'NAVIGATION_DID_NOT_START')) {
+    return { title: 'The site did not open', label: 'Navigation failed', tone: 'unavailable',
+      description: 'Firefox could not complete this navigation. Try opening the site home again; Atlas will check access as usual.',
+      retryHome: context.hostname !== null && context.effect !== 'FAILED' && context.effect !== 'REMOVING' };
+  }
+  if (result === null) return { title: 'Checking site access', label: 'Checking', tone: 'neutral',
+    description: 'Atlas has not yet received an access decision for this tab.', retryHome: false };
+  return { title: 'Access is unavailable', label: 'Unavailable', tone: 'unavailable',
+    description: 'Atlas couldn’t verify access for this tab.', retryHome: false };
+}
+
+export function countdown(deadline: number, now: number): string {
+  const seconds = Math.max(0, Math.ceil((deadline - now) / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+export function selectedContext<T extends { tabId: number }>(contexts: readonly T[], selected: string): T | undefined {
+  // A missing selected tab is missing. Never silently act on a different one.
+  return contexts.find((context) => String(context.tabId) === selected);
+}

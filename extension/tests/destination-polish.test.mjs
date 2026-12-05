@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluate } from '@atlas/core';
-import { commonWwwCounterpart, explicitDestinationHosts } from '../dist/lib/ui/destination-policy.js';
-import { readDestinationPreferences, reconcileDestinationPreferences, replaceDestinationMetadata } from '../dist/lib/ui/destination-metadata.js';
-import { destinationIndex, policyDestinationIndex } from '../dist/lib/ui/destinations.js';
-import { destinationId, pinnedDestinations, updateDestinationPin } from '../dist/lib/ui/home-model.js';
-import { usageScore, recordDestinationLaunch, readDestinationUsage, usageHalfLifeMs } from '../dist/lib/ui/destination-usage.js';
+import { commonWwwCounterpart, explicitDestinationHosts } from '../dist/lib/ui/destinations/destination-policy.js';
+import { readDestinationPreferences, reconcileDestinationPreferences, replaceDestinationMetadata } from '../dist/lib/ui/destinations/destination-metadata.js';
+import { destinationIndex, policyDestinationIndex } from '../dist/lib/ui/destinations/destinations.js';
+import { destinationId, pinnedDestinations, updateDestinationPin } from '../dist/lib/ui/presentation/home-model.js';
+import { usageScore, recordDestinationLaunch, readDestinationUsage, usageHalfLifeMs } from '../dist/lib/ui/destinations/destination-usage.js';
 import { saveDestinationLaunch } from '../dist/lib/background/destination-usage.js';
 
 test('PSL-aware optional www scope names exact terms without parent or wildcard inference', () => {

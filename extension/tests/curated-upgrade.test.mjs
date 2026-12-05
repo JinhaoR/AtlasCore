@@ -7,10 +7,10 @@ import { initializeDevelopmentPolicy } from '../dist/lib/background/bootstrap.js
 import { compileCuratedWhitelist, legacyCuratedWhitelist } from '../dist/lib/presets/curated-whitelist.js';
 import { curatedUpgradeId, curatedUpgradeKey, curatedUpgradeHosts, initialCuratedReceipt, readCuratedUpgradeReceipt, planCuratedUpgrade } from '../dist/lib/presets/curated-upgrade.js';
 import { legacyCuratedUpgradeId, legacyCuratedUpgradeKey, legacyCuratedUpgradeHosts } from '../dist/lib/presets/curated-upgrade-v2.js';
-import { destinationIndex } from '../dist/lib/ui/destinations.js';
-import { destinationEntryPoints, pinnedDestinations } from '../dist/lib/ui/home-model.js';
-import { draftBaseline, newDestinationDraft, stageDestination, readDestinationDraft, assessDraft } from '../dist/lib/ui/destination-draft.js';
-import { readDestinationWorkspace } from '../dist/lib/ui/draft-storage.js';
+import { destinationIndex } from '../dist/lib/ui/destinations/destinations.js';
+import { destinationEntryPoints, pinnedDestinations } from '../dist/lib/ui/presentation/home-model.js';
+import { draftBaseline, newDestinationDraft, stageDestination, readDestinationDraft, assessDraft } from '../dist/lib/ui/destinations/destination-draft.js';
+import { readDestinationWorkspace } from '../dist/lib/ui/destinations/draft-storage.js';
 import { configuration } from './support/fixture.mjs';
 import { createAdapterHost } from '../dist/lib/background/startup.js';
 import { FirefoxAdapter } from '../dist/lib/adapter/firefox-adapter.js';

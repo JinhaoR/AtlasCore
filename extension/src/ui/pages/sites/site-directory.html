@@ -1,0 +1,48 @@
+<section class="sites-directory">
+  <header class="directory-intro"><h1>{{sitesTitle}}</h1></header>
+  <div class="sites-toolbar">
+    <label class="sr-only" for="sites-search">{{searchCommittedSites}}</label>
+    <div class="sites-search-anchor">
+      <input id="sites-search" type="search" placeholder="{{placeholder227}}" autocomplete="off" aria-controls="sites-search-results" aria-expanded="false">
+      <div id="sites-search-results" class="search-dropdown" hidden aria-label="Search suggestions"></div>
+    </div>
+    <label class="sr-only" for="sites-filter">{{filterAccess}}</label>
+    <select id="sites-filter">
+      <option value="ALL">{{allAccess}}</option>
+      <option value="WHITELIST">{{allowed}}</option>
+      <option value="BLACKLIST">{{blocked}}</option>
+      <option value="MIXED">{{mixedRules}}</option>
+    </select>
+    <button id="add-site" type="button">{{addSite}}</button>
+  </div>
+  <!-- include: pending-changes.html -->
+  <div class="directory-navigation" role="group" aria-label="Browse sites">
+    <button id="sites-categories-back" type="button" class="text-button">{{categories2}}</button>
+    <button id="sites-show-all" type="button" class="text-button">{{allSites}}</button>
+  </div>
+  <div class="directory-breadcrumb">
+    <h2 id="sites-directory-title" tabindex="-1">{{categories2}}</h2>
+    <label id="sites-category-order-label">
+      <span class="sr-only">{{categoryOrder}}</span>
+      <select id="sites-category-order">
+        <option value="alphabetic">{{alphabetical}}</option>
+        <option value="usage">{{mostUsed}}</option>
+        <option value="custom">{{customOrder}}</option>
+      </select>
+    </label>
+  </div>
+  <p id="category-order-error" class="note" role="status" hidden><span id="category-order-message"></span> <button id="retry-category-order" type="button" class="text-button">Retry</button><button id="reload-category-order" type="button" class="text-button" hidden>Load saved order</button></p>
+  <p id="home-layout-status" class="note" role="status"></p>
+  <div class="actions">
+    <button id="retry-home-layout" type="button" class="secondary compact" hidden>{{retryCategoryOrder}}</button>
+    <button id="load-saved-home-layout" type="button" class="secondary compact" hidden>{{loadSavedLayout}}</button>
+  </div>
+  <p id="category-icon-status" class="note" role="status"></p>
+  <div class="actions">
+    <button id="retry-category-icons" type="button" class="secondary compact" hidden>{{retryCategoryIcons}}</button>
+    <button id="load-saved-category-icons" type="button" class="secondary compact" hidden>{{loadSavedIcons}}</button>
+  </div>
+  <nav id="sites-categories" class="directory-categories" aria-label="Site categories"></nav>
+  <div id="sites-list" class="sites-list" tabindex="0" aria-label="Site results"></div>
+  <p id="sites-empty" class="note" hidden>{{noMatchingSites}}</p>
+</section>

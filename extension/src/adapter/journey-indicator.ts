@@ -1,6 +1,6 @@
 import { evaluate, type AtlasControllerView, type Journey } from '@atlas/core';
 import { serviceLabel } from '../presets/curated-whitelist.js';
-import { countdown } from '../ui/presentation.js';
+import { countdown } from '../ui/app/presentation.js';
 
 /** A display of verified authority. Never an authorization input. */
 export function journeyPresentation(view: AtlasControllerView | null, journey: Journey | null, now: number):

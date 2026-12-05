@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compileManagedBlacklist, evaluate } from '@atlas/core';
-import { canUseSubdomainScope, subdomainScopeDescription } from '../dist/lib/ui/subdomain-scope.js';
-import { destinationIndex, policyDestinationIndex, searchDestinationTargets } from '../dist/lib/ui/destinations.js';
-import { destinationId, pinnedDestinations } from '../dist/lib/ui/home-model.js';
+import { canUseSubdomainScope, subdomainScopeDescription } from '../dist/lib/ui/destinations/subdomain-scope.js';
+import { destinationIndex, policyDestinationIndex, searchDestinationTargets } from '../dist/lib/ui/destinations/destinations.js';
+import { destinationId, pinnedDestinations } from '../dist/lib/ui/presentation/home-model.js';
 import { fixture } from './support/fixture.mjs';
 import { saveDestinationLaunch } from '../dist/lib/background/destination-usage.js';
-import { usagePreferencesKey } from '../dist/lib/ui/destination-usage.js';
+import { usagePreferencesKey } from '../dist/lib/ui/destinations/destination-usage.js';
 
 test('scope presentation rejects public/private suffixes and malformed hosts, but accepts registered and deeper bases', () => {
   for (const host of ['com', 'se', 'co.uk', 'github.io', 'blogspot.com', 's3.amazonaws.com', 'localhost', '*.su.se',

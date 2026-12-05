@@ -1,0 +1,47 @@
+        <details id="timing-settings" class="settings-card" open>
+          <summary><h2>{{timingFriction}}</h2></summary>
+          <p class="note">{{changesWaitUnderYourCurrentVault}}</p>
+          <form id="settings-form">
+            <fieldset><legend>{{temporaryAccess}}</legend>
+              <div class="timing-fields">
+                <div><label for="access-wait">{{waitingPeriod}}</label>
+                  <div class="duration-input"><input id="access-wait" type="number" min="0" step="any" required><select id="access-wait-unit" aria-label="Temporary access waiting period unit"></select></div>
+                  <span id="active-access-wait" class="field-current" hidden></span>
+                </div>
+                <div><label for="access-window">{{confirmationWindow}}</label>
+                  <div class="duration-input"><input id="access-window" type="number" min="0" step="any" required><select id="access-window-unit" aria-label="Temporary access confirmation window unit"></select></div>
+                  <span id="active-access-window" class="field-current" hidden></span>
+                </div>
+                <div><label for="grant-duration">{{accessDuration}}</label>
+                  <div class="duration-input"><input id="grant-duration" type="number" min="0" step="any" required><select id="grant-duration-unit" aria-label="Temporary access duration unit"></select></div>
+                  <span id="active-grant-duration" class="field-current" hidden></span>
+                </div>
+              </div>
+            </fieldset>
+            <fieldset><legend>{{vaultProtection}}</legend>
+              <div class="timing-fields">
+                <div><label for="vault-wait">{{waitingPeriod}}</label>
+                  <div class="duration-input"><input id="vault-wait" type="number" min="0" step="any" required><select id="vault-wait-unit" aria-label="Vault waiting period unit"></select></div>
+                  <span id="active-vault-wait" class="field-current" hidden></span>
+                </div>
+                <div><label for="vault-window">{{confirmationWindow}}</label>
+                  <div class="duration-input"><input id="vault-window" type="number" min="0" step="any" required><select id="vault-window-unit" aria-label="Vault confirmation window unit"></select></div>
+                  <span id="active-vault-window" class="field-current" hidden></span>
+                </div>
+              </div>
+            </fieldset>
+            <fieldset><legend>{{journeyBounds}}</legend>
+              <div class="timing-fields">
+                <div><label for="journey-lifetime">{{lifetime}}</label>
+                  <div class="duration-input"><input id="journey-lifetime" type="number" min="0" step="any" required><select id="journey-lifetime-unit" aria-label="Journey lifetime unit"></select></div>
+                  <span id="active-journey-lifetime" class="field-current" hidden></span>
+                </div>
+                <div><label for="journey-hops">{{maximumHops}}</label>
+                  <input id="journey-hops" type="number" min="1" step="1" required>
+                  <span id="active-journey-hops" class="field-current" hidden></span>
+                </div>
+              </div>
+            </fieldset>
+            <div class="timing-actions"><button id="propose-settings" type="submit">{{startWaitingPeriod}}</button><span id="timing-edited-count" class="note" role="status"></span></div>
+          </form>
+        </details>

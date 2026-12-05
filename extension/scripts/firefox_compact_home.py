@@ -95,6 +95,13 @@ def main():
         return client.script('const [key,done]=arguments,q=indexedDB.open("atlas-home-layout-v1",1);q.onsuccess=()=>{const db=q.result,t=db.transaction("layout","readonly"),r=t.objectStore("layout").get(key);r.onsuccess=()=>done(r.result??null);t.oncomplete=()=>db.close();};',key,asynchronous=True)
     def click(selector):client.script('document.querySelector(arguments[0]).click();',selector)
     try:
+        if '--toolbar-popup-only' in sys.argv:
+            from firefox_everyday import verify_popup
+            start()
+            client.script('document.getElementById("show-sites").click();')
+            h.wait_for(lambda:client.script('return document.body.dataset.page==="sites";'),'directory before popup')
+            result['popup']=verify_popup(client,h)
+            result['status']='PASS';print('PASS native toolbar popup',flush=True);return
         if '--account-redirects-only' in sys.argv:
             from firefox_account_redirects import verify
             start()

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{atlasYourSites}}</title>
+  <link rel="icon" href="atlas.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/cormorant-garamond-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/cormorant-garamond-italic-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/source-sans-3-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="theme-startup.js"></script>
+  <link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="foundation.css"><link rel="stylesheet" href="themes/celestial.css"><link rel="stylesheet" href="themes/parchment.css">
+  <link rel="stylesheet" href="style.css">
+  <script src="main.js" defer></script>
+  <link rel="preload" href="startup.js" as="script">
+</head>
+<body data-section="home" data-mode="control" data-page="home">
+  <script src="startup.js"></script>
+  <a class="skip-link" href="#main-content">{{skipToContent}}</a>
+  <!-- include: ../components/icon/icon.html -->
+  <div class="app-shell">
+    <!-- include: top-navigation.html -->
+    <main id="main-content" tabindex="-1">
+      <header class="page-header">
+        <div class="intro"><p id="page-eyebrow" class="eyebrow">{{yourInternetWithIntention}}</p><h1 id="page-title">{{atlas}}</h1><p id="page-description">{{aPlaceForTheThingsYou}}</p></div>
+      </header>
+      <p id="feedback" class="feedback" role="status" hidden></p>
+      <p id="startup-warning" class="feedback" role="alert" hidden></p>
+      <!-- include: setup.html -->
+      <!-- include: ../pages/home/home.html -->
+      <!-- include: ../pages/access/access.html -->
+      <!-- include: ../pages/sites/sites-page.html -->
+      <!-- include: ../pages/settings/settings.html -->
+    </main>
+  </div>
+  <!-- include: ../pages/home/pin-chooser.html -->
+  <!-- include: ../components/bookmarks/bookmark-editor.html -->
+  <!-- include: ../components/bookmarks/bookmark-sync.html -->
+</body>
+</html>

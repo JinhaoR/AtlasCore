@@ -1,0 +1,12 @@
+            <section id="pinned-section" aria-labelledby="pinned-title"><h2 id="pinned-title" class="sr-only" tabindex="-1">{{pinned}}</h2>
+              <div id="pinned-list"><div class="compass-composition"><svg id="pin-compass" class="compass" viewBox="0 0 600 600" aria-hidden="true" focusable="false">
+              <g class="compass-rings" fill="none" stroke="currentColor"><circle cx="300" cy="300" r="268"/><circle cx="300" cy="300" r="218"/><circle cx="300" cy="300" r="154"/><circle cx="300" cy="300" r="146"/>
+              <circle class="compass-graduations" cx="300" cy="300" r="268"/>
+              <path class="compass-ticks" d="M300 22v24m0 66v55m0 266v55m0 66v24M22 300h24m66 0h55m266 0h55m66 0h24"/></g>
+              <g class="compass-letters" fill="currentColor" text-anchor="middle"><text x="300" y="209">N</text><text x="405" y="310">E</text><text x="300" y="412">S</text><text x="195" y="310">W</text></g>
+              <g class="compass-rose" fill="currentColor"><path d="m300 230 13 57 57 13-57 13-13 57-13-57-57-13 57-13z"/><path class="compass-secondary" d="m254 254 46 34 46-34-34 46 34 46-46-34-46 34 34-46z"/><circle cx="300" cy="300" r="5"/></g>
+            </svg><button id="compass-handle" type="button" aria-label="Drag to rotate pinned sites" title="Drag to rotate; all pins also work without dragging"></button><div id="pinned-primary"></div></div>
+              </div>
+              <p id="pinned-empty" class="note" hidden>{{pinSitesFromACategoryOr}}</p>
+              <p id="bookmark-warning" class="note" role="status" hidden>{{pinnedPagesCannotBeVerifiedOther}} <button id="retry-bookmarks" type="button" class="text-button">{{retryLoadingPins}}</button></p>
+            </section>

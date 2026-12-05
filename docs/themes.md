@@ -15,14 +15,14 @@ ownership explicit without changing runtime paths or appearance.
 | `themes/parchment/theme.css`, `assets/` | `ui/themes/parchment.css`, `ui/themes/parchment/` |
 | `themes/ARTWORK.md` | `ui/themes/ARTWORK.md` |
 
-`extension/build.mjs` uses the existing closed IDs in `ui/theme.ts`. It replaces
+`extension/build.mjs` uses the existing closed IDs in `ui/theme/theme.ts`. It replaces
 only the generated theme asset subtree on build, preventing retired assets from
 lingering. HTML still links bundled styles before visual content, with the same
 synchronous `theme-startup.js` entry. No runtime discovery, remote code, plugin
 registry, component duplication or dependency is introduced.
 
-`extension/src/ui/assets/style.css` owns layout, responsive rules, component
-selectors, interactive geometry, overflow, focus and motion. `popup.css` owns
+The [UI ownership map](ui-architecture.md) locates each component's markup, behavior,
+responsive rules and interaction states. `pages/popup/popup.css` owns
 popup layout and consumes the same visual values/fonts. `ui/ui-text.ts` owns
 selector labels and save/read failure copy. The six local font faces are shared
 across themes and retain their original bytes/licences.

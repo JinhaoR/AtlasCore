@@ -1,0 +1,17 @@
+.directory-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+}
+
+.directory-status { min-height: var(--control-small); }
+
+.directory-status p { margin: 0; }
+
+.directory-status p:has(~ :not([hidden])) {
+  padding-inline-end: var(--space-3);
+  border-inline-end: var(--border-width) solid var(--border);
+}
+
+.directory-status .text-button { padding-inline: 0; font-size: var(--text-control); font-weight: 600; }

@@ -1,0 +1,26 @@
+<section id="site-draft" class="site-draft" hidden aria-labelledby="site-draft-title">
+  <h2 id="site-draft-title">{{addASite}}</h2>
+  <form id="site-form" novalidate>
+    <label>Website<input id="site-hostname" autofocus aria-describedby="site-address-note site-field-error" required placeholder="example.com" spellcheck="false" autocomplete="off"></label>
+    <p id="site-address-note" class="note" hidden></p>
+    <div class="columns">
+      <label>Name<input id="site-name" aria-describedby="site-field-error" maxlength="100" autocomplete="off"></label>
+      <label>Category<input id="site-category" aria-describedby="site-field-error" maxlength="64" list="site-categories" required autocomplete="off"></label>
+    </div>
+    <datalist id="site-categories"></datalist>
+    <label id="site-pin-field" class="checkbox-label"><input id="site-pin" type="checkbox">Pin to Home</label>
+    <label>Access<select id="site-access"><option id="site-preserve-rules" value="PRESERVE" hidden>Keep current access</option><option value="WHITELIST">Allow</option><option value="BLACKLIST">Block</option></select></label>
+    <details><summary>Advanced addresses</summary>
+      <label class="checkbox-label"><input id="site-www" type="checkbox"><span id="site-www-label"></span></label>
+      <label class="checkbox-label"><input id="site-subdomains" type="checkbox" aria-describedby="site-subdomains-help"><span id="site-subdomains-label"></span></label>
+      <p id="site-subdomains-help" class="note"></p>
+      <label>Additional websites<input id="site-extra" aria-describedby="site-scope-preview site-field-error" maxlength="4000" spellcheck="false" autocomplete="off" placeholder="one.example, two.example"></label>
+      <p id="site-scope-preview" class="note"></p>
+    </details>
+    <p id="site-field-error" class="feedback" role="alert" hidden></p>
+    <p id="site-next-step" class="note"></p>
+    <p class="note" id="keep-edit-note">Close keeps your unfinished edit for later.</p><div class="actions dialog-actions"><button id="cancel-site-draft" type="button" class="text-button destructive">Discard this edit</button>
+      <button id="keep-site-edit" type="button" class="secondary" aria-describedby="keep-edit-note">Close</button>
+      <button id="save-site-display" type="button" class="secondary" hidden>Save details</button><button id="propose-site" class="size-large" type="submit">Add to changes</button></div>
+  </form>
+</section>

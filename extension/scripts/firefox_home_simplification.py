@@ -32,7 +32,7 @@ def verify(c,h,shot,reload):
     assert not view()['controller']['snapshot']['accessState']['grants']
     click(selector)
     js('window.__sendIcon=browser.runtime.sendMessage;window.__failIcon=true;browser.runtime.sendMessage=function(m,...rest){if(m.kind==="FOLDER_ICON"&&window.__failIcon){window.__failIcon=false;return Promise.resolve({error:"FAILED"});}return window.__sendIcon.call(this,m,...rest);};')
-    click('#edit-folder-icon');click('.category-icon-picker [data-icon="brain"]')
+    click('#edit-folder-icon');click('.category-icon-picker:popover-open [data-icon="brain"]')
     h.wait_for(lambda:js('return !document.getElementById("retry-folder-icon").hidden&&!document.getElementById("retry-folder-icon").disabled;'),'failed icon retry')
     assert folder not in c.message({'kind':'PRESENTATION_READ'})['sync']['folderIcons']
     shot('folder-icon-retry');click('#retry-folder-icon')

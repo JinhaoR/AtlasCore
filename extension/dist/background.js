@@ -3806,7 +3806,7 @@
     return [hostname2];
   }
 
-  // src/ui/presentation.ts
+  // src/ui/app/presentation.ts
   function countdown(deadline, now2) {
     const seconds = Math.max(0, Math.ceil((deadline - now2) / 1e3));
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -4056,7 +4056,7 @@ ${countdown(display.expiresAt, now2)} remaining`;
     return v.kind === "OPEN_CONTROL_PAGE" && Object.keys(v).sort().join(",") === "contextId,kind,page,tabId" && controlPages.includes(v.page) && (v.contextId === null || typeof v.contextId === "string" && v.contextId.length <= 200);
   }
 
-  // src/ui/destination-metadata.ts
+  // src/ui/destinations/destination-metadata.ts
   var destinationPreferencesKey = "atlas-destinations-v1";
   var emptyDestinationPreferences = () => ({ version: 1, destinations: [], pending: null });
   var validDestinationId = (id) => typeof id === "string" && /^(host|service):[a-z0-9.-]{1,253}$/.test(id);
@@ -4098,7 +4098,7 @@ ${countdown(display.expiresAt, now2)} remaining`;
     return { version: 1, destinations, pending };
   }
 
-  // src/ui/home-model.ts
+  // src/ui/presentation/home-model.ts
   function destinationId(entry) {
     if (entry.id !== void 0) return entry.id;
     for (const group of curatedServiceCatalog) for (const service of group.services) {
@@ -4133,7 +4133,7 @@ ${countdown(display.expiresAt, now2)} remaining`;
     return [entry.hostname];
   }
 
-  // src/ui/home-bookmarks.ts
+  // src/ui/presentation/home-bookmarks.ts
   function validBookmarkPage(page) {
     return !!page && typeof page.id === "string" && /^[a-zA-Z0-9:.-]{1,280}$/.test(page.id) && typeof page.label === "string" && page.label.trim().length > 0 && page.label.length <= 100 && typeof page.url === "string" && page.url.length <= 4096 && page.url.trim() === page.url && /^https?:\/\//i.test(page.url) && normalizeTarget(page.url) !== null;
   }
@@ -6096,7 +6096,7 @@ ${countdown(display.expiresAt, now2)} remaining`;
     }
   }
 
-  // src/ui/categories.ts
+  // src/ui/destinations/categories.ts
   var categoryKey = (label) => label.trim().replace(/\s+/g, " ").toLocaleLowerCase("en");
   var categoryLabel = (label) => label.trim().replace(/\s+/g, " ");
   var predefinedCategories = [...curatedWhitelist.map((group) => group.label), "Your destinations"];
@@ -6112,7 +6112,7 @@ ${countdown(display.expiresAt, now2)} remaining`;
     return existing.find((value) => categoryKey(value) === categoryKey(label)) ?? categoryLabel(label);
   }
 
-  // src/ui/destinations.ts
+  // src/ui/destinations/destinations.ts
   function destinationIndex(policy, metadata2 = [], pins = []) {
     const hosts = [...policy.whitelist, ...policy.whitelistSubdomains ?? []];
     const decisions = evaluateMany(hosts, policy);
@@ -6164,7 +6164,7 @@ ${countdown(display.expiresAt, now2)} remaining`;
     return entries.sort((a, b) => order(a) - order(b)).map((entry) => ({ ...entry, category: canonicalCategory(entry.category, categories2) }));
   }
 
-  // src/ui/destination-usage.ts
+  // src/ui/destinations/destination-usage.ts
   var usagePreferencesKey = "atlas-destination-usage-v1";
   var usageHalfLifeMs = 7 * 24 * 60 * 60 * 1e3;
   function readDestinationUsage(value) {
@@ -6548,10 +6548,10 @@ ${countdown(display.expiresAt, now2)} remaining`;
     }
   }
 
-  // src/ui/home-layout.ts
+  // src/ui/presentation/home-layout.ts
   var legacyOrder = ["University", "Scholar / Research", "Writing", "Development", "Mail", "AI", "Video"].map(categoryKey);
 
-  // src/ui/home-layout-storage.ts
+  // src/ui/presentation/home-layout-storage.ts
   var homeLayoutDatabase = "atlas-home-layout-v1";
   async function openBookmarkRepository(factory = indexedDB, name = homeLayoutDatabase) {
     return openRecord(factory, name, "bookmarks-v1", readHomeBookmarks);
@@ -6638,7 +6638,7 @@ ${countdown(display.expiresAt, now2)} remaining`;
     };
   }
 
-  // src/ui/category-icons.ts
+  // src/ui/presentation/category-icons.ts
   var categoryIcons = ["category", "folder", "book", "university", "feather", "code", "mail", "network", "home", "sites", "vault", "search", "pin", "brain", "atom", "calculator", "flask", "globe", "cloud", "tools", "music", "camera", "heart", "calendar", "chart", "leaf", "coffee", "game", "film"];
 
   // src/bookmarks/toolbar-folders.ts
