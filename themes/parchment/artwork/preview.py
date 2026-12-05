@@ -14,13 +14,15 @@ import subprocess
 import tempfile
 from xml.etree import ElementTree as ET
 
-from compass import mount_pair
+from compass import ORIGINAL, mount_pair
 from generate import HERE, save_svg
 
 
 ROOT = HERE.parents[2]
 STUDY_CSS = """
 :root[data-theme="parchment"] {
+  --page-home-compact-background: var(--page-workspace-background);
+  --page-workspace-background: var(--page-background);
   --page-home-background: url("themes/parchment/corner.svg") left top / contain no-repeat, var(--page-background);
   --compass-decoration: url("themes/parchment/bearings.svg");
   --compass-artwork: url("themes/parchment/study-rose.svg");
@@ -33,14 +35,19 @@ PINS = ["webmail.kth.se","chatgpt.com","github.com","overleaf.com","scholar.goog
 SIZES = [(1920,1080),(2560,1440),(2160,1350)]
 
 
-def stage(addon, generated):
+def stage(addon, generated, previous_pair=None):
     shutil.copytree(ROOT/"extension/dist",addon)
     themes = addon/"ui/themes"
+    shutil.copyfile(ORIGINAL, themes/"parchment/rose.svg")
     for name in ("corner.svg","bearings.svg"):
         shutil.copyfile(generated/name,themes/"parchment"/name)
     rose = ET.parse(themes/"parchment/rose.svg").getroot()
     mount_pair(rose,ET.parse(generated/"compass-pair.svg").getroot())
     save_svg(themes/"parchment/study-rose.svg",rose)
+    if previous_pair:
+        previous = ET.parse(themes/"parchment/rose.svg").getroot()
+        mount_pair(previous, ET.parse(previous_pair).getroot(), reserve_ground=False)
+        save_svg(themes/"parchment/previous-rose.svg", previous)
     with (themes/"parchment.css").open("a",encoding="utf-8") as css:
         css.write(STUDY_CSS)
 
@@ -53,10 +60,12 @@ def harness():
 
 
 @contextmanager
-def firefox(session, generated, interactive):
+def firefox(session, generated, interactive, previous_pair=None, prepare=None):
     native = harness()
     addon, profile = session/"addon", session/"profile"
-    stage(addon,generated)
+    stage(addon,generated,previous_pair)
+    if prepare:
+        prepare(addon)
     profile.mkdir()
     with socket.socket() as sock:
         sock.bind(("127.0.0.1",0))
@@ -268,19 +277,80 @@ def capture(client, wait, version, output):
           "140% zoom and narrow fallback passed.")
 
 
+def compare_compass(client, wait, output):
+    """Capture matched live Home samples, redrawing the SVG for the detail views."""
+    from PIL import Image, ImageChops, ImageDraw, ImageFont
+
+    viewport(client, wait, SIZES[0])
+    x, y, w, h = geometry(client)["rose"]
+    panels = []
+    for asset in ("previous-rose.svg", "study-rose.svg"):
+        column = []
+        for scale, bounds in ((1,(148,69,452,332)), (3,(265,78,335,163)), (3,(294,216,339,280))):
+            left, top, right, bottom = bounds
+            width, height = w*scale, h*scale
+            # Centre the enlarged detail in the existing rose box. The SVG is
+            # painted at the requested size before clipping or PNG capture.
+            dx = (w-width*(left+right)/600)/2 if scale>1 else 0
+            dy = (h-height*(top+bottom)/600)/2 if scale>1 else 0
+            loaded = client.script("""
+                const [file,w,h,x,y,done]=arguments, img=new Image();
+                img.src='themes/parchment/'+file;
+                img.decode().then(()=>{
+                  const rose=document.querySelector('#pin-compass'), s=rose.style;
+                  const zoom=rose.getBoundingClientRect().width/parseFloat(getComputedStyle(rose).width);
+                  s.backgroundImage='url("'+img.src+'")'; s.backgroundSize=w/zoom+'px '+h/zoom+'px';
+                  s.backgroundPosition=x/zoom+'px '+y/zoom+'px';
+                  requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)));
+                },()=>done(false));
+            """,asset,width,height,dx,dy,asynchronous=True)
+            assert loaded, asset
+            crop = (round(x+dx+width*left/600), round(y+dy+height*top/600),
+                    round(x+dx+width*right/600), round(y+dy+height*bottom/600))
+            column.append(shot(client).crop(crop))
+        panels.append(column)
+    client.script("const s=document.querySelector('#pin-compass').style; "
+                  "for(const k of ['background-image','background-size','background-position']) s.removeProperty(k);")
+    for label, (old, new) in zip(("Home", "blue detail", "ochre detail"), zip(*panels)):
+        assert old.size==new.size and ImageChops.difference(old,new).getbbox(), label
+
+    col_width = max(panels[0][0].width, panels[0][1].width+panels[0][2].width+18)
+    gap = 22
+    detail_y = 83+panels[0][0].height
+    sheet = Image.new("RGB", (2*col_width+3*gap, detail_y+max(im.height for im in panels[0][1:])+42), "#f8f3e7")
+    draw = ImageDraw.Draw(sheet)
+    heading, label = ImageFont.load_default(size=20), ImageFont.load_default(size=15)
+    for i, (native,blue,ochre) in enumerate(panels):
+        start = gap+i*(col_width+gap)
+        draw.text((start,10), ("Previous prototype","Refined prototype")[i], font=heading, fill="#453628")
+        draw.text((start,39), "Home size (1x)", font=label, fill="#685945")
+        sheet.paste(native,(start,61))
+        for detail, offset, title in ((blue,0,"Outer blue"),(ochre,blue.width+18,"Inner ochre")):
+            draw.text((start+offset,detail_y), title+" (3x)", font=label, fill="#685945")
+            sheet.paste(detail,(start+offset,detail_y+24))
+    output.mkdir(parents=True,exist_ok=True)
+    sheet.save(output/"compass-material.png",optimize=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--interactive",action="store_true",help="Open the disposable Firefox window to try the artwork")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--interactive",action="store_true",help="Open the disposable Firefox window to try the artwork")
+    mode.add_argument("--compare-compass",action="store_true",help="Capture the previous and refined points at 1× and 3×")
     parser.add_argument("--generated",type=Path,default=HERE/"generated")
     parser.add_argument("--out",type=Path,default=HERE/"proof")
     args = parser.parse_args()
     if not (ROOT/"extension/dist/manifest.json").is_file():
         parser.error("Build the extension first (npm --prefix extension run build).")
     with tempfile.TemporaryDirectory(prefix="atlas-parchment-proof-") as tmp:
-        with firefox(Path(tmp),args.generated,args.interactive) as (client, wait, version):
+        previous = HERE/"proof/previous-compass-pair.svg" if args.compare_compass else None
+        with firefox(Path(tmp),args.generated,args.interactive,previous) as (client, wait, version):
             if args.interactive:
                 client.call("WebDriver:MaximizeWindow")
                 input("Parchment proof is open in an isolated offline Firefox. Press Enter here to close it. ")
+            elif args.compare_compass:
+                compare_compass(client, wait, args.out)
+                print(f"Firefox {version}. Captured previous and refined SVGs at 1× and 3×.")
             else:
                 capture(client,wait,version,args.out)
 

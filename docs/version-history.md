@@ -4,7 +4,16 @@ This is the single release-history file. Feature contracts describe the current
 rules; these notes explain how we got here. Core's package version remains 0.1.0.
 The Firefox identity is always `atlas-development@atlas.invalid`.
 
-## 0.3.4 — signing candidate
+## 0.3.5 — signing candidate
+
+- Parchment Home uses the saturated dry-brush compass, stationary bearings and
+  survey frame on the original paper texture. Other Parchment pages share the
+  paper and frame. Compact Home keeps the paper behind the compass.
+- In All Sites, click a site to open it. Its menu holds editing actions. Add
+  several sites before reviewing them together, or resume an unfinished edit.
+- Settings groups related controls and shows waiting times in editable units.
+
+## 0.3.4
 
 - Add Site works with a hostname or a pasted HTTP(S) link. Name, category, pin
   and access are visible together. Additional address choices are under Advanced.
@@ -59,7 +68,7 @@ Validation and artifacts are recorded in
 ## Local release retention
 
 The retained release folders in `extension/release/` are 0.2.8 and 0.3.0
-through 0.3.4. Release packages and reviewer source stay with their version.
+through 0.3.5. Release packages and reviewer source stay with their version.
 
 Native current checks use signed 0.2.8. Reproducing an older release-specific
 upgrade requires the actual external baseline and matching receipt; do not

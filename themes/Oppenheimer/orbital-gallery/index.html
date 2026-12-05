@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbital gallery · Oppenheimer</title>
+<style>
+@font-face{font-family:Plate;src:url("../../shared/fonts/cormorant-garamond-normal-latin.woff2")}
+@font-face{font-family:Body;src:url("../../shared/fonts/source-sans-3-normal-latin.woff2")}
+*{box-sizing:border-box}body{margin:0;background:#09080d;color:#f9eee2;font:17px Body,system-ui,sans-serif}
+main{max-width:980px;margin:auto;padding:clamp(20px,5vw,68px) 24px}
+h1{font:500 clamp(42px,8vw,72px)/1 Plate,Georgia,serif;margin:0 0 24px}h2{font:500 32px Plate,Georgia,serif;margin:.2em 0 .4em}
+.stage{display:grid;grid-template-columns: minmax(0,1fr) minmax(200px,28%);align-items:center;gap:clamp(16px,4vw,52px);padding:16px 0 28px;border-block:1px solid #383037}
+canvas{display:block;width:100%;aspect-ratio:1;cursor:grab;touch-action:none}canvas:active{cursor:grabbing}
+label{display:block;margin:16px 0 4px;color:#c3b4be}select,button,input{font:inherit}
+select,button{background:#19151c;color:#f6eadf;border:1px solid #564654;padding:6px 10px}select,button,input[type=range]{width:100%}button{margin-top:16px;cursor:pointer}
+input{accent-color:#e9a363}small{display:block;color:#b9adb5;margin-top:8px}a{color:#eac09b;text-underline-offset:3px}
+.plates{display:flex;flex-wrap:wrap;gap:10px 24px;margin-top:20px}p{line-height:1.45} [hidden]{display:none}
+:focus-visible{outline:2px solid #ffbc80;outline-offset:3px}
+@media(max-width:600px){.stage{grid-template-columns:1fr}aside{max-width:100%}main{padding-top:24px}}
+</style>
+<main><h1>Orbital gallery</h1>
+<div class="stage"><div><canvas id="art" tabindex="0" aria-label="Orbital sculpture. Drag or use arrow keys to rotate."></canvas>
+<p id="fallback" hidden></p></div><aside>
+<h2 id="caption">Oppenheimer</h2>
+<label for="material">Material</label><select id="material"><option value="field">Luminous field</option><option value="original">Original sculpture</option></select>
+<label for="from">Form</label><select id="from"></select>
+<label for="to">Morph to</label><select id="to"></select>
+<label for="mix">Transition</label><input id="mix" type="range" min="0" max="1" step=".005" value="0">
+<label for="angle">View</label><select id="angle"><option>Front</option><option selected>Three-quarter</option><option>High</option><option disabled>Free</option></select>
+<button id="sequence" type="button">Play suggested loop</button><small>Drag the sculpture to turn it.</small></aside></div>
+<nav class="plates" aria-label="Visual studies"><a href="material-comparison.mp4">Previous and refined field · side by side</a><a href="field-loop.mp4">Field loop</a><a href="materials.webp">Material stills</a><a href="forms.webp">Ten forms, three views</a><a href="transitions.webp">Original handoffs</a></nav>
+</main>
+<script src="fields.js"></script><script src="field-material.js"></script><script src="sculpture.js"></script><script src="gallery.js"></script></html>

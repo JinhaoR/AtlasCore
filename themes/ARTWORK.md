@@ -1,13 +1,12 @@
 # Compass artwork and fonts
 
-Only the compass assets and brand marks remain. The earlier historical page
-backgrounds, source scans and design studies were removed at the user's request.
-
 ## Parchment
 
-`parchment/assets/rose.svg` is a redrawn adaptation of the compass on Jorge de
-Aguiar's 1492 chart. `mark.svg` is its compact companion. Geometry is regularized
-for Atlas; these are decorative adaptations, not navigational instruments.
+`parchment/assets/rose.svg` is Atlas's dry-brush adaptation of the compass on
+Jorge de Aguiar's 1492 chart. `mark.svg` is its compact companion. Atlas's survey
+frame and stationary bearings are separate SVGs. The paper comes from the
+project author's Photoshop composite. The [artwork study](parchment/artwork/README.md)
+records the editable sources and the selected finish.
 
 Original: Beinecke Rare Book and Manuscript Library, Yale University.
 The specific reproduction used as a reference was marked PD-old-100 /

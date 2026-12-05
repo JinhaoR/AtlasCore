@@ -62,6 +62,7 @@ test('distribution checks resources actually used by themes, fonts and parser-ti
   });
   await cp(join(extension, 'dist'), directory, { recursive: true });
   for (const name of ['ui/themes/celestial/instrument.svg', 'ui/themes/parchment/rose.svg',
+    'ui/themes/parchment/bearings.svg', 'ui/themes/parchment/border.svg', 'ui/themes/parchment/paper.webp',
     'ui/fonts/source-sans-3-normal-latin-ext.woff2', 'ui/theme-startup.js']) {
     const path = join(directory, name), bytes = await readFile(path);
     await rm(path);

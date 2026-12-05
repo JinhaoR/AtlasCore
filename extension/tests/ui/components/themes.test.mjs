@@ -109,7 +109,13 @@ test('compass artwork is small, static, bundled and resolves from the consuming 
       }
       const svg=data.toString('utf8');
       assert.match(svg,/<svg\s/);
-      assert.doesNotMatch(svg,/<(?:script|foreignObject|animate\w*|set|filter)\b|\bon\w+\s*=|(?:href|src)\s*=|url\((?!#)/i);
+      // The dry-brush rose stamps its four local paint swatches using SVG <use>.
+      const ids = new Set([...svg.matchAll(/\bid="([^"]+)"/g)].map(match=>match[1]));
+      const withoutLocalUses = svg.replace(/<use\s+href="#([\w-]+)"/g, (_, target)=>{
+        assert.ok(ids.has(target), `Unknown local SVG reference: ${target}`);
+        return '<use';
+      });
+      assert.doesNotMatch(withoutLocalUses,/<(?:script|foreignObject|animate\w*|set|filter)\b|\bon\w+\s*=|(?:href|src)\s*=|url\((?!#)/i);
     }
     for(const page of ['index.html','popup.html'])assert.ok(readFileSync(new URL(page,base),'utf8').includes(`themes/${id}.css`));
   }

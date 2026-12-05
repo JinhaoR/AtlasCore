@@ -280,6 +280,10 @@
   pointer-events: none;
 }
 
+@media (max-width: 1000px) {
+  .compass-composition::before { background-image: var(--compass-compact-decoration, var(--compass-decoration)); }
+}
+
 @media (max-width: 600px) {
   .compass-composition::before { content: none; }
 }

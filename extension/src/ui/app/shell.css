@@ -7,9 +7,8 @@
 
 * { box-sizing: border-box; }
 
-body { margin: 0; background: var(--page-background); background-attachment: var(--page-attachment); }
-
-body[data-mode="control"] {
+body {
+  margin: 0;
   background: var(--page-workspace-background, var(--page-background));
   background-attachment: var(--page-attachment);
 }

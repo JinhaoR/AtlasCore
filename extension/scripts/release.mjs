@@ -30,12 +30,15 @@ export const themeRuntimeFiles = ['ui/theme-startup.js', 'ui/fonts.css', 'ui/the
   'ui/foundation.css', 'ui/themes/celestial.css', 'ui/themes/parchment.css',
   'ui/themes/celestial/instrument.svg', 'ui/themes/celestial/orbit.svg', 'ui/themes/celestial/mark.svg',
   'ui/themes/parchment/rose.svg', 'ui/themes/parchment/mark.svg'];
-export const runtimeFiles = [...everydayFiles, ...themeRuntimeFiles].sort();
+const foundationFiles = [...everydayFiles, ...themeRuntimeFiles].sort();
+const parchmentArt = ['bearings.svg', 'border.svg', 'paper.webp'].map(name => `ui/themes/parchment/${name}`);
+export const runtimeFiles = [...foundationFiles, ...parchmentArt].sort();
 export function runtimeFilesFor(version) {
   if (!validVersion(version)) fail('INVALID_RELEASE_VERSION');
   const [major, minor, patch] = version.split('.').map(Number);
-  if (major > 0 || minor > 3 || minor === 3 && patch >= 4) return runtimeFiles;
-  if (minor === 3 && patch >= 1) return [...runtimeFiles.filter(file => file !== 'ui/foundation.css'),
+  if (major > 0 || minor > 3 || minor === 3 && patch >= 5) return runtimeFiles;
+  if (minor === 3 && patch === 4) return foundationFiles;
+  if (minor === 3 && patch >= 1) return [...foundationFiles.filter(file => file !== 'ui/foundation.css'),
     'ui/themes/default.css', 'ui/themes/light-test.css'].sort();
   if (minor > 2 || minor === 2 && patch >= 4) return everydayFiles;
   return minor === 2 ? typographyRuntimeFiles : legacyRuntimeFiles;

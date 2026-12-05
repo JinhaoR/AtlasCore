@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Six petals · Oppenheimer material study</title>
+<style>
+  :root { color-scheme: dark; background: #0b090f; color: #eee5da; font: 16px/1.5 system-ui, sans-serif; }
+  body { max-width: 98rem; margin: auto; padding: 1.5rem clamp(1rem, 3vw, 3rem); }
+  h1 { margin: 0 0 .45rem; font: normal 2.4rem Georgia, serif; }
+  fieldset { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin: .8rem 0 1rem; padding: 0; border: 0; }
+  legend { float: left; margin-right: 1rem; }
+  label { cursor: pointer; }
+  input { accent-color: #dbb78c; }
+  .frame { width: 100%; aspect-ratio: 1560 / 564; }
+  .frame[data-view="a"], .frame[data-view="b"], .frame[data-view="c"] {
+    max-width: 37rem; aspect-ratio: 520 / 564;
+  }
+  video { display: block; width: 100%; height: 100%; object-fit: cover; }
+  [data-view="a"] video { object-position: left center; }
+  [data-view="c"] video { object-position: right center; }
+  a { color: #dfc6a9; text-underline-offset: .2em; }
+</style>
+<main>
+  <h1>Six petals</h1>
+  <fieldset>
+    <legend>View</legend>
+    <label><input type="radio" name="view" value="all" checked> Compare all</label>
+    <label><input type="radio" name="view" value="a"> A · Orbital alone</label>
+    <label><input type="radio" name="view" value="b"> B · Moving points</label>
+    <label><input type="radio" name="view" value="c"> C · Short trails</label>
+  </fieldset>
+  <div class="frame" data-view="all">
+    <video controls loop playsinline preload="auto" aria-label="Fixed six-petal orbital, alone, with moving points, and with short trails">
+      <source src="comparison.mp4" type="video/mp4">
+      <a href="comparison.mp4">Open the comparison film</a>
+    </video>
+  </div>
+  <p><a href="orbital.png">Open the particle-free orbital at full size</a></p>
+</main>
+<script>
+  const frame = document.querySelector('.frame');
+  document.querySelector('fieldset').addEventListener('change', event => {
+    frame.dataset.view = event.target.value;
+  });
+</script>
+</html>

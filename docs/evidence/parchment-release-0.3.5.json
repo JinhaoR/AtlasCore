@@ -1,0 +1,41 @@
+{
+  "version": "0.3.5",
+  "channel": "unlisted",
+  "submitted": false,
+  "unsignedSha256": "3710604d9a0432203cd632a88220dbc2766c989d63b7aea73c968c35316dc5d8",
+  "sourceSha256": "3563464a3188b084f1e827f9323095bf0baad8aed9588f4a02c01ad6b6b36f10",
+  "build": {
+    "node": "24.19.0",
+    "npm": "11.17.0",
+    "webExt": "10.7.0",
+    "runtimeFiles": 41,
+    "sourceFiles": 364,
+    "independentReviewerBuild": "Both archives matched byte for byte after extraction, offline npm ci, release:build and release:validate."
+  },
+  "lint": {
+    "errors": 0,
+    "notices": 0,
+    "warnings": ["KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION"]
+  },
+  "automated": {
+    "corePassed": 264,
+    "extensionPassed": 708,
+    "typechecksPassed": ["Core", "Firefox"]
+  },
+  "firefox": {
+    "version": "161.0.1",
+    "profiles": "Disposable profiles with synthetic data",
+    "upgradeBaselines": ["signed 0.2.8", "signed 0.3.4"],
+    "upgradeSteps": ["candidate overlay", "full restart with candidate", "rollback to signed baseline"],
+    "preservedAcrossRestarts": ["policy and settings", "pins and category presentation", "bookmarks", "unfinished edits and staged changes", "pending proposal, request and grant deadlines"],
+    "parchmentHomeComparison": {
+      "reference": "themes/parchment/artwork/studies/bordered-home/home.webp",
+      "viewport": [2560, 1440],
+      "pins": 6,
+      "meanAbsolutePixelDifferenceRGBOutOf255": [0.735, 0.581, 1.061]
+    },
+    "appearanceChecks": ["both themes", "theme switching and restart", "compass rotation, pointer, keyboard focus and reduced motion", "paper and frame on desktop Home, All Sites, Greylist & Journeys, Settings and popup", "800px Home uses paper only behind controls"],
+    "workflowChecks": ["three-site batch, real wait and explicit confirmation", "Settings, exact timing edit and restart"]
+  },
+  "retainedReleaseFilesVerified": 239
+}

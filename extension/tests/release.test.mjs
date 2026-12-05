@@ -74,6 +74,17 @@ test('0.3.1 includes both themes without widening frozen 0.2.8 or 0.3.0 inventor
   }
 });
 
+test('0.3.5 requires the Parchment artwork and keeps 0.3.4 frozen', () => {
+  const old = runtimeFilesFor('0.3.4');
+  const newArt = ['bearings.svg', 'border.svg', 'paper.webp'].map(name => `ui/themes/parchment/${name}`);
+  assert.equal(old.length, 38);
+  assert.deepEqual(runtimeFilesFor('0.3.5'), [...old, ...newArt].sort());
+  for (const name of newArt) {
+    assert.throws(() => checkRuntimeFiles([...old, name], { version: '0.3.4' }), /UNEXPECTED_RUNTIME_FILES/);
+    assert.throws(() => checkRuntimeFiles(runtimeFiles.filter(f => f !== name), { version: '0.3.5' }), /UNEXPECTED_RUNTIME_FILES/);
+  }
+});
+
 test('release typography is explicit and older signed runtime allowlists stay frozen', () => {
   assert.equal(fontFiles.length, 9);
   assert.ok(fontFiles.every(file => runtimeFilesFor('0.2.0').includes(file)));

@@ -7,9 +7,8 @@
 
 * { box-sizing: border-box; }
 
-body { margin: 0; background: var(--page-background); background-attachment: var(--page-attachment); }
-
-body[data-mode="control"] {
+body {
+  margin: 0;
   background: var(--page-workspace-background, var(--page-background));
   background-attachment: var(--page-attachment);
 }
@@ -417,7 +416,7 @@ body[data-section="home"][data-mode="control"] #workspace, #destinations { displ
 
 @media (max-width: 1000px) {
   body[data-mode="control"][data-section="home"] {
-    background: var(--page-workspace-background, var(--page-background));
+    background: var(--page-home-compact-background, var(--page-workspace-background, var(--page-background)));
     background-attachment: var(--page-attachment);
   }
 }
@@ -817,6 +816,10 @@ body[data-section="home"][data-mode="control"] #workspace, #destinations { displ
   inset: 0;
   background: var(--compass-decoration) center / contain no-repeat;
   pointer-events: none;
+}
+
+@media (max-width: 1000px) {
+  .compass-composition::before { background-image: var(--compass-compact-decoration, var(--compass-decoration)); }
 }
 
 @media (max-width: 600px) {

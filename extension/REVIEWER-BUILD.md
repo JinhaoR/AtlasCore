@@ -43,9 +43,8 @@ self-referential source-archive hash.
 
 ## Current source and compatibility
 
-Version 0.3.4 bundles the shared Firefox controls and the Parchment and Celestial
-themes. It also includes the Home compass overflow fix and the account redirect
-handling described in [Firefox downloads](../docs/firefox-downloads.md). The
+Version 0.3.5 bundles the shared Firefox controls and both themes. Parchment's
+paper, survey border, bearings and painted compass are static local assets. The
 release receipt lists every packaged runtime file and its hash. To reproduce a
 different version, use the reviewer source supplied with that release.
 

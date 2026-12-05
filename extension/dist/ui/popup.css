@@ -2,7 +2,7 @@
 body {
   margin: 0;
   width: var(--dialog-small);
-  background: var(--page);
+  background: var(--popup-background, var(--page));
   color: var(--ink);
   font: var(--text-body) var(--font-body);
   color-scheme: var(--color-scheme);

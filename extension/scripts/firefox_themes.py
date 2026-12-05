@@ -113,7 +113,7 @@ def verify(c,h,shot):
     other=[handle for handle in c.call('WebDriver:GetWindowHandles') if handle!=first][-1]
     c.call('WebDriver:SwitchToWindow',handle=other)
     wait('return !!document.querySelector("#popup-host");','popup document')
-    assert js('return document.documentElement.dataset.theme==="parchment" && getComputedStyle(document.body).backgroundColor==="rgb(239, 225, 196)";')
+    assert js('const s=getComputedStyle(document.body);return document.documentElement.dataset.theme==="parchment" && s.backgroundImage.includes("border.svg") && s.backgroundImage.includes("paper.webp");')
     result['popupDocumentSharesTheme']=True
     c.call('WebDriver:CloseWindow');c.call('WebDriver:SwitchToWindow',handle=first)
     return result

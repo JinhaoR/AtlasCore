@@ -88,11 +88,13 @@ def verify(c,h,shot):
         home_art=js('return getComputedStyle(document.body).backgroundImage;')
         click('#show-sites')
         directory_art=js('return getComputedStyle(document.body).backgroundImage;')
-        # Both surfaces deliberately use the plain theme color until the owner
-        # supplies a background. Keep checking the actual rendered surfaces.
-        assert home_art == 'none' and directory_art == 'none'
+        if theme == 'parchment':
+            for artwork in (home_art, directory_art):
+                assert 'border.svg' in artwork and 'paper.webp' in artwork and 'contours' not in artwork, artwork
+        else:
+            assert home_art == directory_art == 'none'
         click('#show-home')
-        result[theme]['plainPageBackgrounds']=True
+        result[theme]['pageBackgrounds']={'home':home_art,'directory':directory_art}
         result[theme]['crops']=[]
         for width,height in [(1366,900),(2560,1440)]:
             c.call('WebDriver:SetWindowRect',width=width,height=height);time.sleep(.2)
@@ -108,7 +110,7 @@ def verify(c,h,shot):
           getComputedStyle(document.querySelector('.home-launchers'),'::before').backgroundImage];''')
         result[theme]['assets']=assets
         assert all('https:' not in x for x in assets),assets
-        if theme=='parchment':assert 'rose.svg' in assets[1] and 'mark.svg' in assets[2],assets
+        if theme=='parchment':assert 'rose.svg' in assets[1] and 'mark.svg' in assets[2] and 'bearings.svg' in assets[3],assets
         # Load referenced local images explicitly to distinguish a painted background from a broken URL.
         for declaration in [*assets,directory_art]:
             import re
@@ -128,7 +130,7 @@ def verify(c,h,shot):
         js('const e=document.querySelector("#destination-search");e.value="github";e.dispatchEvent(new Event("input",{bubbles:true}));')
         wait('return !!document.querySelector("#search-results button");','search results');shot(theme+'-search')
         js('const e=document.querySelector("#destination-search");e.value="";e.dispatchEvent(new Event("input",{bubbles:true}));')
-        click('#show-sites');click('.site-row');wait('return document.querySelector("#sites-editor").open;','dialog');click('#edit-site');shot(theme+'-editor')
+        click('#show-sites');click('.site-row + .directory-more');click('#edit-site');wait('return document.querySelector("#sites-editor").open;','dialog');shot(theme+'-editor')
         click('#cancel-site-draft');wait('return !document.querySelector("#sites-editor").open;','closed editor')
         js('window.__confirm=window.confirm;window.confirm=()=>true;document.querySelector("#discard-destination-draft").click();window.confirm=window.__confirm;')
         click('#show-settings');click('#show-vault');shot(theme+'-vault');click('#show-access')

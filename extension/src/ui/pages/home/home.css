@@ -52,7 +52,7 @@ body[data-section="home"][data-mode="control"] #workspace, #destinations { displ
 
 @media (max-width: 1000px) {
   body[data-mode="control"][data-section="home"] {
-    background: var(--page-workspace-background, var(--page-background));
+    background: var(--page-home-compact-background, var(--page-workspace-background, var(--page-background)));
     background-attachment: var(--page-attachment);
   }
 }

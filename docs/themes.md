@@ -107,16 +107,12 @@ Firefox bookmark sync do not carry it. Removing this key resets appearance only.
 ## Current visuals and background handoff
 
 Celestial keeps its midnight blue palette, brass compass and orbit. Parchment
-keeps its warm ivory palette, Aguiar-derived rose, cream controls and Cormorant
-search. Background images, source scans, design studies and generators have
-been removed at the user's request. Home, All Sites and Settings currently use
-plain theme colors; layout and interactions are unchanged.
+uses the artist's parchment paper and a survey border across its pages and
+toolbar popup. Desktop Home adds the saturated dry-brush rose and stationary
+bearings. At widths of 1000 CSS px or less, Home keeps the paper and rose.
 
-The [theme folder guide](../themes/README.md) is the short handoff: place a finished
-background in `themes/<theme>/assets/home.webp`, then set that theme's existing
-`--page-home-background`. Leave `--page-workspace-background` plain for All Sites,
-Settings and narrow Home. No new registry, API, shared component or build step.
-The build copies files and removes stale generated theme resources.
+The [theme folder guide](../themes/README.md) describes the source artwork,
+shipped assets and background properties. The build copies the finished assets.
 
 [ARTWORK.md](../themes/ARTWORK.md) retains credits only for artwork still used.
 The font licences and source hashes stay in `themes/shared/fonts/`.
@@ -125,7 +121,7 @@ The font licences and source hashes stay in `themes/shared/fonts/`.
 
 [Cleanup and validation](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/repository-cleanup.md) records this simplification.
 The existing native theme harness checks switching, saved preferences, compass
-interaction, plain working pages, narrow windows and restart. Historical artwork
+interaction, theme backgrounds, narrow windows and restart. Historical artwork
 screenshots were deliberately removed; they are not a current acceptance target.
 
 Contrast tests cover selected pairs, not complete accessibility certification.

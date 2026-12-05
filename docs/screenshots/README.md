@@ -30,6 +30,13 @@ These are full-size captures of the same seven panels in an isolated Firefox pro
 
 ## Parchment artwork
 
+The [current Parchment Home](../../themes/parchment/artwork/studies/bordered-home/home.webp)
+shows the saturated dry-brush compass, paper and survey border packaged in 0.3.5.
+The [release checks](../evidence/parchment-release-0.3.5.json) include a pixel
+comparison against the packaged Home in Firefox.
+
+The [Parchment compass study index](../../themes/parchment/artwork/README.md#compass-studies) links the paint comparisons and their editable SVGs.
+
 The Photoshop files, layers and generators live together in [Browser Themes/Parchment](<../../Browser Themes/Parchment>). Open the [terrain composition](<../../Browser Themes/Parchment/Terrain/terrain-preview.png>), [coastline placement](<../../Browser Themes/Parchment/Coastlines/placement-preview.png>) or [symbol sheet](<../../Browser Themes/Parchment/Symbols/contact-sheet.png>) to see the artwork. The [theme guide](../../themes/README.md) explains where finished backgrounds go.
 
 ## Older images

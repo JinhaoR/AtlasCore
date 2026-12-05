@@ -1,8 +1,8 @@
 # Firefox release procedure
 
-The current signing candidate is **0.3.4**. Its unsigned extension, reviewer
-source and integrity receipt are in `extension/release/0.3.4/`. Earlier releases
-keep their own archives, receipts and signatures. Use the retained signed 0.3.3
+The current signing candidate is **0.3.5**. Its unsigned extension, reviewer
+source and integrity receipt are in `extension/release/0.3.5/`. Earlier releases
+keep their own archives, receipts and signatures. Use the retained signed 0.3.4
 and 0.2.8 packages for isolated upgrade, restart and rollback checks.
 See [version history](version-history.md) for what changed.
 

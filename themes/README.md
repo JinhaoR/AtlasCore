@@ -1,17 +1,24 @@
 # Making backgrounds for Atlas
 
-Make two exports for each theme you want to illustrate. You can start with either
-Parchment (current page color `#F7EED7`) or Celestial (`#081824`).
+Parchment's [approved Home](parchment/artwork/studies/bordered-home/home.webp)
+uses the original 2560 × 1440 Photoshop paper. The extension loads the finished
+files from `parchment/assets/`. The paper fills each page and the survey border
+fits its edges. Home adds the painted compass and stationary bearings. At
+1000 CSS px wide or less, Home shows the compass on paper alone. All Sites,
+Greylist & Journeys, Settings and the toolbar popup keep the paper and frame.
+The [artwork index](parchment/artwork/README.md) links the editable studies.
+
+## Optional background handoff for future artwork
+
+For a future theme background, one repeatable workspace texture and one
+Home-specific illustration can be supplied separately.
 
 | File | Suggested artboard | What to draw |
 | --- | --- | --- |
 | `workspace.webp` | 512 × 512 px | A seamless, opaque tile that repeats horizontally and vertically. Aim for subtle variations around the page color. Try a 3 × 3 repeat and check the joins, especially behind small text. Plan to display one tile at 256 × 256 CSS px. |
 | `home.webp` | 2560 × 1440 px, landscape | One centered illustration. Export with transparency where you want the workspace tile to show through. A flattened illustration also works if it includes its own background. |
 
-The tile is the base for Atlas pages, including All Sites, Greylist & Journeys,
-Settings and Home. Desktop Home adds the illustration above it. At **1000 CSS px
-wide or less**, Home uses the tile alone. Browser zoom counts toward this
-breakpoint. The toolbar popup has its own solid surface.
+Browser zoom counts toward the compact Home breakpoint.
 
 ## Where Home covers the artwork
 
@@ -50,14 +57,17 @@ them for composition. Firefox supplies them in the finished page. See the actual
 themes/
   parchment/
     theme.css
+    paper-texture-background.psd
+    artwork/             Editable studies and previews
     assets/
-      workspace.webp
-      home.webp
+      paper.webp
+      border.svg
+      rose.svg
+      bearings.svg
+      mark.svg
   celestial/
     theme.css
-    assets/
-      workspace.webp
-      home.webp
+    assets/              Instrument, orbit and brand mark
   shared/                Common fonts and licenses
   ARTWORK.md             Artist credits and licences
 ```
@@ -68,7 +78,7 @@ or licence in `ARTWORK.md`. Those two exports and the theme name are enough
 for handoff. Mention any feature that should take priority when cropping.
 
 For integration, use the existing background properties in the theme's
-`theme.css`. For example, the Parchment values for a transparent Home layer are
+`theme.css`. A future tiled variant could use these values
 
 ```css
 --page-background: url("themes/parchment/workspace.webp") center / 256px 256px repeat, #f7eed7;
