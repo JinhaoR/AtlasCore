@@ -1,5 +1,5 @@
 // Orthographic volume projection. Both endpoints and every intermediate use this same material.
-globalThis.sculpture = function sculpture(output, stillSurface) {
+globalThis.sculpture = function sculpture(output, stillSurface, surfaceFunctions = '') {
   const {size,volume}=OrbitalFields;
   const surface=document.createElement('canvas'), gl=surface.getContext('webgl2',{alpha:false,antialias:false});
   if (!gl) throw new Error('WebGL 2 is unavailable. The angle sheet and motion study below work offline.');
@@ -26,6 +26,7 @@ globalThis.sculpture = function sculpture(output, stillSurface) {
   }
   uniform bool useField;
   ${fieldMaterial}
+  ${surfaceFunctions}
   void main(){
     ${stillSurface ?? `if(useField){luminousField();return;}
     vec3 screen=1.09*(uv.x*horizontal+uv.y*vertical);
@@ -132,7 +133,8 @@ globalThis.sculpture = function sculpture(output, stillSurface) {
       ctx.globalAlpha=.44;
       ctx.filter='contrast(380%) brightness(75%) blur('+Math.max(1,res*.026)+'px)';
     }else{
-      ctx.globalAlpha=.22;ctx.filter='blur('+Math.max(1,res*.014)+'px)';
+      ctx.globalAlpha=material==='first-field' ? .13 : .22;
+      ctx.filter='blur('+Math.max(1,res*.014)+'px)';
     }
     ctx.drawImage(surface,0,0);ctx.restore();
     if(material==='field'){

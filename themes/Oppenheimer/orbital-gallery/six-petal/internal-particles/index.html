@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Six petals · Internal particles</title>
+<style>
+  :root { color-scheme: dark; background: #0b090f; color: #eee5da; font: 16px/1.5 system-ui, sans-serif; }
+  body { max-width: 62rem; margin: auto; padding: 1.6rem 1rem; }
+  h1 { margin: 0 0 .7rem; font: normal 2.4rem Georgia, serif; }
+  .plates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+  figure { margin: 0; }
+  img, canvas { display: block; width: 100%; max-width: 480px; height: auto; }
+  figcaption { margin-top: .45rem; }
+  .controls { display: flex; align-items: center; gap: 1.3rem; margin-top: 1rem; }
+  button { font: inherit; border: 1px solid #6c5a50; color: inherit; background: #19161b; padding: .3rem .85rem; }
+  input { accent-color: #dbb78c; }
+  a { color: #dfc6a9; }
+  @media(max-width: 620px) { .plates { grid-template-columns: 1fr; } }
+</style>
+<main>
+  <h1>Six petals</h1>
+  <div class="plates">
+    <figure><img src="original.png" width="480" height="480" alt="The first Luminous Field, with its clear petal rims and original flecks."><figcaption>A · First Luminous Field</figcaption></figure>
+    <figure><canvas id="moving" width="480" height="480" aria-label="Six hundred and forty moving points inside the same six petals"></canvas><figcaption id="caption">B · Moving particles</figcaption></figure>
+  </div>
+  <div class="controls">
+    <button id="play" type="button" disabled>Play</button>
+    <label><input id="trails" type="checkbox"> C · Short trails</label>
+    <a href="comparison.mp4">A/B clip</a>
+  </div>
+  <img id="base" src="base.png" alt="" hidden style="display:none">
+  <p id="status" role="status"></p>
+</main>
+<script src="../../fields.js"></script>
+<script src="flow.js"></script>
+<script src="view.js"></script>
+</html>

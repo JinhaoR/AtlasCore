@@ -1,5 +1,7 @@
 # Six petals in transmission
 
+The [current internal particle study](internal-particles/index.html) returns to the first, clear-rimmed Luminous Field. The comparisons below document the later surface experiments.
+
 ## Static material comparison
 
 [Compare A and B at the same scale](material/comparison.png) or [open B at 720 px](material/field.png).

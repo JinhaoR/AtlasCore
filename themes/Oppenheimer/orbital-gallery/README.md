@@ -1,5 +1,7 @@
 # Orbital sculpture gallery
 
+[Open the first Luminous Field with moving particles](six-petal/internal-particles/index.html) for the current six-petal motion study.
+
 [Compare the two six-petal materials](six-petal/material/comparison.png) at the same fixed pose. The [earlier motion study](six-petal/index.html) compares moving points and short trails.
 
 [Compare the fixed-camera geometry study](geometry-study/README.md) for all ten preferred views, the proposed loop, and the handoffs worth keeping or cutting.
