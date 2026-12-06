@@ -7,22 +7,28 @@
   :root { color-scheme: dark; background: #070609; color: #e4d7c8; font: 16px/1.45 system-ui,sans-serif; }
   body { max-width: 46rem; margin: auto; padding: 1.3rem 1rem 2rem; }
   h1 { font: normal 2.4rem Georgia,serif; margin: 0 0 .45rem; }
-  canvas { display: block; width: min(100%,600px); height: auto; margin: 0 auto; }
+  canvas { display: block; width: min(100%,600px); height: auto; margin: 0 auto; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  figcaption { text-align: center; color: #cbbbaa; }
+  figure { margin: 0; }
   .controls { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.2rem; margin: .8rem 0; }
   select, button { font: inherit; background: #17151a; color: inherit; padding: .2em .45em; border: 1px solid #6e6052; }
   a { color: #debc96; }
 </style>
 <main>
   <h1>Orbital probability</h1>
-  <canvas width="600" height="600" aria-label="Six-petal orbital made of luminous grains"></canvas>
+  <figure><canvas width="600" height="600" tabindex="0" aria-label="Orbital particle field. Drag or use arrow keys to rotate."></canvas>
+  <figcaption id="orbital"></figcaption></figure>
   <div class="controls">
     <label>Particles <select id="count"><option value="10000">10,000</option><option value="25000">25,000</option><option value="50000" selected>50,000</option><option value="100000">100,000</option></select></label>
-    <label>View <select id="mode"><option value="static" selected>Static</option><option value="flow">Flow</option><option value="evolution">Density evolution</option></select></label>
-    <button id="play" type="button" disabled>Play</button>
+    <label hidden>View <select id="mode"><option value="static" selected>Static</option><option value="flow">Flow</option><option value="evolution">Density evolution</option></select></label>
+    <button id="play" type="button">Play</button>
+    <button id="reset" type="button">Reset view</button>
     <label><input id="detail" type="checkbox"> 2× detail</label>
   </div>
   <p id="status" role="status"></p>
-  <p><a href="static-counts.webp">Compare static counts</a> · <a href="motion.mp4">Watch the three motion stages</a></p>
+  <p id="loop-links"><a href="orbital-loop.mp4">Watch the loop</a> · <a href="orbital-loop.webp">Compare forms</a> · <a href="?single">Six-petal tuning study</a></p>
+  <p id="single-links" hidden><a href="index.html">Six-orbital loop</a> · <a href="motion.mp4">Compare tuned flow</a> · <a href="comparison.webp">Point detail</a> · <a href="static-counts.webp">Compare counts</a></p>
 </main>
-<script src="../fields.js"></script><script src="sampling.js"></script><script src="renderer.js"></script><script src="study.js"></script>
+<script src="../fields.js"></script><script src="sampling.js"></script><script src="sequence.js"></script><script src="renderer.js"></script><script src="study.js"></script>
 </html>

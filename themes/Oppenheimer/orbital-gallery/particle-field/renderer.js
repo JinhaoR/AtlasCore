@@ -1,13 +1,14 @@
 // Additive point sprites accumulate light. The screen pass only compresses
 // that light for display and adds the dark background.
-function particleRenderer(canvas) {
+function particleRenderer(canvas, loop=false) {
   const gl = canvas.getContext('webgl2', {alpha:false, antialias:false, depth:false, powerPreference:'high-performance'});
   if (!gl) throw new Error('This study needs WebGL 2.');
   if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('Floating-point color buffers are unavailable.');
   const {size, extent, forms, volume} = OrbitalFields;
-  const values = volume(forms.findIndex(([l,m]) => l === 3 && m === 1));
+  const selected=loop ? orbitals : [orbitals[4]];
+  const volumes=selected.map(([,l,m])=>volume(forms.findIndex(([a,b])=>l===a && m===b)));
   const maximum = 100000;
-  const initial = sampleOrbital(values, size, extent, maximum);
+  const initial = sampleOrbital(volumes[0], size, extent, maximum);
 
   function program(vertex, fragment, feedback) {
     const result = gl.createProgram();
@@ -25,44 +26,103 @@ function particleRenderer(canvas) {
     return result;
   }
   const sampling = `
-    uniform highp sampler3D field;
+    uniform highp sampler3D field, nextField;
+    uniform float blend;
     vec3 uvw(vec3 p) { return p/${2*extent}+.5; }
-    float density(vec3 p) { return texture(field,uvw(p)).r; }
+    vec4 localField(vec3 p) {
+      vec3 uv=uvw(p);
+      vec4 f=texture(field,uv);
+      return blend>0. ? mix(f,texture(nextField,uv),blend) : f;
+    }
+    float density(vec3 p) { return localField(p).r; }
     float individuality(uint x) {
       x ^= x >> 16u; x *= 0x7feb352du; x ^= x >> 15u; x *= 0x846ca68bu; x ^= x >> 16u;
       return float(x >> 8u)/16777216.;
     }`;
-  // Cross a slowly turning axis with the gradient to move along a density
-  // contour. A small normal correction counteracts numerical drift.
+  // Use a curl for the *mass flux* Dv, so fast crossings of density contours
+  // can coexist with a stationary distribution proportional to D.
   const advection = program(sampling + `
     layout(location=0) in vec3 position;
-    layout(location=1) in vec3 home;
     uniform float time, dt;
+    uniform highp sampler3D massA, massB;
+    uniform float fromBlend,toBlend;
     out vec3 nextPosition;
-    vec3 velocity(vec3 p, float target, vec3 axis, float speed) {
-      vec4 f=texture(field,uvw(p));
-      vec3 gradient=f.gba;
-      float norm2=dot(gradient,gradient);
-      vec3 tangent=speed*smoothstep(0.,.012,f.r)*cross(gradient,axis);
-      vec3 restore=1.6*(target-f.r)*gradient/max(.12,norm2);
-      vec3 wander=.033*smoothstep(.15,.85,target)*axis/(1.+8.*norm2);
-      return tangent+restore+wander;
+    const float bins=${massBins}.0;
+    const float halfPi=1.57079632679;
+    vec3 tails(vec3 q,float u) {
+      vec3 uv=(q*bins+.5)/(bins+1.);
+      return mix(texture(massA,uv).rgb,texture(massB,uv).rgb,u);
+    }
+    // Keep the conditional mass rank of the actual advected particle as the
+    // field changes. Solve each monotone cumulative on its tabulated bins.
+    float inverseTail(vec3 q,int axis,float target) {
+      int component=2-axis;
+      float lo=0.,hi=bins;
+      for (int i=0;i<${Math.ceil(Math.log2(massBins))};i++) {
+        float mid=floor((lo+hi)*.5);
+        q[axis]=mid/bins;
+        if (tails(q,toBlend)[component]>target) lo=mid; else hi=mid;
+      }
+      q[axis]=lo/bins;
+      float left=tails(q,toBlend)[component];
+      q[axis]=hi/bins;
+      float right=tails(q,toBlend)[component];
+      return (lo+(hi-lo)*clamp((left-target)/max(left-right,1e-10),0.,1.))/bins;
+    }
+    vec3 transport(vec3 p) {
+      vec3 a=abs(p);
+      float r=length(a);
+      vec3 q=vec3(r/${extent},atan(a.y,max(a.x,1e-10))/halfPi,
+                  atan(length(a.xy),max(a.z,1e-10))/halfPi);
+      vec3 rank=tails(q,fromBlend)/max(vec3(tails(vec3(0.),fromBlend).r,
+        tails(vec3(0.,0.,q.z),fromBlend).g,tails(vec3(0.,q.yz),fromBlend).b),vec3(1e-10));
+      q.z=inverseTail(q,2,rank.r*tails(vec3(0.),toBlend).r);
+      q.y=inverseTail(q,1,rank.g*tails(vec3(0.,0.,q.z),toBlend).g);
+      q.x=inverseTail(q,0,rank.b*tails(vec3(0.,q.yz),toBlend).b);
+      float phi=q.y*halfPi, theta=q.z*halfPi;
+      vec3 dest=sign(p)*(${extent}*q.x)*vec3(sin(theta)*cos(phi),sin(theta)*sin(phi),cos(theta));
+      // Sparse saddles can have very steep inverse cumulatives. Bound the
+      // per-step travel there, with the same scaling when the duration changes.
+      vec3 delta=dest-p;
+      return p+delta*min(1.,(3.2/${Number(MORPH_SECONDS).toFixed(8)})*dt/max(length(delta),1e-8));
+    }
+    vec3 velocity(vec3 p, vec3 phase, float speed, float direction) {
+      vec4 f=localField(p);
+      vec3 wave=direction*vec3(13.*p.y+8.*p.z, 7.*p.x-15.*p.z, 14.*p.x+9.*p.y)+phase;
+      const vec3 invWaveNumber=1./vec3(15.26,16.55,16.64);
+      vec3 potential=sin(wave)*invWaveNumber, slope=cos(wave)*invWaveNumber;
+      vec3 curl=direction*vec3(9.*slope.z+15.*slope.y, 8.*slope.x-14.*slope.z, 7.*slope.y-13.*slope.x);
+      // v = curl(w(D) A)/D, with w(D)=D³/(D+a)². Both weights vanish
+      // smoothly at the outer boundary without dividing by the local density.
+      const float a=.22;
+      float d=f.r, inv=1./(d+a), weight=d*inv;
+      vec3 flow=weight*weight*curl + weight*(d+3.*a)*inv*inv*cross(f.gba,potential);
+      // The sampled gradient and the interpolated D differ slightly at voxel
+      // boundaries. Give only the nearly empty fringe a gentle inward bias.
+      float fringe=1.-smoothstep(.001,.012,d);
+      return speed*flow + .03*fringe*f.gba/(1.+length(f.gba));
     }
     void main() {
       uint id=uint(gl_VertexID);
       float seed=individuality(id+93u);
-      float phase=6.283185*individuality(id+277u)+time*(.17+.29*seed);
-      vec3 axis=vec3(.55*cos(phase),.80,.53*sin(phase));
-      float speed=(.039+.054*seed)*(individuality(id+481u)<.5 ? -1. : 1.);
-      float target=density(home);
-      vec3 v=velocity(position,target,axis,speed);
-      nextPosition=position+dt*velocity(position+.5*dt*v,target,axis,speed);
+      vec3 offset=2.*vec3(seed,individuality(id+277u),individuality(id+481u))-1.;
+      vec3 phase=vec3(.6,2.1,-.8)+1.2*offset
+        +time*(vec3(1.3,-1.6,.95)+.38*offset)
+        +.45*sin(time*vec3(.6,.81,1.05)+3.*offset);
+      float speed=.69+.32*individuality(id+851u);
+      // Give the traveling waves both orientations across the ensemble.
+      float direction=individuality(id+163u)<.5 ? -1. : 1.;
+      vec3 v=velocity(position,phase,speed,direction);
+      nextPosition=position+dt*velocity(position+.5*dt*v,phase,speed,direction);
+      if (toBlend>fromBlend) nextPosition=transport(nextPosition);
       gl_Position=vec4(0.,0.,0.,1.);
     }`, 'out vec4 unused; void main(){unused=vec4(0.);}', 'nextPosition');
   const points = program(sampling + `
     layout(location=0) in vec3 position;
     uniform float energy, scale, zoom, time, redistribution;
+    uniform vec2 camera;
     out vec3 emission;
+    out float spriteWidth;
     void main() {
       vec3 p=position;
       if (redistribution>0.) {
@@ -86,18 +146,26 @@ function particleRenderer(canvas) {
       float reach=clamp(.65+.26*dir.z*dir.x+.14*sin(6.*p.z+2.2*p.y),.34,1.);
       reach+=.22*(1.-smoothstep(.22,.60,abs(dir.z)));
       emission=color*energy*(.15+1.22*pow(d,1.35))*(.54+1.02*id)*reach;
-      const float yaw=.34, pitch=.52;
+      float yaw=camera.x, pitch=camera.y;
       vec2 view=vec2(dot(p,vec3(cos(yaw),sin(yaw),0)),
                      dot(p,vec3(-sin(yaw)*sin(pitch),cos(yaw)*sin(pitch),cos(pitch))));
       gl_Position=vec4(view*(zoom/1.09),0.,1.);
-      gl_PointSize=scale*zoom*(7.1+3.2*id);
+      spriteWidth=scale*zoom*(3.35+1.35*id);
+      gl_PointSize=spriteWidth;
     }`, `
     in vec3 emission;
+    in float spriteWidth;
     out vec4 pixel;
     void main() {
       vec2 q=2.*gl_PointCoord-1.;
       float r2=dot(q,q);
-      float spot=(exp(-42.*r2)+.115*exp(-4.2*r2))*(1.-smoothstep(.68,1.,r2));
+      // Integrate the compact dot across a pixel. Its light passes continuously
+      // between adjacent pixels even when its center is smaller than a pixel.
+      vec2 p=.5*spriteWidth*q;
+      float radius=.155*spriteWidth;
+      vec2 area=smoothstep(-radius,radius,p+.5)-smoothstep(-radius,radius,p-.5);
+      float spot=.15*spriteWidth*spriteWidth*area.x*area.y
+                +.030*exp(-6.*r2)*(1.-smoothstep(.65,1.,r2));
       pixel=vec4(emission*spot,1.);
     }`);
   const screen = program(`
@@ -112,59 +180,96 @@ function particleRenderer(canvas) {
       vec3 flux=textureLod(light,uv,0.).rgb;
       // Only accumulated particle light feeds this short optical halo.
       vec3 glow=textureLod(light,uv,3.8).rgb;
-      flux+=.36*glow*smoothstep(.045,.65,max(glow.r,max(glow.g,glow.b)));
+      flux+=.12*glow*smoothstep(.045,.65,max(glow.r,max(glow.g,glow.b)));
       pixel=vec4(vec3(.026,.024,.034)+.975*(1.-exp(-flux)),1.);
     }`);
 
-  const texture = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_3D,texture);
-  const volumeData = new Float32Array(values.length*4);
-  // Texel centers, equal axis spacing. The supplied field is zero on its borders.
-  const stride = [1,size,size*size], derivative = size/(4*extent*255);
-  for (let i=0; i<values.length; i++) {
-    volumeData[4*i] = values[i]/255;
-    for (let axis=0; axis<3; axis++) {
-      volumeData[4*i+1+axis] = ((values[i+stride[axis]]||0) - (values[i-stride[axis]]||0))*derivative;
+  function densityAndGradient(values) {
+    const volumeData = new Float32Array(values.length*4);
+    // Texel centers, equal axis spacing. The supplied field is zero on its borders.
+    const stride = [1,size,size*size], derivative = size/(4*extent*255);
+    for (let i=0; i<values.length; i++) {
+      volumeData[4*i] = values[i]/255;
+      for (let axis=0; axis<3; axis++) {
+        volumeData[4*i+1+axis] = ((values[i+stride[axis]]||0) - (values[i-stride[axis]]||0))*derivative;
+      }
     }
+    return volumeData;
   }
-  gl.texImage3D(gl.TEXTURE_3D,0,gl.RGBA16F,size,size,size,0,gl.RGBA,gl.FLOAT,volumeData);
-  for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D,p,gl.LINEAR);
-  for (const p of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D,p,gl.CLAMP_TO_EDGE);
+  function texture3d(data, length) {
+    const texture=gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_3D,texture);
+    gl.texImage3D(gl.TEXTURE_3D,0,gl.RGBA16F,length,length,length,0,gl.RGBA,gl.FLOAT,data);
+    for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D,p,gl.LINEAR);
+    for (const p of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D,p,gl.CLAMP_TO_EDGE);
+    return texture;
+  }
+  const fields=volumes.map(v=>texture3d(densityAndGradient(v),size));
+  const masses=loop ? volumes.map(v=>texture3d(orbitalMassTable(v,size),massBins+1)) : [];
+  let bound=-1;
+  function bindPair(index) {
+    if (bound===index) return;
+    const next=(index+1)%fields.length;
+    const textures=[fields[index],fields[next],masses[index]||fields[index],masses[next]||fields[next]];
+    textures.forEach((tex,i)=>{
+      gl.activeTexture(gl.TEXTURE0+i); gl.bindTexture(gl.TEXTURE_3D,tex);
+    });
+    gl.activeTexture(gl.TEXTURE4);
+    bound=index;
+  }
+  for (const pass of [points,advection]) {
+    gl.useProgram(pass);
+    gl.uniform1i(gl.getUniformLocation(pass,'nextField'),1);
+  }
+  gl.uniform1i(gl.getUniformLocation(advection,'massA'),2);
+  gl.uniform1i(gl.getUniformLocation(advection,'massB'),3);
+  bindPair(0);
   function positionBuffer(usage) {
     const buffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
     gl.bufferData(gl.ARRAY_BUFFER,initial,usage);
     return buffer;
   }
-  const home=positionBuffer(gl.STATIC_DRAW);
   const buffers=[positionBuffer(gl.DYNAMIC_COPY),positionBuffer(gl.DYNAMIC_COPY)];
   function vertexArray(position) {
     const vao=gl.createVertexArray();
     gl.bindVertexArray(vao);
-    for (const [location,buffer] of [[0,position],[1,home]]) {
-      gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-      gl.vertexAttribPointer(location,3,gl.FLOAT,false,0,0);
-      gl.enableVertexAttribArray(location);
-    }
+    gl.bindBuffer(gl.ARRAY_BUFFER,position);
+    gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+    gl.enableVertexAttribArray(0);
     return vao;
   }
-  const staticArray=vertexArray(home), arrays=buffers.map(vertexArray);
+  const staticArray=loop ? null : vertexArray(positionBuffer(gl.STATIC_DRAW)), arrays=buffers.map(vertexArray);
   gl.bindVertexArray(null);
   gl.bindBuffer(gl.ARRAY_BUFFER,null);
   let front=0, time=0;
   const elapsed=gl.getUniformLocation(advection,'time'), interval=gl.getUniformLocation(advection,'dt');
+  const midBlend=gl.getUniformLocation(advection,'blend'), startBlend=gl.getUniformLocation(advection,'fromBlend');
+  const endBlend=gl.getUniformLocation(advection,'toBlend');
   function advance(count,dt) {
     if (dt<=0) return;
-    time+=dt;
+    const start=loop ? orbitalBeat(time) : {index:0,blend:0};
+    // Split at handoffs so an integration step never spans two texture pairs.
+    const remaining=loop ? start.end-time : Infinity;
+    if (loop && remaining>1e-8 && dt>remaining+1e-8) {
+      advance(count,remaining); advance(count,dt-remaining); return;
+    }
+    time=Math.abs(remaining-dt)<1e-8 ? start.end : time+dt;
+    const finish=loop ? orbitalBeat(time) : start;
+    const end=start.index===finish.index ? finish.blend : 1;
+    bindPair(start.index);
     gl.useProgram(advection);
+    gl.uniform1f(midBlend,(start.blend+end)*.5);
+    gl.uniform1f(startBlend,start.blend);
+    gl.uniform1f(endBlend,end);
     gl.uniform1f(elapsed,time-.5*dt);
     gl.uniform1f(interval,dt);
     gl.bindVertexArray(arrays[front]);
     gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,buffers[1-front]);
     gl.enable(gl.RASTERIZER_DISCARD);
     gl.beginTransformFeedback(gl.POINTS);
-    gl.drawArrays(gl.POINTS,0,count);
+    // Hidden grains follow the same loop and are current when count increases.
+    gl.drawArrays(gl.POINTS,0,loop ? maximum : count);
     gl.endTransformFeedback();
     gl.disable(gl.RASTERIZER_DISCARD);
     gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,null);
@@ -172,7 +277,7 @@ function particleRenderer(canvas) {
     front=1-front;
   }
   const accumulation = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE1);
+  gl.activeTexture(gl.TEXTURE4);
   gl.bindTexture(gl.TEXTURE_2D,accumulation);
   gl.texStorage2D(gl.TEXTURE_2D,5,gl.RGBA16F,canvas.width,canvas.height);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAX_LEVEL,4);
@@ -184,21 +289,26 @@ function particleRenderer(canvas) {
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,accumulation,0);
   if (gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE) throw new Error('The light buffer could not be created.');
   gl.useProgram(screen);
-  gl.uniform1i(gl.getUniformLocation(screen,'light'),1);
+  gl.uniform1i(gl.getUniformLocation(screen,'light'),4);
   const energy=gl.getUniformLocation(points,'energy'), scale=gl.getUniformLocation(points,'scale');
   const zoomLocation=gl.getUniformLocation(points,'zoom');
   const drawTime=gl.getUniformLocation(points,'time'), redistribution=gl.getUniformLocation(points,'redistribution');
-  function draw(count,zoom=1,moving=false,evolution=0) {
+  const drawBlend=gl.getUniformLocation(points,'blend'), camera=gl.getUniformLocation(points,'camera');
+  function draw(count,zoom=1,moving=false,evolution=0,view=defaultView) {
+    const state=loop ? orbitalBeat(time) : {index:0,blend:0};
+    bindPair(state.index);
     gl.viewport(0,0,canvas.width,canvas.height);
     gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);
     gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(points);
+    gl.uniform1f(drawBlend,state.blend);
+    gl.uniform2f(camera,view[0],view[1]);
     gl.uniform1f(energy,.89*50000/count);
     gl.uniform1f(scale,canvas.width/520);
     gl.uniform1f(zoomLocation,zoom);
     gl.uniform1f(drawTime,time);
     gl.uniform1f(redistribution,evolution);
-    gl.bindVertexArray(moving ? arrays[front] : staticArray);
+    gl.bindVertexArray(loop || moving ? arrays[front] : staticArray);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE);
     gl.drawArrays(gl.POINTS,0,count);
     gl.disable(gl.BLEND);
@@ -216,5 +326,5 @@ function particleRenderer(canvas) {
     gl.bindBuffer(gl.COPY_READ_BUFFER,null);
     return result;
   }
-  return {draw,advance,gl,snapshot};
+  return {draw,advance,gl,snapshot,get seconds(){return time;}};
 }

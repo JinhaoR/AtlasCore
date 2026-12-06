@@ -59,7 +59,10 @@ def verify(client):
     })()""")
     if not controls_ok:
         raise RuntimeError("View, count, detail or playback control failed")
-    print(json.dumps(page(client, "checkField()"), indent=2))
+    result = page(client, "(() => {try{return checkField()}catch(e){return {error:String(e)}}})()")
+    if "error" in result:
+        raise RuntimeError(result["error"])
+    print(json.dumps(result, indent=2))
 
 
 def benchmark(client):
@@ -85,44 +88,160 @@ def benchmark(client):
 
 
 def film(client):
-    panel, height, fps = 440, 482, 30
-    labels = Image.new("RGB", (panel*3, height), PAPER)
-    caption = ImageDraw.Draw(labels)
-    for i, label in enumerate(["Static", "Flow", "Density evolution"]):
-        caption.text((panel*(i+.5), panel+19), label, font=font(22), fill=INK, anchor="mm")
-    page(client, f"(window.strip=document.createElement('canvas'),strip.width={3*panel},strip.height={panel},true)")
-    cmd = ["ffmpeg","-v","error","-y","-f","rawvideo","-pix_fmt","rgb24","-s",f"{panel*3}x{height}",
-           "-r",str(fps),"-i","-","-c:v","libx264","-crf","14","-pix_fmt","yuv420p","-movflags","+faststart",str(HERE/"motion.mp4")]
+    # Render the actual earlier shader with its original integrator. Only the
+    # comparison exporter needs the Git revision; the viewer runs from files.
+    before = subprocess.check_output(["git","show","aa444ad298f739de0221b9f2ab3e12949fb8f6cb:./renderer.js"],
+                                     cwd=HERE, encoding="utf-8")
+    client.script("""const s=document.createElement('script');
+      s.textContent='window.beforeRenderer=(()=>{'+arguments[0]+';return particleRenderer;})();';
+      document.body.append(s);s.remove();""", before)
+    page(client, """(() => {
+      const oldCanvas=document.createElement('canvas');
+      oldCanvas.width=oldCanvas.height=600;
+      const original=beforeRenderer(oldCanvas);
+      const strip=document.createElement('canvas');
+      strip.width=1200;strip.height=600;
+      const ctx=strip.getContext('2d');
+      window.compareFrame=(step,zoom)=>{
+        for (const [i,r] of [original,renderer].entries()) {
+          if (step) r.advance(50000,1/60);
+          r.draw(50000,zoom,true,0);
+          ctx.drawImage(r.gl.canvas,i*600,0);
+        }
+        return strip.toDataURL();
+      };
+      return true;
+    })()""")
+
+    def frame(step,zoom):
+        uri = page(client,f"compareFrame({int(step)},{zoom})")
+        return Image.open(io.BytesIO(base64.b64decode(uri.split(",")[1]))).convert("RGB")
+
+    width,height,fps = 1200,644,60
+    caption_font=font(22)
+    def labelled(view, zoom):
+        sheet = Image.new("RGB",(width,height),PAPER)
+        sheet.paste(view,(0,44))
+        draw = ImageDraw.Draw(sheet)
+        for i,label in enumerate(["Original","Tuned"]):
+            draw.text((300+600*i,21),f"{label}  ·  50,000 grains  ·  {zoom}×",
+                      font=caption_font,fill=INK,anchor="mm")
+        return sheet
+
+    matched=labelled(frame(False,1),1)
+    still_sheet=Image.new("RGB",(width,height+214),PAPER)
+    still_sheet.paste(matched)
+    close_up=labelled(frame(False,2),2)
+    still_sheet.paste(close_up.crop((0,0,width,44)),(0,height))
+    still_sheet.paste(close_up.crop((0,104,width,274)),(0,height+44))
+    still_sheet.save(HERE/"comparison.webp",lossless=True,method=4)
+
+    cmd = ["ffmpeg","-v","error","-y","-f","rawvideo","-pix_fmt","rgb24","-s",f"{width}x{height}",
+           "-r",str(fps),"-i","-","-c:v","libx264","-preset","slow","-crf","18","-pix_fmt","yuv420p","-movflags","+faststart",str(HERE/"motion.mp4")]
     with subprocess.Popen(cmd, stdin=subprocess.PIPE) as encoder:
-        for frame in range(7*fps):
-            strength = min(1,frame/fps)
-            strength = strength*strength*(3-2*strength)
-            capture = f"""(() => {{
-              const ctx=strip.getContext('2d');
-              if ({frame}) {{renderer.advance(50000,1/60);renderer.advance(50000,1/60);}}
-              else {{renderer.draw(50000);ctx.drawImage(canvas,0,0,{panel},{panel});}}
-              for (const [i,e] of [0,{strength}].entries()) {{
-                renderer.draw(50000,1,true,e);
-                ctx.drawImage(canvas,(i+1)*{panel},0,{panel},{panel});
-              }}
-              return strip.toDataURL('image/png');
-            }})()"""
-            uri = page(client,capture)
-            strip = Image.open(io.BytesIO(base64.b64decode(uri.split(",")[1])))
-            labels.paste(strip,(0,0))
-            encoder.stdin.write(labels.tobytes())
+        encoder.stdin.write(matched.tobytes())
+        for i in range(1,6*fps):
+            zoom=1 if i<3*fps else 2
+            encoder.stdin.write(labelled(frame(True,zoom),zoom).tobytes())
         encoder.stdin.close()
         if encoder.wait():
             raise RuntimeError("Movie encoding failed")
 
 
+def verify_loop(client):
+    load_script(client, "loop-check.js")
+    report=page(client,"(() => {try{return checkLoop()}catch(e){return {error:String(e)}}})()")
+    print(json.dumps(report),flush=True)
+    if "error" in report or report["glError"] or report["worstDistance"]>.065 or report["maxStep"]>.14:
+        raise RuntimeError("Loop distribution or continuity check failed")
+    # Start a real drag just inside a morph. Firefox supplies pointer capture.
+    page(client,"(() => {for(let t=0;t<HOLD_SECONDS+.1;t+=1/60) renderer.advance(50000,1/60);draw();play.click();return true})()")
+    x,y=page(client,"(() => {const r=canvas.getBoundingClientRect();return [Math.round(r.left+r.width*.5),Math.round(r.top+100)]})()")
+    before=page(client,"renderer.seconds")
+    client.call("WebDriver:PerformActions", actions=[{"type":"pointer","id":"orbit","parameters":{"pointerType":"mouse"},
+        "actions":[{"type":"pointerMove","x":x,"y":y},{"type":"pointerDown","button":0},
+                   {"type":"pointerMove","duration":180,"x":x+64,"y":y+42},{"type":"pointerUp","button":0}]}])
+    client.call("WebDriver:ReleaseActions")
+    after=page(client,"(play.click(),renderer.seconds)")
+    ok=page(client,"""(() => {
+      const sample=renderer.snapshot(1024);
+      if (view.some((v,i)=>Math.abs(v-defaultView[i])<.01)) return false;
+      draw();const dragged=canvas.toDataURL();
+      document.querySelector('#reset').click();
+      if (canvas.toDataURL()===dragged) return false;
+      for (const n of ['10000','100000','50000']) {count.value=n;count.dispatchEvent(new Event('change'));}
+      const positions=renderer.snapshot(1024);
+      return view.every((v,i)=>v===defaultView[i]) && sample.every((v,i)=>v===positions[i]);
+    })()""")
+    if not ok or after<=before or after!=page(client,"renderer.seconds"):
+        raise RuntimeError("Drag, reset, pause or count check failed")
+
+
+def loop_benchmark(client):
+    load_script(client,"measure.js")
+    page(client,"(window.result=null,measureLoop().then(r=>window.result=r,e=>window.result={error:String(e)}),true)")
+    deadline=time.monotonic()+page(client,"cycleSeconds")*2+10
+    while time.monotonic()<deadline:
+        time.sleep(.25)
+        result=page(client,"window.result")
+        if result is not None:
+            if "error" in result:
+                raise RuntimeError(result["error"])
+            print(json.dumps(result),flush=True)
+            (HERE/"loop-performance.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")
+            return
+    raise RuntimeError("Loop benchmark timed out")
+
+
+def loop_film(client):
+    fps=30
+    orbitals,hold,morph,cycle=page(client,"[orbitals,HOLD_SECONDS,MORPH_SECONDS,cycleSeconds]")
+    size=600
+    sheet=Image.new("RGB",(len(orbitals)*220,496),PAPER)
+    text=ImageDraw.Draw(sheet)
+    captures={}
+    for i,(name,l,m) in enumerate(orbitals):
+        x=220*i
+        text.text((x+110,13),name,font=font(18),fill=INK,anchor="mm")
+        text.text((x+110,259),"Toward "+orbitals[(i+1)%len(orbitals)][0],font=font(16),fill=INK,anchor="mm")
+        captures[round((i*(hold+morph)+hold/2)*fps)]=(x,27)
+        captures[round((i*(hold+morph)+hold+morph/2)*fps)]=(x,274)
+    label_font=font(19)
+    movie=Image.new("RGB",(size,size+36),PAPER)
+    caption=ImageDraw.Draw(movie)
+    cmd=["ffmpeg","-v","error","-y","-f","rawvideo","-pix_fmt","rgb24","-s",f"{size}x{size+36}",
+         "-r",str(fps),"-i","-","-c:v","libx264","-preset","fast","-crf","20","-pix_fmt","yuv420p",
+         "-movflags","+faststart",str(HERE/"orbital-loop.mp4")]
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE) as encoder:
+        for i in range(round(cycle*fps)):
+            capture=f"""(() => {{
+              if ({i}) {{renderer.advance(50000,1/{2*fps});renderer.advance(50000,1/{2*fps});}}
+              draw();return [canvas.toDataURL(),caption.textContent];
+            }})()"""
+            uri,label=page(client,capture)
+            image=Image.open(io.BytesIO(base64.b64decode(uri.split(",")[1]))).convert("RGB")
+            if i in captures:
+                sheet.paste(image.resize((220,220),Image.Resampling.LANCZOS),captures[i])
+            movie.paste(image,(0,0))
+            caption.rectangle((0,size,size,size+36),fill=PAPER)
+            caption.text((size//2,size+17),label,font=label_font,fill=INK,anchor="mm")
+            encoder.stdin.write(movie.tobytes())
+        encoder.stdin.close()
+        if encoder.wait():
+            raise RuntimeError("Loop encoding failed")
+    sheet.save(HERE/"orbital-loop.webp",quality=95,method=5)
+
+
 if __name__ == "__main__":
     args = argparse.ArgumentParser(description=__doc__)
-    args.add_argument("task", nargs="?", choices=["static","film","bench","check"], default="static")
+    tasks={"static":statics,"film":film,"bench":benchmark,"check":verify,
+           "loop-check":verify_loop,"loop-film":loop_film,"loop-bench":loop_benchmark}
+    args.add_argument("task", nargs="?", choices=tasks, default="loop-check")
     task = args.parse_args().task
     with gallery() as (client, _):
-        client.call("WebDriver:Navigate", url=(HERE / "index.html").as_uri())
+        query="?paused" if task.startswith("loop") else "?single"
+        client.call("WebDriver:Navigate", url=(HERE / "index.html").as_uri()+query)
         error = client.script("return document.querySelector('#status').textContent")
         if error:
             raise RuntimeError(error)
-        {"static": statics, "film": film, "bench": benchmark, "check": verify}[task](client)
+        tasks[task](client)

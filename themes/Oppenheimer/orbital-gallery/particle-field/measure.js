@@ -49,3 +49,31 @@ function machine() {
     timerQuery:!!gl.getExtension('EXT_disjoint_timer_query_webgl2'), canvas:[canvas.width,canvas.height],
     devicePixelRatio:devicePixelRatio};
 }
+
+// Use the visible viewer's own animation and measure callback-to-callback
+// wall time through every hold and morph at the selected count.
+async function measureLoop() {
+  const groups={all:[],hold:[],morph:[]};
+  const next=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+  play.click();
+  await next();
+  const start=performance.now(), finish=renderer.seconds+cycleSeconds;
+  let prev=start;
+  try {
+    while (renderer.seconds<finish) {
+      await next();
+      if (document.hidden) throw new Error('Keep the measurement window visible');
+      const now=performance.now(), interval=now-prev;
+      groups.all.push(interval);
+      groups[orbitalBeat(renderer.seconds).blend>0?'morph':'hold'].push(interval);
+      prev=now;
+    }
+  } finally {play.click();}
+  const samples={};
+  for (const [name,intervals] of Object.entries(groups)) {
+    intervals.sort((a,b)=>a-b);
+    samples[name]={frames:intervals.length,fps:1000*intervals.length/intervals.reduce((a,b)=>a+b,0),
+      medianMs:intervals[Math.floor(intervals.length*.5)],p95Ms:intervals[Math.floor(intervals.length*.95)]};
+  }
+  return {machine:machine(),count:Number(count.value),wallSeconds:(prev-start)/1000,samples};
+}

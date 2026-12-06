@@ -6,6 +6,7 @@ function checkField() {
   const start=renderer.snapshot(count);
   const spacing=2*extent/size;
   function density(x,y,z) {
+    if (!(Math.max(Math.abs(x),Math.abs(y),Math.abs(z))<extent)) return 0;
     const v=[x,y,z].map(n=>(n+extent)/spacing-.5);
     const [ix,iy,iz]=v.map(Math.floor);
     const [fx,fy,fz]=v.map(n=>n-Math.floor(n));
@@ -29,12 +30,13 @@ function checkField() {
   }
   const expected=squares/(216*255*total);
   function summarize(coords) {
-    const regions=[0,0,0,0,0,0], distances=[];
+    const regions=[0,0,0,0,0,0], densityBins=Array(10).fill(0), distances=[];
     let sum=0,outside=0;
     for (let i=0; i<coords.length; i+=3) {
       const x=coords[i],y=coords[i+1],z=coords[i+2];
       const d=density(x,y,z);
       sum+=d;
+      densityBins[Math.min(9,Math.floor(d*10))]++;
       if (!(d>0)) outside++;
       const c=z/Math.hypot(x,y,z);
       // Angular nodes of the original (4,3,1) profile separate the six lobes.
@@ -45,17 +47,48 @@ function checkField() {
       distances.push(300*Math.hypot(u,v)/1.09);
     }
     distances.sort((a,b)=>a-b);
-    return {meanDensity:sum/count, outside, regions, medianProjectedTravelPx:distances[count/2]};
+    return {meanDensity:sum/count, outside, regions, densityBins, medianProjectedTravelPx:distances[count/2]};
   }
   const initial=summarize(start);
-  for (let i=0; i<60; i++) renderer.advance(count,1/60);
+  // Follow the same identities every frame. Endpoint displacement alone misses bends.
+  const tracked=2048, lengths=new Float32Array(tracked);
+  let prev=start, firstStep;
+  const turns=[];
+  for (let step=1; step<=60; step++) {
+    renderer.advance(count,1/60);
+    const positions=renderer.snapshot(tracked);
+    if (step===1) firstStep=positions;
+    for (let j=0; j<tracked; j++) {
+      const i=3*j, dx=positions[i]-prev[i], dy=positions[i+1]-prev[i+1], dz=positions[i+2]-prev[i+2];
+      const u=dx*Math.cos(.34)+dy*Math.sin(.34);
+      const v=-dx*Math.sin(.34)*Math.sin(.52)+dy*Math.cos(.34)*Math.sin(.52)+dz*Math.cos(.52);
+      lengths[j]+=300*Math.hypot(u,v)/1.09;
+      if (step===16) {
+        const x=firstStep[i]-start[i], y=firstStep[i+1]-start[i+1], z=firstStep[i+2]-start[i+2];
+        const norm=Math.hypot(dx,dy,dz)*Math.hypot(x,y,z);
+        if (norm>0) turns.push(180/Math.PI*Math.acos(Math.max(-1,Math.min(1,(x*dx+y*dy+z*dz)/norm))));
+      }
+    }
+    prev=positions;
+  }
+  lengths.sort();
+  turns.sort((a,b)=>a-b);
+  const projectedPathPx=lengths[tracked/2], turnDegrees=turns[Math.floor(turns.length/2)];
   const firstSecond=summarize(renderer.snapshot(count));
   for (let i=60; i<3600; i++) renderer.advance(count,1/60);
   const minute=summarize(renderer.snapshot(count));
+  for (let i=3600; i<18000; i++) renderer.advance(count,1/60);
+  const fiveMinutes=summarize(renderer.snapshot(count));
+  function drifted(s) {
+    const densityShift=s.densityBins.reduce((sum,n,i)=>sum+Math.abs(n-initial.densityBins[i]),0)/(2*count);
+    return s.outside>0 || densityShift>.035 || Math.abs(s.meanDensity-initial.meanDensity)>.02 ||
+           s.regions.some((n,i)=>Math.abs(n-initial.regions[i])>count*.005);
+  }
+  const result={expected,initial,firstSecond,minute,fiveMinutes,projectedPathPx,turnDegrees};
+  // The original rendered 27.9 px of travel per second and turned 10.8° in ¼ s.
   if (renderer.gl.getError() || Math.abs(initial.meanDensity-expected)>.01 ||
-      Math.abs(minute.meanDensity-initial.meanDensity)>.02 || minute.outside>count*.001 ||
-      firstSecond.medianProjectedTravelPx<1 ||
-      minute.regions.some((n,i)=>Math.abs(n-initial.regions[i])>count*.015))
-    throw new Error(JSON.stringify({expected,initial,firstSecond,minute}));
-  return {expected,initial,firstSecond,minute};
+      projectedPathPx<2*27.9 || projectedPathPx>4*27.9 || turnDegrees<25 ||
+      drifted(minute) || drifted(fiveMinutes))
+    throw new Error(JSON.stringify(result));
+  return result;
 }

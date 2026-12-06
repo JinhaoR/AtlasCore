@@ -1,0 +1,34 @@
+{
+  "machine": {
+    "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:161.0) Gecko/20100101 Firefox/161.0",
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0), or similar",
+    "timerQuery": false,
+    "canvas": [
+      600,
+      600
+    ],
+    "devicePixelRatio": 1
+  },
+  "count": 50000,
+  "wallSeconds": 30.001,
+  "samples": {
+    "all": {
+      "frames": 4949,
+      "fps": 164.96116796106796,
+      "medianMs": 6,
+      "p95Ms": 7
+    },
+    "hold": {
+      "frames": 3959,
+      "fps": 164.95833333333334,
+      "medianMs": 6,
+      "p95Ms": 7
+    },
+    "morph": {
+      "frames": 990,
+      "fps": 164.97250458256957,
+      "medianMs": 6,
+      "p95Ms": 7
+    }
+  }
+}
