@@ -10,8 +10,8 @@
   --popup-background: var(--page-workspace-background);
   --page-attachment: fixed;
   --surface: #fcf3e0; --surface-disabled: #e5d7ba; --surface-quiet: linear-gradient(110deg, #fbf2df, #efe0c2);
-  --ink: #342d24; --muted: #6a5b45; --accent: #74402e; --accent-muted: #876847; --link: #2f5860;
-  --border: #ad9670; --border-soft: #b29973; --control-border: #8e7959;
+  --ink: #342d24; --muted: #65563f; --accent: #74402e; --accent-muted: #876847; --link: #2f5860;
+  --border: #ad9670; --border-soft: #b29973; --control-border: #877152;
   --hover: #e9dabb; --selected: #e4d3ad; --focus: #65441d; --on-accent: #fff5df; --accent-hover: #5b3f17;
   --success: #37563b; --success-surface: #e3e9d3; --warning: #73501d; --warning-surface: #f5e6bb;
   --error: #8a392c; --error-surface: #f5dfd3; --unavailable: #63594c; --unavailable-surface: #e5dfd0;

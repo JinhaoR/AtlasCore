@@ -42,8 +42,6 @@
   justify-items: center;
 }
 
-#pinned-section > .section-heading { gap: 8px; margin-bottom: 0; }
-
 .compass-composition {
   position: relative;
   flex: none;
@@ -258,7 +256,6 @@
     position: relative;
   }
 
-  #pinned-section .section-heading { margin-bottom: 0; }
 }
 
 .folder-mark { display: grid; place-items: center; }

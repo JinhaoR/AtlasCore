@@ -4,6 +4,7 @@
   left: 0;
   right: 0;
   z-index: 30;
+  overscroll-behavior: contain;
   max-height: min(440px, 55dvh);
   overflow-y: auto;
   padding: var(--space-2);
@@ -28,7 +29,11 @@
 }
 
 .search-dropdown :is([role="option"], .directory-result):hover:enabled, .search-dropdown :is([role="option"], .directory-result):focus-visible { background: var(--hover); }
-.search-dropdown [role="option"][aria-selected="true"]:enabled { background: var(--selected); }
+.search-dropdown [role="option"][aria-selected="true"]:enabled {
+  background: var(--selected);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.search-dropdown .empty-state { margin: var(--space-2); }
 .search-dropdown .directory-result:focus-visible { outline-offset: -2px; }
 
 .result-copy { min-width: 0; flex: 1; }

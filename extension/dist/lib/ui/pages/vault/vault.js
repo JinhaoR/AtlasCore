@@ -90,13 +90,18 @@ export function initializeVault(root, current, send, changed, back) {
         setProperty(element('vault-empty'), 'hidden', proposal != null);
         if (proposal)
             vaultCompletion = '';
-        text('vault-empty', hasCommittedCollection(controller) ? vaultCompletion || 'No changes are waiting.'
-            : 'Your saved changes are unavailable. Use Recovery in Settings before continuing.');
+        text('vault-empty', hasCommittedCollection(controller) ? vaultCompletion || 'No changes are waiting. Submit a site change or new waiting times to review them here.'
+            : 'Your saved changes are unavailable. Open Troubleshooting in Settings before continuing.');
         setProperty(element('vault-panel'), 'hidden', proposal == null);
         const vaultReturn = element('return-to-sites'), vaultActions = element(proposal ? 'vault-protection-actions' : 'vault-empty-actions');
         text('return-to-sites', vaultSection === 'settings' ? 'Back to Settings' : 'Back to All Sites');
-        if (vaultReturn.parentElement !== vaultActions)
-            vaultActions.append(vaultReturn);
+        if (vaultReturn.parentElement !== vaultActions) {
+            // Keep visual order and keyboard order identical as the action moves.
+            if (proposal)
+                vaultActions.insertBefore(vaultReturn, element('cancel-policy'));
+            else
+                vaultActions.append(vaultReturn);
+        }
         setProperty(element('vault-empty-actions'), 'hidden', proposal != null);
         const review = matchingReview(controller, policyReview);
         const vaultStatus = ready && review?.phase === 'READY' && now < review.confirmBy ? 'Ready to confirm'

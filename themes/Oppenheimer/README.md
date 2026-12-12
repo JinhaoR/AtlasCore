@@ -7,7 +7,7 @@ npm.cmd --prefix extension run build
 .\extension\node_modules\.bin\web-ext.cmd run --source-dir .\extension\dist --start-url about:newtab
 ```
 
-Complete first-run setup, choose **Settings → Appearance → Oppenheimer**, then
+Choose **Settings → Appearance → Oppenheimer**, then
 open **Home**. Home uses the [particle-field player](orbital-gallery/particle-field/README.md).
 Drag the orbital or focus it and use the arrow keys. Double-click or press Home
 to reset the view. Space pauses motion.

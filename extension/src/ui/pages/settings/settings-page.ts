@@ -35,7 +35,6 @@ export function initializeSettings(root: HTMLElement, options: {
     const proposal = view?.controller?.snapshot?.vaultState.pendingProposal;
     const visible = options.inVault();
     setAttribute(element('show-vault'), 'aria-current', visible ? 'page' : 'false');
-    setAttribute(element('show-vault'), 'aria-pressed', String(visible));
     setProperty(element('settings-pending'), 'textContent', vaultStatus);
     setProperty(element('settings-pending'), 'hidden', proposal == null);
     setProperty(element('settings-vault-label'), 'hidden', proposal != null);

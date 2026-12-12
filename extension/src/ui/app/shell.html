@@ -17,14 +17,11 @@
 </head>
 <body data-section="home" data-mode="control" data-page="home">
   <script src="startup.js"></script>
-  <a class="skip-link" href="#main-content">{{skipToContent}}</a>
+  <a id="skip-to-content" class="skip-link" href="#main-content">{{skipToContent}}</a>
   <!-- include: ../components/icon/icon.html -->
   <div class="app-shell">
     <!-- include: top-navigation.html -->
     <main id="main-content" tabindex="-1">
-      <header class="page-header">
-        <div class="intro"><p id="page-eyebrow" class="eyebrow">{{yourInternetWithIntention}}</p><h1 id="page-title">{{atlas}}</h1><p id="page-description">{{aPlaceForTheThingsYou}}</p></div>
-      </header>
       <p id="feedback" class="feedback" role="status" hidden></p>
       <p id="startup-warning" class="feedback" role="alert" hidden></p>
       <!-- include: setup.html -->

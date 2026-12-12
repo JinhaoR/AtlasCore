@@ -22,6 +22,13 @@ test('scroll ownership follows visible desktop panes and document-flow fallback'
   for (const [page, id] of [['settings', 'settings-workspace'], ['vault', 'vault-contents'], ['access', 'pending-access-list']]) {
     const n = add(id); assert.equal(viewportScrollSurface(page, 'browse'), n);
   }
+  // On the bounded desktop layout the content can instead scroll in its parent.
+  add('vault-contents', 'visible');
+  assert.equal(viewportScrollSurface('vault', 'browse'), nodes.get('settings-workspace'));
+  const host = add('sites-vault-host');
+  assert.equal(viewportScrollSurface('vault', 'browse'), host);
+  const panel = add('destination-draft-panel');
+  assert.equal(viewportScrollSurface('sites', 'review'), panel);
   for (const n of nodes.values()) n.overflow = 'visible';
   assert.equal(viewportScrollSurface('home', 'browse'), documentScroll);
   assert.equal(viewportScrollSurface('sites', 'review'), documentScroll);

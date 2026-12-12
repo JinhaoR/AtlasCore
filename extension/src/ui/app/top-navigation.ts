@@ -11,7 +11,6 @@ export function initializeTopNavigation(root: HTMLElement, navigate: (section: S
   function render(section: Section, hasProposal: boolean, timingPending: boolean): void {
     for (const name of sections) {
       const button = element(`show-${name}`);
-      setAttribute(button, 'aria-pressed', String(section === name));
       setAttribute(button, 'aria-current', section === name ? 'page' : null);
     }
     const sitesPending = hasProposal && !timingPending;

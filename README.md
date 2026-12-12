@@ -29,6 +29,13 @@ build Atlas and load it through Firefox's **Load Temporary Add-on** option.
 Temporary installs last until Firefox closes. For everyday use, install a
 Mozilla-signed `.xpi` supplied by the project maintainer.
 
+## Start here to change the UI
+
+Follow [Add site from its label to its handler](docs/ui-editing.md) or
+[look up a control](docs/ui-map.md). The [interactive preview](extension/preview/README.md)
+uses the production controls at desktop and narrow widths. See the
+[design rules](docs/ui-design.md) and [Firefox comparisons](docs/evidence/ui-overhaul/README.md).
+
 ## How it's made
 
 This project is developed mostly with Codex. I provide the direction, test it

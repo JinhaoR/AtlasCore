@@ -55,6 +55,7 @@ test('dismissed dialogs do not affect query or directory selection',async t=>{
 test('contextual search honors unavailable authority and failed draft saves retain editor work',async t=>{
  const f=await sitesFixture(t);f.draftMode('FAIL');f.edit();f.el('site-name').value='Unsaved';f.el('site-name').fire('input');await f.flush();
  f.sites.render(false);assert.equal(f.el('site-name').value,'Unsaved');assert.ok(f.sites.session().unsaved);
+ assert.match(f.el('keep-edit-note').textContent, /could not be saved/);
  assert.equal(f.proposals(),0);
 });
 
@@ -98,4 +99,29 @@ test('informational site details preserve a separate unfinished edit and staged 
   assert.equal(f.el('site-hostname').value, 'unfinished.example');
   assert.deepEqual((await f.raw.load()).value, saved);
   assert.equal(f.proposals(), 0);
+});
+
+test('directory separates query and filter misses from unavailable data and preserves the selected branch', async t => {
+  const f = await sitesFixture(t);
+  const search = f.el('sites-search'), filter = f.el('sites-filter'), empty = f.el('sites-empty');
+  search.value = 'no-such-result';
+  search.fire('input');
+  assert.equal(search.getAttribute('aria-expanded'), 'true');
+  assert.equal(empty.hidden, false);
+  assert.match(empty.textContent, /No matching sites/);
+  filter.value = 'BLACKLIST';
+  filter.fire('input');
+  assert.equal(search.getAttribute('aria-expanded'), 'false');
+  assert.match(empty.textContent, /All access/);
+  f.available(false);
+  f.sites.render(false);
+  assert.equal(empty.hidden, true);
+  assert.match(f.el('sites-status').textContent, /unavailable/);
+  assert.equal(search.value, 'no-such-result');
+  assert.equal(f.el('sites-show-all').getAttribute('aria-pressed'), 'true');
+  f.available(true);
+  f.el('sites-categories-back').click();
+  f.sites.render(true);
+  assert.equal(f.el('sites-categories-back').getAttribute('aria-pressed'), 'true');
+  assert.equal(f.el('sites-show-all').getAttribute('aria-pressed'), 'false');
 });

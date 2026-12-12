@@ -6,7 +6,7 @@ import type { DestinationMetadata } from '../../destinations/destination-metadat
 import type { FeedbackTone } from '../../components/feedback.js';
 import { canQueueOperation } from '../../app/presentation.js';
 import { collectionPresentation, hasCommittedCollection } from '../../app/data-view.js';
-import { destinationId, pinnedDestinations, readPins, updateDestinationPin } from '../../presentation/home-model.js';
+import { destinationId, readPins, updateDestinationPin } from '../../presentation/home-model.js';
 import { presentationView, setPin } from '../../presentation/presentation-client.js';
 import { homeCategories } from '../../presentation/home-layout.js';
 import { initializeHomeOrganization } from '../sites/category-organization.js';
@@ -73,7 +73,6 @@ export function initializeHome(root: HTMLElement, options: {
     setProperty(element('retry-destinations'), 'hidden', state.phase !== 'UNAVAILABLE');
     setProperty(element('open-destination-recovery'), 'hidden', state.phase !== 'UNAVAILABLE');
     setProperty(element('empty-destinations'), 'hidden', state.phase !== 'EMPTY');
-    setProperty(element('pinned-empty'), 'hidden', state.phase !== 'READY' && state.phase !== 'EMPTY' || pinnedDestinations(pinEntries(), pins).length > 0);
   }
   function pinEntries(): readonly DestinationEntry[] {
     const v = presentationView();

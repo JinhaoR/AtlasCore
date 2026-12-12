@@ -2,6 +2,10 @@
 
 ## Firefox screenshots
 
+See [the latest five matched Firefox comparisons](../evidence/ui-overhaul/README.md)
+for directory actions, navigation, empty states and narrow dialogs. The images
+below document earlier workflows and artwork at their original measurements.
+
 [Oppenheimer Home in Firefox](home-oppenheimer.png) shows six saved pins beside
 the live orbital. The [overflow example](home-oppenheimer-overflow.png) shows
 keyboard focus on the seventh of nine pins. The [short laptop view](home-oppenheimer-laptop.png)
@@ -15,9 +19,9 @@ cached Atlas glyphs for site icons.
 | All Sites, open menu | [![Parchment site menu](all-sites-parchment-menu.png)](all-sites-parchment-menu.png) | [![Celestial site menu](all-sites-celestial-menu.png)](all-sites-celestial-menu.png) |
 | Home compass at 140% zoom | [![Parchment Home compass](home-parchment.png)](home-parchment.png) | [![Celestial Home compass](home-celestial.png)](home-celestial.png) |
 
-The All Sites images show the final Phase 2 menu and row highlight in Firefox 161. The Home images come from the earlier compass sizing check in Firefox 160. The [desktop and narrow comparison](../evidence/directory-integration/README.md) shows the directory before the final menu wording and hover adjustment.
+The All Sites images show the earlier Phase 2 menu and row highlight in Firefox 161. The Home images come from the earlier compass sizing check in Firefox 160. The [desktop and narrow comparison](../evidence/directory-integration/README.md) shows the directory before the final menu wording and hover adjustment.
 
-Keep the latest representative screenshot for each screen and theme here. Replace it when that view changes. Routine test captures belong with the local run in `.tools/`.
+Link new comparisons from here. Routine test captures stay with the local run in `.tools/`.
 
 The [Add Site labels](ui-ownership-form.png) and [narrow bookmark dialog footer](ui-ownership.png) show the two visible foundation corrections in both themes. The crops are from native Firefox.
 
@@ -44,7 +48,10 @@ comparison against the packaged Home in Firefox.
 
 The [Parchment compass study index](../../themes/parchment/artwork/README.md#compass-studies) links the paint comparisons and their editable SVGs.
 
-The Photoshop files, layers and generators live together in [Browser Themes/Parchment](<../../Browser Themes/Parchment>). Open the [terrain composition](<../../Browser Themes/Parchment/Terrain/terrain-preview.png>), [coastline placement](<../../Browser Themes/Parchment/Coastlines/placement-preview.png>) or [symbol sheet](<../../Browser Themes/Parchment/Symbols/contact-sheet.png>) to see the artwork. The [theme guide](../../themes/README.md) explains where finished backgrounds go.
+Start with the [Photoshop paper](../../themes/parchment/paper-texture-background.psd),
+[editable SVG layers](../../themes/parchment/artwork/README.md#editable-layers)
+and [Home generator](../../themes/parchment/artwork/paper_home.py). The
+[theme guide](../../themes/README.md) explains where finished backgrounds go.
 
 ## Older images
 

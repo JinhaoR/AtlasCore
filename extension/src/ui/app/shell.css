@@ -18,18 +18,18 @@ body[data-mode="control"][data-section="home"] {
   background-attachment: var(--page-attachment);
 }
 
+/* startup.js selects the route before the deferred app sets hidden. */
+body:not([data-section="home"]) #workspace { display: none; }
+
 .app-shell { min-height: 100vh; }
 
 main {
   width: 100%;
   margin: 0 auto;
   min-width: 0;
-  outline: none;
+  max-width: 1586px;
+  padding: var(--space-5) 56px 48px;
 }
-
-.page-header { position: relative; }
-
-.intro { margin: 0; }
 
 .eyebrow {
   font-size: 11px;
@@ -39,17 +39,15 @@ main {
   margin: 0 0 var(--space-2);
 }
 
-h1, h2, h3 { font-family: var(--font-title); font-weight: 400; overflow-wrap: anywhere; }
+h1, h2, h3 { font-family: var(--font-title); font-weight: var(--weight-heading); overflow-wrap: anywhere; }
 
-h1 { line-height: 1.15; letter-spacing: var(--heading-spacing); margin: 0 0 var(--space-3); }
+h1 { font-size: var(--heading-1); line-height: 1.15; letter-spacing: var(--heading-spacing); margin: 0 0 var(--space-3); }
 
-h2 { line-height: 1.2; margin: 0; }
+h2 { font-size: var(--heading-2); line-height: 1.2; margin: 0; }
 
-h3 { line-height: 1.2; margin: 0 0 var(--space-2); }
+h3 { font-size: var(--heading-3); line-height: 1.2; margin: 0 0 var(--space-2); }
 
 p { margin: var(--space-2) 0 var(--space-4); }
-
-.intro > p:last-child { color: var(--muted); font-size: 14px; }
 
 .section-heading {
   display: flex;
@@ -72,13 +70,14 @@ p { margin: var(--space-2) 0 var(--space-4); }
   margin-bottom: var(--space-5);
 }
 
-main:focus-visible { outline: none; }
+/* Route headings are reading destinations. Interactive controls keep their ring. */
+main:focus-visible, :is(h1, h2)[tabindex="-1"]:focus-visible { outline: none; }
 
 .skip-link {
   position: fixed;
   top: -80px;
   left: 15px;
-  z-index: 10;
+  z-index: 40;
   padding: 10px 16px;
   background: var(--accent);
   color: var(--on-accent);
@@ -93,32 +92,12 @@ main:focus-visible { outline: none; }
   .card { padding: 20px; }
 }
 
-main { max-width: 1586px; padding: 24px 56px 48px; }
-
-h1 { font-weight: var(--weight-heading); font-size: var(--heading-1); }
-
-h2 { font-size: var(--heading-2); font-weight: var(--weight-heading); }
-
-h3 { font-size: var(--heading-3); font-weight: var(--weight-heading); }
-
-.page-header { margin-bottom: 30px; }
-
-a { color: var(--accent); }
-
 @media (max-width: 1200px) {
   main { padding-inline: 32px; }
 }
 
 @media (max-width: 700px) {
   main { padding: 18px 20px 36px; }
-}
-
-body[data-section="sites"] .page-header, body[data-section="settings"] .page-header, body[data-section="access"] .page-header {
-  display: none;
-}
-
-body[data-section="sites"] #workspace, body[data-section="settings"] #workspace, body[data-section="access"] #workspace {
-  display: none;
 }
 
 .directory-intro h1, .settings-navigation h1 {
@@ -153,11 +132,11 @@ body[data-section="sites"] #workspace, body[data-section="settings"] #workspace,
     min-height: 0;
     display: flex;
     flex-direction: column;
-    padding: 12px 48px 20px;
+    padding: var(--space-3) 48px var(--space-6);
     overflow-y: auto;
   }
 
-  main > .page-header, main > .feedback { flex: none; }
+  main > .feedback { flex: none; }
 
   #workspace, #destinations, #sites-section, #settings, #vault-section { flex: 1 1 auto; min-height: 0; }
 }

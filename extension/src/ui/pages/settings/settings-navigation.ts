@@ -22,7 +22,7 @@ export function initializeSettingsNavigation(root: HTMLElement, options: { initi
   function choose(value: unknown, remember = true): void {
     selected = settingsSection(value); shown = ''; render(active);
     if (remember) options.remember(selected);
-    panels.find(p => p.id === selected)?.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
+    panels.find(p => p.id === selected)?.querySelector<HTMLElement>('summary')?.focus();
   }
   for (const button of buttons) button.addEventListener('click', () => choose(button.dataset.settingsPanel));
   // Existing recovery/diagnostic links can still reveal their original details node.

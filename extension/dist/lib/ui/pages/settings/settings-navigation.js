@@ -27,7 +27,7 @@ export function initializeSettingsNavigation(root, options) {
         render(active);
         if (remember)
             options.remember(selected);
-        panels.find(p => p.id === selected)?.querySelector('summary')?.focus({ preventScroll: true });
+        panels.find(p => p.id === selected)?.querySelector('summary')?.focus();
     }
     for (const button of buttons)
         button.addEventListener('click', () => choose(button.dataset.settingsPanel));

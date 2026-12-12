@@ -1,16 +1,6 @@
-body[data-section="home"][data-mode="control"] .page-header .intro { display: none; }
-
-body[data-section="home"][data-mode="control"] .page-header { display: none; }
-
-.workspace { display: block; }
-
 .destinations { min-width: 0; }
 
 .destination-state-slot .pending-notice { margin: 0; padding: 6px 12px; font-size: 14px; }
-
-@media (min-width: 1200px) and (min-height: 800px) {
-  #workspace, #destinations { display: flex; flex-direction: column; }
-}
 
 body[data-section="home"][data-mode="control"] .app-shell { height: auto; min-height: 100dvh; }
 
@@ -48,8 +38,6 @@ body[data-section="home"][data-mode="control"] #workspace, #destinations { displ
 
 .home-intro img { flex: none; }
 
-.home-intro > p { font: italic var(--weight-heading) clamp(23px, 2.4vw, 30px)/1.3 var(--font-title); margin: 0; }
-
 @media (max-width: 1000px) {
   body[data-mode="control"][data-section="home"] {
     background: var(--page-home-compact-background, var(--page-workspace-background, var(--page-background)));
@@ -66,6 +54,7 @@ body[data-section="home"][data-mode="control"] #workspace, #destinations { displ
 
   body[data-section="home"][data-mode="control"] #workspace {
     display: flex;
+    flex-direction: column;
     flex: none;
     width: 100%;
     min-height: 0;
@@ -85,8 +74,6 @@ body[data-section="home"][data-mode="control"] #workspace, #destinations { displ
 
   #destinations .home-intro h1 { font-size: clamp(48px, 5.6vh, 64px); }
 
-  #destinations .home-intro p { font-size: 26px; margin-block: 2px 8px; }
-
   #home-layout-warning:not([hidden]), #empty-destinations:not([hidden]) {
     flex: none;
     margin: 2px 0;
@@ -101,7 +88,6 @@ body[data-section="home"][data-mode="control"] #workspace, #destinations { displ
 
   #destinations .home-intro h1 { font-size: 48px; margin-bottom: 4px; }
 
-  #destinations .home-intro p { font-size: 24px; margin: 0; }
 }
 
 .home-intro img { content: var(--brand-artwork); }

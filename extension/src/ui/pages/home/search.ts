@@ -22,7 +22,8 @@ export function initializeHomeSearch(root: HTMLElement, options: {
   function renderSearch(): void {
     const busy = options.busy(), view = options.current(), homeCatalog = options.categories();
     const searching = searchInput.value.trim().length > 0;
-    setProperty(element('home-search-panel'), 'hidden', !searching || !searchOpen);
+    const expanded = searching && searchOpen && hasCommittedCollection(view?.controller);
+    setProperty(element('home-search-panel'), 'hidden', !expanded);
     const inputsKey = `${options.catalogKey()}\n${JSON.stringify(presentationView()?.sync.groups)}\n${searchInput.value}`;
     if (inputsKey !== searchInputsKey) {
       searchInputsKey = inputsKey;
@@ -52,8 +53,8 @@ export function initializeHomeSearch(root: HTMLElement, options: {
     }
     setProperty(element('search-results'), 'hidden', searchActions.length === 0);
     setProperty(element('search-empty'), 'hidden', !hasCommittedCollection(view?.controller) || searchInput.value.trim() === '' || searchActions.length > 0);
-    setAttribute(searchInput, 'aria-expanded', String(searchOpen && searching));
-    if (searchOpen && highlighted >= 0) setAttribute(searchInput, 'aria-activedescendant', `search-result-${highlighted}`);
+    setAttribute(searchInput, 'aria-expanded', String(expanded));
+    if (expanded && highlighted >= 0) setAttribute(searchInput, 'aria-activedescendant', `search-result-${highlighted}`);
     else setAttribute(searchInput, 'aria-activedescendant', null);
     for (const [index, button] of [...element('search-results').children].entries()) {
       setAttribute(button, 'aria-selected', String(index === highlighted));
@@ -61,11 +62,12 @@ export function initializeHomeSearch(root: HTMLElement, options: {
     }
   }
   searchInput.addEventListener('input', () => { searchOpen = true; renderSearch(); });
+  searchInput.addEventListener('blur', () => { searchOpen = false; renderSearch(); });
   searchInput.addEventListener('focus', () => { searchOpen = true; renderSearch(); });
   const outside = (event: PointerEvent) => { if (!root.contains(event.target as Node)) { searchOpen = false; renderSearch(); } };
   window.addEventListener('pointerdown', outside);
   searchInput.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') { searchOpen = false; renderSearch(); }
+    if (event.key === 'Escape' && searchOpen) { event.preventDefault(); searchOpen = false; renderSearch(); }
     if (searchActions.length > 0 && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
       event.preventDefault(); searchOpen = true; highlighted = (highlighted + (event.key === 'ArrowDown' ? 1 : highlighted < 0 ? 0 : -1) + searchActions.length) % searchActions.length; renderSearch();
       element('search-results').children[highlighted]!.scrollIntoView({ block: 'nearest' });
@@ -75,6 +77,6 @@ export function initializeHomeSearch(root: HTMLElement, options: {
     event.preventDefault(); const action = searchActions[highlighted] ?? (searchActions.length === 1 ? searchActions[0] : undefined);
     if (action && searchOpen && !options.busy() && hasCommittedCollection(options.current()?.controller)) action();
   });
-  return { render: renderSearch, focus: () => searchInput.focus({ preventScroll: true }), leave() { searchOpen = false; },
+  return { render: renderSearch, focus: () => searchInput.focus(), leave() { searchOpen = false; },
     dispose() { window.removeEventListener('pointerdown', outside); } };
 }

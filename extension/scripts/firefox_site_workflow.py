@@ -26,8 +26,8 @@ def check_control_states(client):
         cases = [
             (picker + ' .icon-option', '--accent', '--surface'),
             ('#control-state-sample > button:first-child', '--on-accent', '--accent-hover'),
-            ('.secondary', '--accent', '--hover'), ('.text-button:not(.destructive)', '--ink', None),
-            ('.destructive', '--error', None), ('.bookmark-open', '--ink', '--hover'),
+            ('.secondary', '--accent', '--hover'), ('.text-button:not(.destructive)', '--accent', '--hover'),
+            ('.destructive', '--cancel-ink', '--cancel-surface'), ('.bookmark-open', '--ink', '--hover'),
             ('.access-signal', '--ink', '--hover'), ('.directory-result', '--ink', None),
         ]
         for palette in client.script("return [...document.querySelector('#atlas-theme').options].map(o=>o.value);"):

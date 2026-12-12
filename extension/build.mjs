@@ -22,7 +22,10 @@ await build({
 await copyFile('manifest.json', `${outdir}/manifest.json`);
 await copyFile('THIRD-PARTY-NOTICES.txt', `${outdir}/THIRD-PARTY-NOTICES.txt`);
 for (const name of ['atlas.svg', 'site.svg']) await copyFile(`src/ui/assets/${name}`, `${outdir}/ui/${name}`);
-await copyFile('src/ui/components/foundation.css', `${outdir}/ui/foundation.css`);
+// Both entry points load the same tokens, patterns and native controls before feature styles.
+const foundation = await Promise.all(['foundation', 'controls'].map(name =>
+  readFile(`src/ui/components/${name}.css`, 'utf8')));
+await writeFile(`${outdir}/ui/foundation.css`, foundation.join('\n'));
 for (const name of ['popup.html', 'popup.css']) await copyFile(`src/ui/pages/popup/${name}`, `${outdir}/ui/${name}`);
 // Source ownership is independent of Firefox's stable runtime asset URLs.
 // Remove only this generated subtree so retired artwork cannot survive rebuilds.

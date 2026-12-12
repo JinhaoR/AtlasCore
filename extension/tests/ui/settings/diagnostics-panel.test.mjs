@@ -23,3 +23,29 @@ test('diagnostic refresh coalesces, fences stale replies, and shows retained evi
   const final = panel.refresh(); panel.dispose(); responses.shift()({ broken: true }); await final;
   assert.deepEqual(errors, []); await panel.refresh(); assert.equal(responses.length, 0);
 });
+
+test('diagnostics distinguishes an empty scope from a failed read and recovers on an unchanged result', async t => {
+  const f = dom(t), previous = globalThis.browser, errors = [];
+  let reply = { entries: [] };
+  globalThis.browser = { runtime: { getManifest: () => ({ version: 'test' }), sendMessage: async () => reply } };
+  t.after(() => { globalThis.browser = previous; });
+  f.el('diagnostics').open = true;
+  const panel = initializeDiagnosticsPanel(f.el('diagnostics'), { visible: () => true, selected: () => '1', feedback: m => errors.push(m) });
+  const table = f.el('diagnostic-table'), message = f.el('diagnostic-empty');
+  await panel.refresh();
+  assert.equal(table.hidden, true);
+  assert.match(message.textContent, /this tab/);
+  reply = {};
+  await panel.refresh();
+  assert.equal(errors.length, 1);
+  assert.match(message.textContent, /could not be loaded/);
+  f.el('diagnostic-scope').value = 'all';
+  reply = { entries: [] };
+  await panel.refresh();
+  assert.match(message.textContent, /No recent events/);
+  reply = { entries: [{ sequence: 1, event: 'TEST' }] };
+  await panel.refresh();
+  assert.equal(table.hidden, false);
+  assert.equal(message.hidden, true);
+  panel.dispose();
+});

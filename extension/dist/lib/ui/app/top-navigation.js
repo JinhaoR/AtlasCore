@@ -8,7 +8,6 @@ export function initializeTopNavigation(root, navigate) {
     function render(section, hasProposal, timingPending) {
         for (const name of sections) {
             const button = element(`show-${name}`);
-            setAttribute(button, 'aria-pressed', String(section === name));
             setAttribute(button, 'aria-current', section === name ? 'page' : null);
         }
         const sitesPending = hasProposal && !timingPending;

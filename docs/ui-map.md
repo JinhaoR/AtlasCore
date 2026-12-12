@@ -1,0 +1,74 @@
+# Find a Firefox control in the source
+
+Start with the words on screen or the element ID in Firefox Inspector. Follow each section heading to the folder containing its files, including `panels/` under Settings. Shared paths start at [extension/src/ui](../extension/src/ui), including [main.ts](../extension/src/ui/main.ts), `app/`, `theme/`, `presentation/`, `C/` for [components/](../extension/src/ui/components) and `P/` for [pages/](../extension/src/ui/pages). Paths starting with `themes/` start at the repository root.
+
+Look up `{{key}}` in [ui-text.ts](../extension/src/ui/ui-text.ts) under `uiText`. Literal labels live in the markup or renderer shown. Where the handler changes the label, check its `render` function too. For example, search for both `addSite` and `add-site` to find the directory button's copy, markup and listener.
+
+Shared button and field selectors live in [controls.css](../extension/src/ui/components/controls.css). [Foundation](../extension/src/ui/components/foundation.css) owns the size, spacing and type tokens, dialogs, feedback and action groups. Color and art tokens come from [Celestial](../themes/celestial/theme.css), [Parchment](../themes/parchment/theme.css) or [Oppenheimer](../themes/Oppenheimer/theme.css). See [UI architecture](ui-architecture.md) for assembly and dependency direction.
+
+## [Shell and navigation](../extension/src/ui/app)
+
+Firefox opens the same `ui/index.html` for Home, new tabs and extension options. Routes below are URL fragments. Settings sections and directory positions also use history state.
+
+| Visible element | Surface or route | Markup, renderer and copy | Control and variant | Selector and style owner | Behavior handler |
+| --- | --- | --- | --- | --- | --- |
+| Skip to content | Control page | `shell.html` · `{{skipToContent}}` | Anchor | `shell.css` · `.skip-link`, `--on-accent` | `main.ts` · `#skip-to-content` click focuses `#main-content` and keeps the route |
+| Atlas, Home, All sites, Greylist & Journeys, Settings | Top navigation | `top-navigation.html` · `{{atlas}}`, `{{home}}`, `{{allSites}}`, `{{greylistAndJourneys}}`, `{{settings}}` | Brand link and route buttons | `top-navigation.css` · `.brand`, `.sidebar-nav button[aria-current="page"]`, `.nav-dot` | `top-navigation.ts` · `render` updates pending labels. `initializeTopNavigation` → `main.ts` · `navigate` |
+| Save my initial policy | First run | `setup.html` · `{{saveMyInitialPolicy}}` | Checkbox, disclosure, primary submit | `setup.css` · `#setup`, `.preset-group` | `setup.ts` · `initializeSetup` binds `#setup-form` → `SETUP` |
+| Status and save errors | Control page and dialogs | `shell.html` · `#feedback` or the local status node | Status or alert | `C/foundation.css` · `.feedback`, `.inline-feedback`, `--error`, `--warning` | `main.ts` · `send` → `C/feedback.ts` · `actionFeedback`, `renderFeedback` or `renderInlineFeedback` |
+| Icons and site marks | Navigation, rows, pins | `C/icon/icon.html`, `C/site-mark/site-mark.ts` | SVG sprite or website image | `C/icon/icon.css` · `.icon`. `C/site-mark/site-mark.css` · `.service-mark`, `--icon-surface` | `C/icon/icon.ts` · `icon`. `initializeSiteMarks` · `makeSiteMark`, `displayWebsiteIcon` |
+
+## [Home](../extension/src/ui/pages/home)
+
+| Visible element | Surface or route | Markup, renderer and copy | Control and variant | Selector and style owner | Behavior handler |
+| --- | --- | --- | --- | --- | --- |
+| Wordmark and site availability | `#home` | `home.html` · `{{atlas}}`, `{{retryLoading}}`, `{{policyRecovery}}` | Notice with quiet actions | `home.css` · `.home-intro`, `.destination-state-slot`, `--wordmark-spacing` | `home.ts` · `initializeHome` uses `app/data-view.ts` · `collectionPresentation` |
+| Search your sites | `#home` | `search.html` · `{{homeSearchPlaceholder}}`. `C/search-results.ts` · `siteResultCopy` | Combobox with listbox options | `search.css` · `.search-field`, `--search-surface`. `C/search-results.css` · `[aria-selected="true"]` | `search.ts` · `initializeHomeSearch`, `renderSearch` and `#search-form` submit |
+| Compass and pinned sites | `#home` | `compass.html` · `{{emptyPins}}`. `compass.ts` builds pin labels | Launcher or dialog trigger | `compass.css` · `.compass-pin`, `.pin-label`, `--pin-surface` | `compass.ts` · `initializeHomePins` → `launch` or `openChooser`. Rotation uses `compass-motion.ts` |
+| Shortcut list and Edit pages | Pin popover | `pin-chooser.html` · `{{editPages}}`. `pin-chooser.ts` · `initializePinChooser` | Popover, page buttons, quiet action | `pin-chooser.css` · `#pin-chooser`, `.bookmark-open` | `pin-chooser.ts` · `render` binds pages. `compass.ts` binds `#edit-pin-pages` and `closeChooser` |
+| Shortcut grid and orbital | Oppenheimer Home | `home.html` · `#orbital-center` and same pins | Grid of launchers and interactive canvas | `themes/Oppenheimer/home.css` · `#pinned-primary`, `#orbital-center`, `--orbital-still` | `themes/Oppenheimer/home.js` · `mountOrbitalHome`, `sync` |
+
+## [All sites and review](../extension/src/ui/pages/sites)
+
+| Visible element | Surface or route | Markup, renderer and copy | Control and variant | Selector and style owner | Behavior handler |
+| --- | --- | --- | --- | --- | --- |
+| Search, filter and no results | `#sites` | `site-directory.html` · `{{directorySearchPlaceholder}}`, `{{allAccess}}`. `site-directory.ts` · `emptyMessage` | Search field, select and result buttons | `site-directory.css` · `.sites-toolbar`. `C/search-results.css` · `.directory-result` | `site-directory.ts` · `renderSuggestions`, `searchKey`, `dismissSearch` |
+| Categories and All sites | `#sites` | `site-directory.html` · `{{categories}}`, `{{allSites}}` | Grouped view buttons | `site-directory.css` · `.directory-navigation button[aria-pressed="true"]` | `site-directory.ts` · `chooseDirectory`, `chooseCategory` |
+| Category tile and order | Categories | `category-grid.ts` · `createCategoryGrid`. `site-directory.html` · `{{categoryOrder}}` | Tile button and sort select | `category-grid.css` · `.category-shortcut`, `--surface-quiet` | Tile click → `chooseCategory`. `category-organization.ts` · `reorder` and `#sites-category-order` change |
+| Site name, hostname and access label | Site list | `site-row.ts` · `createSiteRows` | Launcher with `.policy-result` | `site-row.css` · `.site-row`, `--site-row-hover-weight` | `sites-page.ts` · `openSite` → `OPEN_DESTINATION` |
+| ⋯ and context menu | Rows, tiles and results | `C/action-menu/action-menu.ts` · `item`. `site-actions.html` · `{{editSite}}`, `{{pinToHome}}`, `{{stageRemoval}}` | Small secondary trigger, menu items, destructive removal | `C/action-menu/action-menu.css` · `.directory-more`, `.directory-actions`, `--selected` | `directoryActions` handles keys, open and close. `site-actions.ts` · `createSiteActions` binds `#edit-site`, `#pin-site`, `#remove-site` |
+| Change category icon | Category menu | `site-actions.html`, `C/icon-picker/icon-picker.ts` · `categoryIconPicker` | Popover with pressed icon buttons | `C/icon-picker/icon-picker.css` · `.icon-option[aria-pressed="true"]` | `category-organization.ts` · `chooseIcon`. Home folders reuse the picker through `P/home/compass.ts` · `saveFolderIcon` |
+| Site details | Site menu | `site-dialog.html`, `site-details.html`, `site-details.ts` · `createSiteDetails` | Normal dialog and quiet Close | `site-details.css` · `.site-hosts`. `C/foundation.css` · `.dialog-normal` | `sites-page.ts` · `inspect`. `site-dialog.ts` · `createSiteDialog`, `restoreFocus` |
+| Add site | Directory toolbar | `site-directory.html` · `#add-site`, `{{addSite}}` | Primary button | `C/controls.css` · `button`, `--accent-hover`. `site-directory.css` · `.sites-toolbar` | `sites-page.ts` · `initializeSites` → `site-editor.ts` · `begin` |
+| Advanced addresses, Add to changes, Close | Add or edit dialog | `site-editor.html` · literal labels. `site-editor-fields.ts` · `scope` | Disclosure, checkboxes, large submit and secondary Close | `site-editor.css` · `#site-form details`. `C/controls.css` · `.size-large`, `[aria-invalid="true"]` | `site-editor.ts` · `persistEditor`, `stage` on form submit, `keepEdit` on Close or Escape |
+| Resume edit, changes to review, Waiting in Vault | Directory status | `pending-changes.html`, `pending-changes.ts` · `createPendingChanges` | Quiet buttons | `pending-changes.css` · `.directory-status .text-button` | `sites-page.ts` · `openReview`. `site-editor.ts` · `revealEditor`. Vault supplies `setVaultStatus` text |
+| Send to Vault, Apply removal or Save details | Review | `site-review.html` · `{{submitToVault}}`. `site-review.ts` · `renderBatch` sets final label | Primary submit, secondary return and destructive discard | `site-review.css` · `.batch-draft`. `C/foundation.css` · `.workflow-footer` | `createSiteReview` binds `#submit-destination-draft` → `site-workflow.ts` · `submit` |
+| Save failure and conflict | Directory or review | `draft-problem.html` · `{{retryLocalDraftSave}}`. `site-review.html` · `{{retryDisplaySave}}` | Alert, small secondary retries | `draft-problem.css` · `#draft-problem`. `site-review.css` · `.draft-conflict` | `draft-problem.ts` · `createDraftProblem` → `retryDraft`. `site-review.ts` → `retryDisplay`. Both live in `site-workflow.ts` |
+
+## [Vault](../extension/src/ui/pages/vault) and [Greylist & Journeys](../extension/src/ui/pages/access)
+
+| Visible element | Surface or route | Markup, renderer and copy | Control and variant | Selector and style owner | Behavior handler |
+| --- | --- | --- | --- | --- | --- |
+| Before and after | Review and Vault | `C/destination-change/destination-change.ts` · `renderDestinationChange` | Summary, disclosure and comparison table | `C/destination-change/destination-change.css` · `.batch-items`. `C/foundation.css` · `.change-comparison` | `P/sites/site-review.ts` · `renderBatch` and `vault.ts` · `renderReceipt`. Native disclosure |
+| Waiting, Confirm changes, Cancel change | `#vault` in All sites or Settings | `vault.html` · `{{confirmChange}}`, `{{cancelProposal}}`. `vault.ts` · `renderReview` and `render` | Live phase, primary confirmation and quiet destructive cancel | `vault.css` · `#vault-phase[data-tone="ready"]`, `--success`, `#confirm-policy` | `vault.ts` · `initializeVault` → `CONFIRM_POLICY` or `CANCEL_POLICY`. `main.ts` mounts one instance |
+| Request access, Allow, End access and Journey countdown | `#access` | `access.html` · `{{noTemporaryAccessIsActive}}`, `{{noJourneysActive}}`. `access.ts` · `row` | Small status button, secondary dismiss or destructive cancel | `access.css` · `.temporary-row`, `.access-signal`, `--access-wait-surface` | `home-access.ts` · `homeAccessSummary` → `access.ts` · `initializeHomeGreylist`, `contextAction`, `cancelAccess` |
+
+## [Settings](../extension/src/ui/pages/settings) and [bookmark dialogs](../extension/src/ui/components/bookmarks)
+
+| Visible element | Surface or route | Markup, renderer and copy | Control and variant | Selector and style owner | Behavior handler |
+| --- | --- | --- | --- | --- | --- |
+| Section navigation and headings | `#settings` | `settings-navigation.html` and `panels/*.html` | Current page buttons and native summaries | `settings.css` · `.settings-navigation nav button[aria-current="page"]`, `.settings-card > summary` | `settings-navigation.ts` · `choose` for `[data-settings-panel]`. `settings-page.ts` binds `#show-vault` |
+| Waiting times and Start waiting period | Waiting times | `panels/waiting-times.html` · `{{startWaitingPeriod}}` | Numeric field, unit select and primary submit | `panels/waiting-times.css` · `.duration-input`, `.timing-actions` | `panels/waiting-times.ts` · `initializeWaitingTimes`, `renderTimingEdits` → `settings-model.ts` · `configurationFromDraft` → `PROPOSE_SETTINGS` |
+| Theme and orbital settings | Appearance | `panels/appearance.html` · `{{theme}}`, `{{retryThemeSave}}`, literal orbital labels | Select, color fields, small secondary save | `settings.css` · `.theme-setting`. `themes/Oppenheimer/home.css` · `#orbital-settings` | `theme/theme.ts` · `initializeTheme`, `saveTheme`. Errors use `themeText`. `themes/Oppenheimer/appearance.js` · `orbitalAppearance` |
+| Connect Firefox bookmarks and compare copies | Bookmarks & shortcuts | `panels/bookmarks-shortcuts.html` · `{{connectFirefoxBookmarks}}`. `bookmark-sync.html` · `{{compareConflictingChanges}}` | Secondary trigger, large dialog, comparison actions | `bookmark-sync.css` · `#sync-local-groups`, `#sync-remote-groups` | `bookmark-sync.ts` · `initializeBookmarkSync`, `connect`, `onAction`, `[data-sync-side]` |
+| Edit named shortcuts, Save shortcut name and Save pages | Bookmarks & shortcuts or pin chooser | `panels/bookmarks-shortcuts.html` · `{{editAtlasShortcuts}}`. `bookmark-editor.html` · `{{saveShortcutName}}`, `{{savePages}}` | Large dialog, small secondary name save, primary page save | `bookmark-editor.css` · `.bookmark-edit-row`, `.bookmark-editor-actions` | `settings-page.ts` binds `#edit-pins`. `bookmark-editor.ts` · `initializeBookmarkEditor`, `savePinAction`. `presentation/home-bookmarks.ts` · `BookmarkSession.save` |
+| Built-in block list | Settings | `panels/managed-blocking.html` · `{{sourceAndUpdateDetails}}` | Native disclosure | `settings.css` · `.settings-card > details`. `C/foundation.css` · `.mono` | `panels/managed-blocking.ts` · `initializeManagedBlocking` |
+| Recover saved rules and Review missing sites | Troubleshooting | `panels/troubleshooting.html` · `{{reloadAndReconcileState}}`, `{{addCuratedSites}}` | Secondary buttons | `C/controls.css` · `.secondary`, `--control-border` | `panels/troubleshooting.ts` · `initializeTroubleshooting` → `RECOVER` or `PROPOSE_CURATED_DEFAULTS` |
+| Event scope, Export JSON and Clear log | Diagnostics | `panels/diagnostics.html` · `{{exportJson}}`, `{{clearLog}}` | Small select, secondary export, destructive clear | `panels/diagnostics.css` · `#diagnostics table`. `C/foundation.css` · `.table-scroll` | `panels/diagnostics.ts` · `initializeDiagnosticsPanel`, `loadDiagnostics`, `#export-diagnostics` and `#clear-diagnostics` listeners |
+
+## [Firefox toolbar](../extension/src/ui/pages/popup) and [website indicator](../extension/src/content)
+
+| Visible element | Surface or route | Markup, renderer and copy | Control and variant | Selector and style owner | Behavior handler |
+| --- | --- | --- | --- | --- | --- |
+| Current site access and shortcuts | Toolbar popup | `popup.html` · literal labels. `popup.ts` · `render` | Read-only status, secondary buttons | `popup.css` · `nav`, `--popup-background`. `C/controls.css` · `.secondary` | `popup.ts` · `GET_TOOLBAR_STATUS` and `[data-page]` click → `OPEN_CONTROL_PAGE` |
+| Atlas Journey and time left | Top-level website | `journey-indicator.ts` · `show` | Passive shadow DOM | `#atlas-journey-indicator` and shadow styles in `show` | `read` and `ATLAS_JOURNEY_DISPLAY` listener → `show` or `clear` |

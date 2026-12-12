@@ -191,10 +191,9 @@ function render() {
         return;
     renderQueued = false;
     const focused = document.activeElement;
-    text('page-title', page === 'vault' ? 'Vault' : section === 'settings' ? 'Settings' : section === 'sites' ? 'All sites' : section === 'access' ? 'Greylist & Journeys' : 'Atlas');
-    text('page-eyebrow', section === 'settings' ? 'YOUR SAVED COMMITMENTS' : section === 'sites' ? 'YOUR COMMITTED DESTINATIONS' : 'YOUR INTERNET, WITH INTENTION');
-    text('page-description', page === 'vault' ? 'Review your commitments. Active rules stay in place until a change is confirmed and saved.' : section === 'settings' ? 'Intentional friction and the timing of your commitments.' : section === 'sites' ? 'Your complete collection. Select a site to review or edit its access.'
-        : 'A place for the things you choose.');
+    const title = page === 'vault' ? 'Vault' : section === 'settings' ? 'Settings'
+        : section === 'sites' ? 'All sites' : section === 'access' ? 'Greylist & Journeys' : 'Home';
+    setProperty(document, 'title', `${title} · Atlas`);
     setProperty(document.body.dataset, 'section', section);
     setProperty(document.body.dataset, 'page', page);
     setProperty(document.body.dataset, 'mode', 'control');
@@ -243,7 +242,7 @@ function render() {
     }
     if (focused instanceof HTMLButtonElement && focused.closest('#vault-section') && (focused.disabled || focused.closest('[hidden]'))
         && page === 'vault')
-        element('vault-heading').focus({ preventScroll: true });
+        element('vault-heading').focus();
 }
 function rememberPage() {
     const focus = document.activeElement;
@@ -290,10 +289,18 @@ function navigate(name, preserveFeedback = false, fromHistory = false) {
             viewportScrollSurface(page, sites.view()).scrollTop = saved.scroll;
         else
             target.scrollIntoView({ block: 'start' });
+        if (name === 'settings' && document.activeElement === initialFocus && !fromHistory) {
+            element('settings-workspace').querySelector('.settings-card:not([hidden]) > summary')?.focus();
+        }
         if (saved?.focus && document.activeElement === initialFocus && fromHistory) {
             const remembered = document.getElementById(saved.focus);
             if (remembered && !remembered.closest('[hidden]'))
                 remembered.focus({ preventScroll: true });
+        }
+        // A previous Vault offset can belong to the other host. Keep the new
+        // reading destination in view without undoing a user's move to a control.
+        if (name === 'vault' && document.activeElement === element('vault-heading')) {
+            element('vault-heading').scrollIntoView({ block: 'nearest' });
         }
     });
 }
@@ -317,6 +324,14 @@ browser.runtime.onMessage.addListener(controlNavigation);
 addEventListener('pagehide', () => browser.runtime.onMessage.removeListener(controlNavigation));
 window.addEventListener('popstate', () => { navigate(atlasPage(location.hash.slice(1)) ?? 'home', true, true); });
 window.addEventListener('pagehide', rememberPage);
+// The fragment is the active route. A fragment navigation to #main-content
+// would discard the route and could return the user to Home on reload.
+element('skip-to-content').addEventListener('click', event => {
+    event.preventDefault();
+    const main = element('main-content');
+    main.focus({ preventScroll: true });
+    main.scrollIntoView({ block: 'start' });
+});
 function openRecovery() { navigate('settings'); settings.recovery(); }
 element('sites-recovery').addEventListener('click', openRecovery);
 document.addEventListener('keydown', (event) => {

@@ -54,7 +54,7 @@ export function dom(t, saved = new Map([[metadataKey, JSON.stringify({ version: 
   globalThis.document = Object.assign(new Node('document'), {
     getElementById: el, createElement: tag => new Node(tag), createElementNS: (_namespace, tag) => new Node(tag),
   });
-  globalThis.window = { innerWidth: 1200, innerHeight: 800, confirm: () => true, listeners: {}, addEventListener(type, callback) { (this.listeners[type] ??= []).push(callback); } };
+  globalThis.window = { innerWidth: 1200, innerHeight: 800, removeEventListener(type, cb) { this.listeners[type] = this.listeners[type]?.filter(f => f !== cb); }, confirm: () => true, listeners: {}, addEventListener(type, callback) { (this.listeners[type] ??= []).push(callback); } };
   globalThis.matchMedia = () => ({ matches: false });
   let mode = 'OK', writes = 0;
   const storage = { getItem(k) { if (mode === 'UNKNOWN') throw Error('unavailable'); return saved.get(k) ?? null; },

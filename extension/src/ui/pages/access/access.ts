@@ -41,6 +41,7 @@ export function initializeHomeGreylist(root: HTMLElement, options: {
     record.item=item;
     setProperty(record.node.querySelector('.temporary-name')!,'textContent',item.name);
     const scope=record.node.querySelector<HTMLElement>('.temporary-scope')!;
+    setProperty(scope,'hidden',item.scope === item.name);
     setProperty(scope,'textContent',item.scope);setProperty(scope,'title',item.scope);
     const status=record.node.querySelector<HTMLButtonElement>('.access-signal')!;
     setProperty(status,'textContent',item.status);setProperty(status.dataset,'tone',item.tone);
@@ -94,10 +95,11 @@ export function initializeHomeGreylist(root: HTMLElement, options: {
         ...(context.effect!=='REMOVING'?{run:()=>contextAction(context.tabId,context.contextId,{kind:'RESTART_JOURNEY',tabId:context.tabId,journeyId:retry.journeyId})}:{})});
     }
     const focused=document.activeElement as HTMLElement|null;
+    const inJourneys = focused?.closest?.('#other-journeys');
     reconcileChildren(el('pending-access-list'),items.map(i=>row(i,disabled)));
     reconcileChildren(el('other-journeys'),journeys.map(i=>row(i,disabled)));
     const retained=new Set([...items,...journeys].map(i=>i.id));for(const id of rows.keys())if(!retained.has(id))rows.delete(id);
-    if(focused&&!focused.isConnected)el('temporary-title').focus({preventScroll:true});
+    if (focused && !focused.isConnected) el(inJourneys ? 'home-journeys-title' : 'temporary-title').focus();
     setProperty(el('temporary-count'),'textContent',items.length?`(${items.length})`:'');
     setProperty(el('home-journeys-count'),'textContent',journeys.length?`(${journeys.length})`:'');
     setProperty(el('journeys-empty'),'hidden',!summary.available||!!journeys.length);

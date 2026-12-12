@@ -317,7 +317,7 @@ def run_productization(client, ui_handle, ui_url, port, wait_for, artifacts=None
     view()
     client.script('document.getElementById("show-settings").click();')
     assert client.script('return !document.getElementById("settings").hidden && document.getElementById("workspace").hidden;')
-    assert client.script('return document.getElementById("page-title").textContent === "Settings";')
+    assert client.script('return document.querySelector(".settings-navigation h1").textContent === "Settings";')
     assert client.script('return document.getElementById("diagnostics") && document.getElementById("recover") && document.getElementById("propose-defaults");')
     client.script('document.getElementById("timing-settings").open=true;')
     assert client.script('return document.getElementById("timing-settings").open;')
@@ -362,7 +362,7 @@ def run_productization(client, ui_handle, ui_url, port, wait_for, artifacts=None
     client.call('WebDriver:SwitchToWindow', handle=unknown_handle)
     wait_for(lambda: client.script('return document.getElementById("show-home");'), 'focused access UI')
     client.script('document.getElementById("show-home").click();')
-    assert client.script('return !document.getElementById("destinations").hidden && document.getElementById("page-title").textContent === "Atlas";')
+    assert client.script('return !document.getElementById("destinations").hidden && document.querySelector(".home-intro h1").textContent === "Atlas";')
     active_id, context = open_url(); old_journey = context['journey']
     wait_for(lambda: client.script('return !document.getElementById("confirm-policy").hidden && !document.getElementById("confirm-policy").disabled;'), 'native settings confirmation', 10)
     assert snapshot()['configuration']['vaultTiming']['waitMs'] == 30000

@@ -25,7 +25,7 @@ export function directoryActions(panel: HTMLElement) {
   function item(primary: HTMLButtonElement, label: string, prepare: (source: HTMLButtonElement) => void): HTMLElement {
     const wrapper = document.createElement('div'), more = document.createElement('button');
     wrapper.className = 'directory-item';
-    more.type = 'button'; more.className = 'directory-more secondary compact'; more.textContent = '⋯';
+    more.type = 'button'; more.className = 'directory-more secondary size-small'; more.textContent = '⋯';
     more.setAttribute('aria-label', 'Actions for ' + label);
     more.setAttribute('aria-haspopup', 'menu');
     more.setAttribute('aria-controls', panel.id);

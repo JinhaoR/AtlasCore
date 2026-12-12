@@ -1,11 +1,11 @@
-      <section id="setup" class="card" hidden>
-        <p class="eyebrow">{{welcomeToAtlas}}</p><h2>{{chooseYourFirstSites}}</h2>
+      <section id="setup" class="card" aria-labelledby="setup-title" hidden>
+        <p class="eyebrow">{{welcomeToAtlas}}</p><h1 id="setup-title" class="workflow-title">{{chooseYourFirstSites}}</h1>
         <p>{{startWithTheseCuratedSitesYou}}</p>
         <form id="setup-form">
           <label class="checkbox-label"><input id="use-defaults" type="checkbox" checked> {{includeTheCuratedAtlasAllowedSites}}</label>
           <div id="preset-preview"></div>
           <details><summary>{{additionalHostnamesAndManualBlockedSites}}</summary>
-            <div class="columns"><label>{{additionalAllowedHostnames}}<textarea id="whitelist" placeholder="{{placeholder224}}" rows="4" spellcheck="false"></textarea></label><label>{{blockedSites}}<textarea id="blacklist" placeholder="{{placeholder225}}" rows="4" spellcheck="false"></textarea></label></div>
+            <div class="columns"><label>{{additionalAllowedHostnames}}<textarea id="whitelist" placeholder="{{allowedHostsPlaceholder}}" rows="4" spellcheck="false"></textarea></label><label>{{blockedSites}}<textarea id="blacklist" placeholder="{{blockedHostsPlaceholder}}" rows="4" spellcheck="false"></textarea></label></div>
           </details>
           <button id="save-setup" type="submit">{{saveMyInitialPolicy}}</button>
           <p class="note">{{thisSetupIsAvailableOnceLater}}</p>

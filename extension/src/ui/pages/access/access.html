@@ -1,16 +1,23 @@
-      <section id="access-section" hidden aria-labelledby="access-title">
-        <header class="directory-intro"><h1 id="access-title" tabindex="-1">{{greylistAndJourneys}}</h1></header>
-        <div class="access-grid"><section id="temporary-section" class="access-box" aria-labelledby="temporary-title">
-            <h2 id="temporary-title" tabindex="-1">{{greylist}} <span id="temporary-count" class="access-count"></span></h2>
-            <div class="access-rows" role="region" aria-label="Greylist requests and temporary access" tabindex="0">
-            <ul id="pending-access-list" class="temporary-list"></ul>
-            <p id="temporary-empty" class="note" hidden>{{noTemporaryAccessIsActive}}</p>
-            <p id="temporary-unavailable" class="note inline-feedback" data-tone="unavailable" hidden>{{currentAccessCannotBeVerifiedRight}}</p>
-            </div>
-          </section>
-          <section id="home-journeys-section" class="access-box" aria-labelledby="home-journeys-title">
-            <h2 id="home-journeys-title">{{journeys}} <span id="home-journeys-count" class="access-count"></span></h2>
-            <div class="access-rows" role="region" aria-label="Active Journeys" tabindex="0"><ul id="other-journeys" class="temporary-list"></ul><p id="journeys-empty" class="note" hidden>{{noJourneysActive}}</p><p id="journeys-unavailable" class="note inline-feedback" data-tone="unavailable" hidden>{{currentJourneysUnavailable}}</p></div>
-          </section>
-          </div>
-      </section>
+<section id="access-section" hidden aria-labelledby="access-title">
+  <header class="directory-intro"><h1 id="access-title" tabindex="-1">{{greylistAndJourneys}}</h1></header>
+  <div class="access-grid">
+    <section id="temporary-section" class="access-box" aria-labelledby="temporary-title">
+      <h2 id="temporary-title" tabindex="-1">{{greylist}} <span id="temporary-count" class="access-count"></span></h2>
+      <ul id="pending-access-list" class="temporary-list"></ul>
+      <p id="temporary-empty" class="empty-state" hidden>
+        <strong>{{noTemporaryAccessIsActive}}</strong>
+        Open a Greylisted site to request access. Return here after the wait to confirm.
+      </p>
+      <p id="temporary-unavailable" class="note inline-feedback" data-tone="unavailable" role="status" hidden>{{currentAccessCannotBeVerifiedRight}}</p>
+    </section>
+    <section id="home-journeys-section" class="access-box" aria-labelledby="home-journeys-title">
+      <h2 id="home-journeys-title" tabindex="-1">{{journeys}} <span id="home-journeys-count" class="access-count"></span></h2>
+      <ul id="other-journeys" class="temporary-list"></ul>
+      <p id="journeys-empty" class="empty-state" hidden>
+        <strong>{{noJourneysActive}}</strong>
+        When a Whitelisted site takes you through another site, you can follow or end the Journey here.
+      </p>
+      <p id="journeys-unavailable" class="note inline-feedback" data-tone="unavailable" role="status" hidden>{{currentJourneysUnavailable}}</p>
+    </section>
+  </div>
+</section>

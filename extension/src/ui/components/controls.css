@@ -1,0 +1,87 @@
+/* Native controls, shared by the control page and popup. Keep button paint
+   low-specificity so a menu item, compass pin or view selector owns its face. */
+button, input, textarea, select {
+  font: 400 var(--text-control)/1.4 var(--font-body);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  border-radius: var(--control-radius);
+  min-height: var(--control-normal);
+}
+
+button {
+  cursor: pointer;
+  font-weight: var(--weight-control);
+  padding: var(--space-2) var(--space-4);
+  border: var(--border-width) solid var(--accent);
+  color: var(--on-accent);
+  overflow-wrap: anywhere;
+}
+:where(button) { background: var(--accent); }
+:where(button:enabled:hover) { background: var(--accent-hover); }
+:where(button:enabled:active) { background: var(--accent); border-color: var(--on-accent); }
+
+.secondary, .text-button, .destructive {
+  color: var(--accent);
+  border-color: var(--control-border);
+  background: transparent;
+}
+.text-button {
+  min-height: var(--control-small);
+  min-width: 24px;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  font-size: var(--text-small);
+}
+:is(.secondary, .text-button):where(:enabled:hover) { background: var(--hover); }
+:is(.secondary, .text-button):where(:enabled:active) { background: var(--selected); }
+.destructive { color: var(--cancel-ink); border-color: var(--cancel-border); }
+.destructive:where(:enabled:hover) { background: var(--cancel-surface); }
+.destructive:where(:enabled:active) { background: var(--cancel-hover); }
+
+label { overflow-wrap: anywhere; display: block; font-size: var(--text-label); font-weight: var(--weight-control); margin-bottom: var(--space-4); }
+input, textarea, select {
+  display: block;
+  width: 100%;
+  color: var(--ink);
+  background: var(--surface);
+  border: var(--border-width) solid var(--control-border);
+  padding: var(--space-2) var(--space-3);
+  margin-top: var(--space-1);
+}
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+:is(input, textarea, select):where(:enabled:hover) { border-color: var(--accent); }
+:is(input, textarea, select)[aria-invalid="true"] { border-color: var(--error); }
+:is(input, textarea, select)[aria-invalid="true"]:not(:focus-visible) { outline: 1px solid var(--error); }
+
+.checkbox-label { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-4); min-height: var(--control-small); }
+.checkbox-label input { width: 18px; height: 18px; min-height: 18px; flex: none; margin: 0; accent-color: var(--accent); }
+
+:is(button, input, select).size-small {
+  min-height: var(--control-small);
+  font-size: var(--text-small);
+  padding: var(--space-1) var(--space-3);
+}
+:is(button, input, select).size-normal { min-height: var(--control-normal); }
+:is(button, input, select).size-large { min-height: var(--control-large); }
+
+button:disabled { opacity: .6; cursor: default; }
+button:disabled[aria-busy="true"] { cursor: progress; }
+input:disabled, textarea:disabled, select:disabled { background: var(--surface-disabled); color: var(--muted); }
+
+a { color: var(--link); text-underline-offset: .16em; }
+a:hover { text-decoration-thickness: 2px; }
+summary { cursor: pointer; font-size: var(--text-control); min-height: var(--control-small); overflow-wrap: anywhere; }
+summary:hover { color: var(--accent); }
+details[open] > summary { margin-bottom: var(--space-2); }
+textarea { resize: vertical; font: var(--text-small)/1.7 var(--font-mono); }
+
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+
+@media (forced-colors: active) {
+  :focus-visible { outline-color: Highlight; }
+  button, input, select, textarea { border-color: ButtonText; }
+  button:disabled { opacity: 1; color: GrayText; }
+  :is(button, [role="option"]):is([aria-pressed="true"], [aria-current="page"], [aria-selected="true"]) {
+    text-decoration: underline;
+  }
+}

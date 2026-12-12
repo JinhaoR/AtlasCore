@@ -1,44 +1,27 @@
 # AtlasCore agent instructions
 
-## Current work and retention
+## Development and retention
 
-Phase 2A/2B is a development change to Firefox's directory interaction and batch
-editing. Follow [directory editing and batch review](docs/destination-polish.md).
-Retain signed and prepared releases. Settings shows durations in exact, editable
-units and uses the existing protected timing workflow. Its layout and section
-ownership are documented in [Settings and navigation](docs/ui-design.md#settings-and-navigation).
+Preserve every signed and prepared release byte. Signing, submission, deployment,
+committing, pushing and everyday Firefox profile changes each require separate
+authorization. Release checks cover all applicable themes, native upgrade,
+restart and rollback, and independent source reproduction. Keep release notes
+in [version history](docs/version-history.md).
 
-Keep retained release bytes intact. Signing, submission, deployment, committing,
-pushing and changes to the everyday Firefox profile require separate authorization.
-Release checks cover both themes, native upgrade/restart/rollback and independent
-source reproduction. Keep release notes in [version history](docs/version-history.md).
+Keep [directory editing and batch review](docs/destination-polish.md) in All
+Sites and [exact editable timing](docs/ui-design.md#settings-and-navigation)
+in Settings. Keep one shared Vault renderer, compact summaries, stable controls,
+waits, confirmation, stale/conflict checks and failed-save recovery.
 
-Site review and Vault belong in All Sites. Timing review belongs in Settings.
-Keep one shared Vault renderer, compact summaries, stable controls and the
-existing wait, confirmation, stale/conflict and failed-save boundaries.
-
-The user-authorized clock fix is development-only. Core's OBSERVE_TIME may recover
-only UNAVAILABLE/CLOCK_ROLLBACK with no pending commit, after the actual supplied
-clock catches up to the same owner's in-memory and persisted floors. Use full
-open/revalidation/persistence; preserve fixed deadlines and end interrupted
-Journeys. No clock clamping, command replay, automatic internal-fault recovery,
-profile changes or new release package. Preserve all retained release bytes.
-The existing Firefox timer supplies observations; no second recovery timer.
-
-The 0.3.2 crash follow-up localizes the exported VALIDATE_LOAD/InternalError stack
-to hostname regexp validation while reading a Journey. Bounded ASCII/label checks
-remove that operation without changing accepted hostnames. This is a targeted
-mitigation: the user's underlying Firefox trigger has not been reproduced.
-Keep full validation, fail-closed latching, explicit Recovery and all saved history;
-do not prune records or add automatic internal-fault retries. This is development
-only; preserve all retained releases and the preceding compass work. See
-[storage reliability](docs/firefox-storage-reliability.md) for evidence and limits.
-
-Keep both themes? compass art, colors, keyboard labels, pin targets and reduced
-motion behavior. Home fits desktop zoom and scrolls on short or narrow windows.
-Preserve steady pin faces and visible keyboard focus. Compare native scroll
-geometry and animation timing before making performance claims. The
-[theme guide](themes/README.md) covers background authoring.
+Clock and crash work remains development-only. No new package or profile changes.
+Only OBSERVE_TIME may recover UNAVAILABLE/CLOCK_ROLLBACK with no pending commit,
+once the actual supplied clock reaches the same owner's memory and persisted
+floors. Use the existing Firefox observation timer, full open, revalidation and
+persistence. Preserve fixed deadlines and end interrupted Journeys. No second
+timer, clamping, command replay or automatic internal-fault recovery.
+Retain the bounded hostname checks, accepted language, full validation,
+fail-closed latch, explicit Recovery and all history. The 0.3.2 Firefox trigger
+remains unproven. See [storage reliability](docs/firefox-storage-reliability.md).
 
 ## Start here
 
@@ -55,7 +38,20 @@ in the owning repository document; do not depend on conversation memory. Identif
 conflicting current contracts before changing behavior. Resolve only blocking
 product questions, and never request renewed approval for an already approved rule.
 
-For Firefox UI changes, consult the [markup, behavior and style ownership map](docs/ui-architecture.md).
+## Firefox UI changes
+
+1. Locate the owner in the [UI map](docs/ui-map.md) and [architecture](docs/ui-architecture.md).
+   Reuse a [control and variant](docs/ui-design.md). Follow the [editing guide](docs/ui-editing.md).
+2. Inspect the affected screen and theme in Firefox. Preserve both compass themes'
+   art, colors, keyboard labels, pin targets, steady faces, focus and reduced motion.
+   Keep Home usable at desktop zoom and scrollable on short or narrow windows.
+   Compare native geometry and animation timing before performance claims.
+3. Update the map when code moves. Update the guide and [production preview](extension/preview/README.md)
+   for new patterns. [Theme artwork](themes/README.md) lives outside the UI package.
+
+From the root, build once with `npm --prefix extension run build`, then use
+`node --test extension/tests/ui/sites/site-directory.test.mjs` or the matching
+test and `npm --prefix extension run preview:ui`. Follow the verification tiers below.
 
 ## Invariants
 
@@ -79,24 +75,24 @@ For Firefox UI changes, consult the [markup, behavior and style ownership map](d
 - Never log credentials, cookies, tokens, private profiles or credential URLs.
   Diagnostics use closed codes and bounded hostname-only navigation history.
 
-## Current contracts (use these, not older milestone descriptions)
+## Current contracts
 
-| Area | Owning contract and essential boundary |
-| --- | --- |
-| Policy/planner/controller | [architecture.md](docs/architecture.md), [foundation.md](docs/foundation.md): complete state validation, explicit time, commit before publication. |
-| Whitelist subtraction | [whitelist-removal.md](docs/whitelist-removal.md): explicitly reviewed strict removal of existing exact/scope terms can commit without waiting. Additions, mixed batches, Blacklist and timing changes retain Vault. Pending proposals remain frozen and become stale; do not silently split batches or create a general bypass. |
-| Optional subdomain scope | [whitelist-scopes.md](docs/whitelist-scopes.md): default off, explicit choice; additions use Vault. Manual Blacklist wins. Broad scope cannot bypass managed blocking; only a separate exact Whitelist entry can. Legacy rules remain exact. |
-| Firefox gate | [firefox-adapter.md](docs/firefox-adapter.md): top-level navigation, actual effects, context/request generations, ordinary gated launchers. Resources are not user navigation. |
-| Journey | [firefox-journey-polish.md](docs/firefox-journey-polish.md): bounded browser-attested first departure from a loaded Whitelisted root; subsequent unfamiliar steps require HTTP redirect or attested POST from the loaded current intermediate. Preserve fixed lifetime/hops/context. No provider trust. Expiry return has a renewal veto. |
-| Download Intent | [firefox-downloads.md](docs/firefox-downloads.md): separate ephemeral operation with browser-attested activation and response correlation; unfamiliar HTML needs ordinary authorization. No shared Journey, permanent grant or inheritance. |
-| Greylist aliases | [firefox-stabilization.md](docs/firefox-stabilization.md): explicit aliases or bounded credential-free HTTPS apex/www discovery before Start; disclose/freeze exact scope. Saved requests/grants never widen. |
-| Managed blocking/defaults | [managed-policy.md](docs/managed-policy.md): pinned feed bytes verified at build/startup, Core owns precedence. Missing initialized authority is not first run. |
-| Curated migration | [curated-expansion.md](docs/curated-expansion.md): user-approved one-time additive union for all installs, no device IDs; preserve custom hosts, Blacklist and settings. Current v3 excludes Wikipedia/YouTube. Frozen v2 receipts remain valid without reapplying. Previously removed entries may return only in the expressly approved initial expansion; saved permissions are never automatically removed. |
-| Draft/Vault editing | [destination-polish.md](docs/destination-polish.md), [editor-reliability-0.1.19.md](docs/editor-reliability-0.1.19.md): persistent editable batches and separate frozen receipts. Preserve dirty fields, stale/conflict checks, acknowledgement-only saves and display-only retry. |
-| Home and controls | [Home organization](docs/home-organization.md) owns saved category identity, order, visibility and icons. Categories and sites expose their own icon and pin actions in the directory. [Settings](docs/ui-design.md#settings-and-navigation) owns bookmark connection and named shortcuts. These presentation choices are independent of authority. |
-| Everyday controls / bookmarks | [everyday-controls.md](docs/everyday-controls.md): read-only toolbar popup with closed shortcuts; stationary desktop category/search panel; optional native bookmark sync under one serialized presentation owner. Durable external-operation intent, CAS and explicit conflict review; no bookmark-based authorization. Supersedes the earlier no-popup and expanding-category layout. |
-| Rendering | [ui-stability.md](docs/ui-stability.md): one visible-page refresh owner, quiet unchanged reads/setters, stable DOM identity, epoch-fenced replies and cleanup on close. [quality-pass-0.1.19.md](docs/quality-pass-0.1.19.md) owns the final owner extraction, compact editing/review, structural comparison and bounded diagnostic retention. |
-| Storage/recovery | [firefox-storage-reliability.md](docs/firefox-storage-reliability.md): readonly ordinary loads; strict atomic migration/commit. One same-owner recovery only for confirmed transient LOAD/COMMIT abort, never unknown outcomes. Do not clamp clocks. The user's idle INTERNAL_ERROR trigger remains unknown; closed stage/class diagnostics are diagnosis, not a proven fix. No speculative history pruning or internal-fault auto-recovery. |
+Use these owners over historical milestones.
+
+- [Core](docs/architecture.md) validates complete state with explicit time before commit and publication.
+- [Strict Whitelist removal](docs/whitelist-removal.md) alone may skip waiting after explicit review of existing exact or scoped terms. No batch splitting. Additions, mixed changes, Blacklist and timing stay protected. Frozen proposals become stale.
+- [Subdomains](docs/whitelist-scopes.md) default off. Require explicit choice and Vault for additions. Legacy terms stay exact. Only separate exact Whitelist entries can override managed blocking. Manual Blacklist wins.
+- [Firefox gate](docs/firefox-adapter.md) covers top-level navigation, real effects and context/request generations. Gate launchers and distinguish resources from navigation.
+- [Journey](docs/firefox-journey-polish.md) requires bounded browser-attested departure from a loaded Whitelisted root. Later unfamiliar steps require HTTP redirect or attested POST from the loaded current intermediate. Preserve fixed lifetime, hops, context and expiry-return renewal veto.
+- [Download Intent](docs/firefox-downloads.md) is ephemeral and separate from Journey. Require browser-attested activation and response correlation. Unfamiliar HTML needs ordinary authorization. No permanent grant or inheritance.
+- [Greylist aliases](docs/firefox-stabilization.md) require explicit aliases or bounded credential-free HTTPS apex/www discovery before Start. Disclose and freeze exact scope. Never widen saved requests/grants.
+- [Managed policy](docs/managed-policy.md) verifies pinned feeds at build and startup. Core owns precedence. Missing initialized authority never counts as first run.
+- [Curated migration](docs/curated-expansion.md) allows one approved additive union for all installs without device IDs. Preserve custom hosts, Blacklist and settings. V3 excludes Wikipedia/YouTube. Accept frozen v2 receipts without reapplying. Only the approved initial expansion may restore removed entries. Never auto-remove permissions.
+- [Editor reliability](docs/editor-reliability-0.1.19.md) keeps editable persistent batches separate from frozen receipts. Preserve dirty fields, acknowledgement-only saves and display-only retries.
+- [Home organization](docs/home-organization.md) owns saved category identity, order, visibility and icons. Keep icon and pin actions in the directory, bookmark connection and named shortcuts in Settings.
+- [Everyday controls](docs/everyday-controls.md) require a read-only popup with closed shortcuts and stationary desktop category/search panel. Keep optional bookmark sync under one serialized presentation owner with durable external intent, CAS and explicit conflict review. Bookmarks grant nothing.
+- [Rendering](docs/ui-stability.md) requires one visible-page refresh owner, quiet unchanged reads/setters, stable nodes, epoch-fenced replies and cleanup. Keep [compact review, structural comparison and bounded diagnostics](docs/quality-pass-0.1.19.md).
+- [Storage](docs/firefox-storage-reliability.md) uses readonly loads and strict atomic migration/commit. Allow one same-owner recovery only for confirmed transient LOAD/COMMIT abort. Exclude unknown outcomes. Closed stage/class diagnostics do not establish the idle INTERNAL_ERROR cause.
 
 ## Release boundaries
 

@@ -1,4 +1,7 @@
-#bookmark-sync-dialog ul { overflow-wrap: anywhere; }
+#bookmark-sync-dialog ul { padding-inline-start: var(--space-5); overflow-wrap: anywhere; }
+
+#bookmark-sync-dialog p { overflow-wrap: anywhere; }
+#bookmark-sync-dialog p:empty { margin: 0; }
 
 #sync-local-groups, #sync-remote-groups { max-height: 280px; overflow-y: auto; }
 

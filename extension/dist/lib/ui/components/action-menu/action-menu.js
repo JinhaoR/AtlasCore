@@ -30,7 +30,7 @@ export function directoryActions(panel) {
         const wrapper = document.createElement('div'), more = document.createElement('button');
         wrapper.className = 'directory-item';
         more.type = 'button';
-        more.className = 'directory-more secondary compact';
+        more.className = 'directory-more secondary size-small';
         more.textContent = '⋯';
         more.setAttribute('aria-label', 'Actions for ' + label);
         more.setAttribute('aria-haspopup', 'menu');

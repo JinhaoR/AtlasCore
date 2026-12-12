@@ -239,7 +239,7 @@ export function initializeHomePins(root, chooser, editorDialog, options) {
         // Unknown membership is not a verified empty group. Keep the decorative
         // shell until the first collection arrives instead of hiding/showing it.
         setProperty(el('pinned-section').dataset, 'count', entries.length === 0 && !available ? 'loading' : String(Math.min(active.length, visibleSlots)));
-        setProperty(el('pinned-empty'), 'hidden', active.length > 0 || !available);
+        setProperty(el('pinned-empty'), 'hidden', active.length > 0 || !entries.length || !enabled);
         setProperty(handle, 'disabled', !enabled || active.length < 2);
         options.setBookmarkEditorAvailable(!!session?.saved && !failed && session.failure !== 'UNAVAILABLE'
             && (entries.length > 0 || !!session.saved.value?.groups.length));

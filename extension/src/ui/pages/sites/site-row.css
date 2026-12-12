@@ -1,5 +1,6 @@
 .site-row {
   display: grid;
+  min-height: 82px;
   grid-template-columns: max-content minmax(0, 1fr) auto;
   align-content: center;
   gap: var(--space-1) var(--space-3);
@@ -35,10 +36,9 @@
 
 .site-row:is(:hover:enabled, :focus-visible) strong {
   color: var(--accent);
-  text-decoration: underline;
-  text-decoration-thickness: var(--border-width);
-  text-underline-offset: .16em;
 }
+
+.site-row:enabled:active { background: var(--selected); }
 
 .site-row:focus-visible { outline-offset: -2px; }
 
@@ -47,5 +47,3 @@
 
   .site-row .policy-result { grid-column: 2; grid-row: 3; justify-self: start; }
 }
-
-#sites-section .site-row { min-height: 82px; }

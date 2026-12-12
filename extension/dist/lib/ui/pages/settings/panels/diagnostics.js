@@ -48,6 +48,11 @@ export function initializeDiagnosticsPanel(root, options) {
                     ? `Retained incident from Atlas ${previous.version}: ${previous.faults.map(f => `${f.subsystem} · ${f.error}${f.controller ? ` · ${f.controller.stage}` : ''}`).join('; ')}. Export diagnostics for numeric code locations.`
                     : 'No retained runtime incident. Diagnostic evidence never changes access permissions.');
             const entries = response.entries;
+            setProperty(element('diagnostic-table'), 'hidden', !entries.length);
+            setProperty(element('diagnostic-empty'), 'hidden', entries.length > 0);
+            if (!entries.length)
+                setProperty(element('diagnostic-empty'), 'textContent', tabId === null
+                    ? 'No recent events. Navigation events will appear here.' : 'No events for this tab. Choose All tabs to see other activity.');
             const key = JSON.stringify(entries);
             if (key === diagnosticKey)
                 return;
@@ -64,11 +69,14 @@ export function initializeDiagnosticsPanel(root, options) {
                 }
                 return row;
             }));
-            setProperty(element('diagnostic-empty'), 'hidden', entries.length > 0);
         }
         catch {
-            if (ticket === diagnosticEpoch)
-                options.feedback('Diagnostics are temporarily unavailable.', 'error');
+            if (ticket !== diagnosticEpoch || disposed || !options.visible() || !element('diagnostics').open)
+                return;
+            setProperty(element('diagnostic-table'), 'hidden', true);
+            setProperty(element('diagnostic-empty'), 'hidden', false);
+            setProperty(element('diagnostic-empty'), 'textContent', 'Recent events could not be loaded.');
+            options.feedback('Diagnostics are temporarily unavailable.', 'error');
         }
     }
     element('diagnostics').addEventListener('toggle', () => { void refresh(); });

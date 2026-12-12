@@ -123,6 +123,7 @@ def main():
     parser.add_argument("--storage-reliability-only", action="store_true", help="Exercise real IndexedDB abort recovery and conservative storage failures in a disposable profile")
     parser.add_argument("--clock-recovery-only", action="store_true", help="Exercise clock rollback and catch-up with the real timer in a disposable profile")
     parser.add_argument("--site-workflow-only", action="store_true", help="Exercise Add Site, compact review and Vault in an isolated profile")
+    parser.add_argument("--ui-audit-only", action="store_true", help="Capture all current themes, control states and 320 CSS px reflow on the fresh catalog")
     parser.add_argument("--settings-only", action="store_true", help="Exercise Settings, capture both themes and verify saved values after restarting Firefox")
     parser.add_argument("--site-workflow-baseline", action="store_true", help="Record the prior Add Site and Vault navigation")
     parser.add_argument("--clock-recovery-baseline", action="store_true", help="With --clock-recovery-only, reproduce the old permanent clock latch")
@@ -414,6 +415,15 @@ def main():
         assert client.script("return document.querySelectorAll('#preset-preview details').length;") >= 7
         startup = wait_for(lambda: (v := client.message({'kind': 'GET_VIEW'})['view']['controller'])
                            and v['status'] in ['READY', 'UNINITIALIZED'] and v, 'first-run authority')
+        if arguments.ui_audit_only:
+            from firefox_ui_audit import check_ui_audit, run_ui_audit
+            assert startup['status'] == 'READY', 'Expected the fresh seeded catalog'
+            result = run_ui_audit(client, wait_for, run, UI_URL)
+            (run / 'result.json').write_text(json.dumps({'firefox': version, **result}, indent=2), encoding='utf-8')
+            if not arguments.visual_baseline:
+                check_ui_audit(result)
+            print(f'Firefox {version}: UI audit saved to {run}', flush=True)
+            return
         if startup['status'] == 'UNINITIALIZED':
             if arguments.existing_policy:
                 client.script("document.getElementById('use-defaults').checked = false;")

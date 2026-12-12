@@ -24,9 +24,15 @@
 
 .icon-option .icon { width: 28px; height: 28px; }
 
-.icon-option[aria-pressed="true"], .icon-option:hover:enabled {
+.icon-option:hover:enabled {
   border-color: var(--accent-muted);
   background: var(--surface);
+}
+
+.icon-option[aria-pressed="true"] {
+  background: var(--selected);
+  border: 2px solid currentColor;
+  padding: 7px;
 }
 
 .icon-option:first-child {

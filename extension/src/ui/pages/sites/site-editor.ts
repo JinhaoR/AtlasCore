@@ -225,7 +225,15 @@ export function createSiteEditor(dialog: HTMLDialogElement, options: SitesOption
       setProperty(element('site-draft'), 'hidden', !editing);
       setProperty(element('sites-back'), 'hidden', !selected || editing);
       setProperty(element('site-selection-empty'), 'hidden', selected || editing);
-      for (const id of ['propose-site', 'save-site-display']) setProperty(element<HTMLButtonElement>(id), 'disabled', locked);
+      const session = workflow.session;
+      const issue = session?.conflict ? 'A newer draft exists. Close this dialog to review the conflict.'
+        : session?.failure === 'UNCERTAIN' ? 'Save not verified. Keep this page open. Close this dialog to check the saved draft.'
+        : session?.failure ? 'Edits could not be saved. Keep this page open. Close this dialog to retry saving.' : '';
+      text('keep-edit-note', issue || (savingForm() ? 'Saving changes…' : 'Close keeps your unfinished edit for later.'));
+      setAttribute(element('keep-edit-note'), 'data-tone', issue ? 'uncertain' : 'status');
+      for (const id of ['propose-site', 'save-site-display']) {
+        setProperty(element<HTMLButtonElement>(id), 'disabled', locked || savingForm());
+      }
       setProperty(element<HTMLButtonElement>('keep-site-edit'), 'disabled', savingForm());
       setProperty(element<HTMLButtonElement>('cancel-site-draft'), 'disabled', savingForm() || workflow.submitting || !!workflow.activeReceipt());
       setProperty(element<HTMLButtonElement>('cancel-site-draft'), 'hidden', !unfinished);

@@ -1,27 +1,31 @@
-#bookmark-editor h2 { margin-top: 0; }
-
 #bookmark-pages { padding: 0; list-style: none; }
 
 .bookmark-edit-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
   gap: var(--space-4);
-  padding-block: 16px;
-  border-top: 1px solid var(--border);
+  padding-block: var(--space-4);
+  border-top: var(--border-width) solid var(--border);
 }
 
 .bookmark-edit-row label { margin: 0; }
 
-.bookmark-row-actions { grid-column: 1 / -1; display: flex; gap: 16px; }
+.bookmark-row-actions { grid-column: 1 / -1; margin: 0; }
 
-.bookmark-row-actions button { font-size: 14px; }
-
-.bookmark-editor-actions {
-  position: sticky;
-  bottom: calc(0px - var(--dialog-padding));
-  margin: var(--space-3) calc(0px - var(--dialog-padding)) calc(0px - var(--dialog-padding));
-  padding: var(--space-4) var(--dialog-padding);
-  background: var(--page);
+/* Reserve space for the footer so it cannot cover focused fields. Short
+   windows scroll the whole dialog, including the actions, in document order. */
+@media (min-height: 36rem) {
+  #bookmark-editor[open] { display: flex; flex-direction: column; padding: 0; }
+  .bookmark-editor-body {
+    overflow: auto;
+    padding: var(--dialog-padding);
+    scroll-padding-block: var(--space-3);
+  }
+  .bookmark-editor-actions {
+    flex: none;
+    margin: 0;
+    padding: var(--space-4) var(--dialog-padding);
+  }
 }
 
 #bookmark-latest {

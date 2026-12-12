@@ -1,6 +1,4 @@
-#setup { max-width: 800px; margin: 0 auto 30px; }
-
-#setup h2 { margin-bottom: 15px; }
+#setup { max-width: var(--reading-width); margin: 0 auto var(--space-6); overflow-wrap: anywhere; }
 
 .preset-group { border-top: 1px solid var(--border); padding: 12px 0; }
 

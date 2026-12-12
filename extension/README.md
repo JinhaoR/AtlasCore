@@ -17,7 +17,7 @@ Load `extension/dist/manifest.json` through **Load Temporary Add-on** at
 `about:debugging#/runtime/this-firefox`, using an isolated development profile.
 Keep the entire output directory together. Rebuild before reloading changed code.
 The toolbar opens a read-only popup with shortcuts to the shared control page.
-Home contains search and the compass. **All Sites** owns the category directory
+Home contains search and pinned shortcuts. **All Sites** owns the category directory
 and editor. **Greylist & Journeys** holds temporary access and Journey controls.
 **Settings → Appearance** selects the theme. Site review and Vault stay in All
 Sites; timing changes use the same Vault view within Settings.
@@ -27,7 +27,10 @@ and [curated subdomain migration](../docs/curated-subdomains.md). They preserve
 custom policy/settings and migration receipts. Presentation data never grants
 permission. No development build signs, deploys or updates an everyday profile.
 
-For an individual control, see the [UI component map](../docs/ui-architecture.md).
+[Start here to change the UI](../docs/ui-editing.md). Look up an individual
+control in the [UI map](../docs/ui-map.md). After the build, run
+`npm --prefix extension run preview:ui` from the repository root to open the
+[local gallery](preview/README.md) using the printed file URL.
 
 ## Runtime ownership
 

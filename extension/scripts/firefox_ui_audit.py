@@ -1,0 +1,349 @@
+"""Inspect the built UI in the existing disposable Firefox harness."""
+import base64
+
+TAB, ENTER, ESCAPE, UP, DOWN = '\ue004', '\ue007', '\ue00c', '\ue013', '\ue015'
+
+
+def check_ui_audit(result):
+    """Keep the original captures available with --visual-baseline for a matched comparison."""
+    assert all(result['search'].values()), result['search']
+    for theme, popup in result['popup'].items():
+        assert popup['overflow'] <= 1 and popup['controls'] > 0 and popup['targets'], (theme, popup)
+        main, listings = (result['lists'][theme][key] for key in ('main', '#sites-list'))
+        assert main['scroll'] <= main['height'] + 1 and listings['scroll'] > listings['height'], theme
+        assert float(result['states'][theme + '-more-rest']['opacity']) > 0, theme
+    for name, state in result['states'].items():
+        if name.endswith('-focus'):
+            assert state['focus'] and state['outlined'], (name, state)
+        if name.endswith('-hover'):
+            assert state['underline'] == 'none', (name, state)
+    for name, capture in result['captures'].items():
+        assert capture['overflow'] <= 1 and not capture['clipped'], (name, capture)
+        if name.endswith('-menu') or name in ('reflow-appearance', 'reflow-settings', 'reflow-vault', 'reflow-invalid'):
+            assert capture['focusInView'], (name, capture)
+
+
+def run_ui_audit(client, wait_for, run, ui_url):
+    js = client.script
+    captures, states, popup, lists = {}, {}, {}, {}
+
+    def wait(expression):
+        wait_for(lambda: js('return ' + expression), expression)
+
+    def click(selector):
+        js("document.querySelector(arguments[0]).click()", selector)
+
+    def chrome(source, *args):
+        client.call('Marionette:SetContext', value='chrome')
+        try:
+            return js(source, *args)
+        finally:
+            client.call('Marionette:SetContext', value='content')
+
+    def resize(width, zoom=1):
+        client.call('WebDriver:SetWindowRect', width=width, height=1000)
+        chrome("gBrowser.selectedBrowser.fullZoom = arguments[0]", zoom)
+        wait(f'innerWidth === {width // zoom}')
+
+    def key(value):
+        client.call('WebDriver:PerformActions', actions=[{'type': 'key', 'id': 'audit',
+            'actions': [{'type': action, 'value': value} for action in ('keyDown', 'keyUp')]}])
+
+    def hover(selector):
+        point = js("""
+            const el = document.querySelector(arguments[0]);
+            el.scrollIntoView({block: 'nearest'});
+            const r = el.getBoundingClientRect();
+            return {x: Math.floor(r.x + r.width / 2), y: Math.floor(r.y + r.height / 2)};
+        """, selector)
+        client.call('WebDriver:PerformActions', actions=[{'type': 'pointer', 'id': 'audit-pointer',
+            'parameters': {'pointerType': 'mouse'}, 'actions': [{'type': 'pointerMove', 'origin': 'viewport', **point}]}])
+        wait(f'document.querySelector("{selector}").matches(":hover")')
+
+    def settle():
+        js("""
+            const done = arguments[0];
+            document.fonts.ready.then(() => requestAnimationFrame(() => {
+                const transitions = document.getAnimations().filter(a => a instanceof CSSTransition);
+                Promise.allSettled(transitions.map(a => a.finished)).then(() => requestAnimationFrame(() => done(true)));
+            }));
+        """, asynchronous=True)
+
+    def inspect(name, selector):
+        settle()
+        states[name] = js("""
+            const e = document.querySelector(arguments[0]), s = getComputedStyle(e);
+            return {color: s.color, fill: s.backgroundColor, underline: s.textDecorationLine,
+                opacity: s.opacity, focus: e.matches(':focus-visible'), outline: s.outline, outlined: s.outlineStyle !== 'none',
+                size: [e.offsetWidth, e.offsetHeight]};
+        """, selector)
+
+    def capture(name):
+        settle()
+        # Detect clipped controls inside a scroll container as well as root overflow.
+        captures[name] = js("""
+            const visible = [...document.querySelectorAll('button, summary, dialog, [popover], h1, h2, label, .duration-input, .directory-item')]
+                .filter(n => n.checkVisibility());
+            const clipped = visible.filter(n => n.scrollWidth > n.clientWidth + 1 && n.clientWidth &&
+                !n.classList.contains('sr-only')).map(n => n.id || n.className || n.localName);
+            const active = document.activeElement, r = active.getBoundingClientRect();
+            return {viewport: [innerWidth, innerHeight], overflow: document.documentElement.scrollWidth - innerWidth,
+                clipped: [...new Set(clipped)], focus: active.id || active.className || active.localName,
+                focusInView: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight,
+                theme: document.documentElement.dataset.theme};
+        """)
+        (run / (name + '.png')).write_bytes(base64.b64decode(client.call('WebDriver:TakeScreenshot', full=False)))
+        if captures[name]['clipped'] or captures[name]['overflow'] > 1:
+            print(name, captures[name], flush=True)
+
+    def menu(label):
+        js("document.querySelector('.site-row').focus()")
+        key(TAB)
+        wait("document.activeElement.matches('#sites-list .directory-more')")
+        key(ENTER)
+        wait("document.activeElement.id === 'edit-site'")
+        key(DOWN)
+        wait("document.activeElement.id === 'pin-site'")
+        inspect(label + '-menu-focus', '#pin-site')
+        capture(label + '-menu')
+        key(ESCAPE)
+        wait("document.activeElement.matches('#sites-list .directory-more[aria-expanded=false]')")
+        assert js("""const e = document.activeElement, r = e.getBoundingClientRect();
+            return e.matches(':focus-visible') && getComputedStyle(e).outlineStyle !== 'none' &&
+                e.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));""")
+
+    def field(selector, value):
+        js("""const e = document.querySelector(arguments[0]); e.focus(); e.value = arguments[1];
+            e.dispatchEvent(new Event('input',{bubbles:true}));""", selector, value)
+
+    def suggestions():
+        # Home is a combobox. Sites offers actual result and menu buttons.
+        checks = {}
+        click('#show-home')
+        field('#destination-search', 'mail')
+        key(UP)
+        checks['homeUp'] = js("""const list = document.getElementById('search-results');
+            return list.childElementCount > 1 && document.activeElement.id === 'destination-search' &&
+                list.lastElementChild.getAttribute('aria-selected') === 'true' &&
+                document.activeElement.getAttribute('aria-activedescendant') === list.lastElementChild.id""")
+        key(ESCAPE)
+        checks['homeEscape'] = js("""return document.activeElement.matches('#destination-search[aria-expanded=false]')
+            && document.getElementById('home-search-panel').hidden""")
+        field('#destination-search', 'mail')
+        key(TAB)
+        settle()
+        checks['homeTab'] = js("return document.getElementById('home-search-panel').hidden")
+        field('#destination-search', '')
+        click('#show-sites')
+        field('#sites-search', 'chatgpt')
+        key(UP)
+        checks['sitesUp'] = js("""const list = document.querySelectorAll('#sites-search-results .directory-result');
+            return list.length > 1 && document.activeElement === list[list.length-1]""")
+        key(ESCAPE)
+        checks['sitesEscape'] = js("""return document.activeElement.id === 'sites-search' &&
+            document.getElementById('sites-search-results').hidden""")
+        field('#sites-search', 'chatgpt')
+        key(DOWN)
+        key(TAB)
+        wait("document.activeElement.matches('#sites-search-results .directory-more')")
+        key(ENTER)
+        wait("document.activeElement.id === 'edit-site'")
+        key(ESCAPE)
+        settle()
+        checks['sitesMenuEscape'] = js("""return document.activeElement.matches('#sites-search-results .directory-more')
+            && document.activeElement.checkVisibility() && !document.querySelector('#directory-actions:popover-open')""")
+        key(ESCAPE)
+        checks['sitesReturn'] = js("""return document.activeElement.id === 'sites-search' &&
+            document.getElementById('sites-search-results').hidden""")
+        field('#sites-search', 'chatgpt')
+        js("document.querySelector('#sites-search-results').lastElementChild.focus()")
+        key(TAB)
+        settle()
+        checks['sitesTab'] = js("""return document.getElementById('sites-search-results').hidden &&
+            document.activeElement.id === 'sites-filter'""")
+        # Both the actions and the icon chooser are detached popovers. The
+        # originating search result must remain available until focus returns.
+        field('#sites-search', js("return document.querySelector('.category-shortcut span').textContent"))
+        key(DOWN)
+        key(TAB)
+        key(ENTER)
+        wait("document.activeElement.id === 'category-icon-action'")
+        key(ENTER)
+        wait("document.activeElement.matches('.category-icon-picker [aria-pressed=true]')")
+        key(ESCAPE)
+        settle()
+        checks['categoryPickerReturn'] = js("""return document.activeElement.matches('#sites-search-results .directory-more')
+            && document.activeElement.checkVisibility() && !document.querySelector('.category-icon-picker:popover-open')""")
+        field('#sites-search', '')
+        js("document.querySelector('.skip-link').focus()")
+        key(ENTER)
+        settle()
+        checks['skipKeepsRoute'] = js("""return document.activeElement.id === 'main-content'
+            && location.hash === '#sites' && document.body.dataset.section === 'sites'""")
+        print('Search behavior:', checks, flush=True)
+        return checks
+
+    def greylist():
+        control = client.call('WebDriver:GetWindowHandle')
+        tab = client.message({'kind': 'OPEN_DESTINATION', 'url': 'http://reading-room.localhost/'})['tabId']
+        client.call('WebDriver:SwitchToWindow', handle=control)
+        client.call('WebDriver:Navigate', url=f'{ui_url}?view=access&tab={tab}')
+        signal = '#pending-access-list .access-signal'
+        wait("document.querySelector('#pending-access-list .access-signal:enabled')")
+        hover(signal)
+        inspect('request-hover', signal)
+        capture('request')
+        click(signal)
+        wait("document.querySelector('.access-signal[data-tone=waiting]:disabled')")
+        capture('waiting')
+        # Fail one UI reply before dispatch. The real request must remain cancellable.
+        js("""const send = browser.runtime.sendMessage;
+            browser.runtime.sendMessage = function(command, ...args) {
+                if (command.kind !== 'CANCEL_ACCESS') return send.call(this, command, ...args);
+                browser.runtime.sendMessage = send;
+                return Promise.resolve({result:{type:'BLOCKED',reason:'WRITE_FAILED'}});
+            };""")
+        wait("document.querySelector('.access-cancel:enabled')")
+        click('.access-cancel')
+        wait("document.querySelector('#feedback:not([hidden])') && document.querySelector('.access-cancel:enabled')")
+        capture('failed-cancel')
+        resize(640, 2)
+        wait("document.querySelector('.access-signal[data-tone=ready]:enabled')")
+        assert not client.message({'kind': 'GET_VIEW'})['view']['controller']['snapshot']['accessState']['grants']
+        js("document.querySelector('.access-signal').scrollIntoView({block:'center'})")
+        capture('reflow-ready')
+        click('.access-cancel')
+        wait("!document.querySelector('#pending-access-list li')")
+        assert not client.message({'kind': 'GET_VIEW'})['view']['controller']['snapshot']['accessState']['pendingRequests']
+        resize(1440)
+
+    resize(1440)
+    click('#show-sites')
+    click('#sites-show-all')
+    wait("!document.getElementById('add-site').disabled && !!document.querySelector('.site-row')")
+    catalog = js("return document.querySelectorAll('#sites-list .site-row').length")
+    themes = js("return [...document.querySelector('#atlas-theme').options].map(o => o.value)")
+    for theme in themes:
+        click('#show-settings')
+        click('[data-settings-panel=appearance-settings]')
+        js("""const e = document.getElementById('atlas-theme'); e.value = arguments[0];
+              e.dispatchEvent(new Event('change', {bubbles:true}));""", theme)
+        wait(f'document.documentElement.dataset.theme === "{theme}"')
+        capture(theme + '-appearance')
+        click('#show-home')
+        capture(theme + '-home')
+        click('#show-access')
+        capture(theme + '-access')
+        click('#show-sites')
+        click('#sites-categories-back')
+        hover('#add-site')
+        inspect(theme + '-primary-hover', '#add-site')
+        inspect(theme + '-more-rest', '#sites-categories .directory-more')
+        capture(theme + '-categories')
+        click('#sites-show-all')
+        hover('.site-row')
+        inspect(theme + '-row-hover', '.site-row strong')
+        capture(theme + '-sites')
+        lists[theme] = js("""return Object.fromEntries(['main', '#sites-browser', '.sites-directory', '#sites-list'].map(s=>{
+            const el = document.querySelector(s);
+            return [s, {height:el.clientHeight, scroll:el.scrollHeight}];
+        }))""")
+        print(theme, lists[theme], flush=True)
+        menu(theme)
+        click('#show-settings')
+        for panel in js("return [...document.querySelectorAll('[data-settings-panel]')].map(e=>e.dataset.settingsPanel)"):
+            if panel != 'appearance-settings':
+                click(f'[data-settings-panel={panel}]')
+                capture(theme + '-' + panel)
+        click('#show-vault')
+        capture(theme + '-vault')
+        assert js("""const done = arguments[0];
+            browser.browserAction.openPopup().then(() => done(true), () => done(false));""", asynchronous=True)
+        wait("browser.extension.getViews({type:'popup'})[0]?.document.querySelector('[data-page=home]:enabled')")
+        # A toolbar popup can start as a tiny browser. Allow Firefox to size
+        # it from the document before reading the actual button hit areas.
+        wait("browser.extension.getViews({type:'popup'})[0]?.document.fonts.status === 'loaded'")
+        js("""const done = arguments[0], w = browser.extension.getViews({type:'popup'})[0];
+            w.requestAnimationFrame(() => w.requestAnimationFrame(() => done(true)));""", asynchronous=True)
+        popup[theme] = js("""
+            const w = browser.extension.getViews({type:'popup'})[0], d = w.document;
+            const buttons = [...d.querySelectorAll('button:enabled')];
+            return {theme: d.documentElement.dataset.theme, width: w.innerWidth,
+                overflow: d.documentElement.scrollWidth - w.innerWidth,
+                controls: buttons.length,
+                targets: buttons.every(b => b.clientWidth >= 24 && b.clientHeight >= 24 && b.scrollWidth <= b.clientWidth + 1)};
+        """)
+        print('Popup:', popup[theme], flush=True)
+        assert popup[theme]['theme'] == theme
+        js("browser.extension.getViews({type:'popup'})[0].document.querySelector('[data-page=home]').click()")
+        wait("document.body.dataset.section === 'home' && !browser.extension.getViews({type:'popup'}).length")
+
+    search = suggestions()
+    greylist()
+    click('#show-sites')
+    for width in (421, 701, 801):
+        resize(width * 2, 2)
+        capture('sites-' + str(width))
+    resize(640, 2)
+    for page in ('home', 'access', 'settings', 'sites'):
+        click('#show-' + page)
+        if page == 'settings':
+            js("document.querySelector('[data-settings-panel=appearance-settings]').focus()")
+            key(ENTER)
+            capture('reflow-appearance')
+            js("document.getElementById('show-vault').focus()")
+            key(ENTER)
+            wait("document.activeElement.id === 'vault-heading'")
+            capture('reflow-vault')
+            js("document.querySelector('[data-settings-panel=timing-settings]').focus()")
+            key(ENTER)
+        if page == 'sites':
+            click('#sites-categories-back')
+        if page != 'settings':
+            js('scrollTo(0,0)')
+        capture('reflow-' + page)
+    click('#sites-show-all')
+    js("document.querySelector('#sites-categories-back').focus()")
+    key(TAB)
+    wait("document.activeElement.id === 'sites-show-all'")
+    inspect('selected-focus', '#sites-show-all')
+    menu('reflow')
+    field('#sites-search', 'no-match.example')
+    key(ESCAPE)
+    wait("!document.getElementById('sites-empty').hidden")
+    capture('reflow-no-match')
+    field('#sites-search', '')
+    click('#add-site')
+    wait("document.activeElement.id === 'site-hostname'")
+    field('#site-hostname', 'invalid example')
+    click('#propose-site')
+    wait("document.activeElement.matches('#site-hostname[aria-invalid=true]')")
+    capture('reflow-invalid')
+    field('#site-hostname', 'https://' + 'a' * 63 + '.' + 'b' * 63 + '.example/research')
+    click('#site-form details summary')
+    capture('reflow-host')
+    js("document.getElementById('site-www-label').scrollIntoView({block:'center', inline:'nearest'})")
+    capture('reflow-scope')
+    click('#site-form details summary')
+    field('#site-hostname', 'reading.example')
+    field('#site-name', 'Reading' * 13)
+    field('#site-category', 'Reference' * 7)
+    hover('#cancel-site-draft')
+    inspect('discard-hover', '#cancel-site-draft')
+    capture('reflow-editor')
+    click('#propose-site')
+    wait("!document.querySelector('#sites-editor').open && document.querySelector('#review-destination-draft:enabled')")
+    click('#review-destination-draft')
+    wait("document.getElementById('draft-review-title').checkVisibility()")
+    capture('reflow-review')
+    resize(1440)
+    capture('review')
+    chrome("""Services.prefs.setIntPref('ui.prefersReducedMotion', 1);
+              Services.prefs.setIntPref('browser.display.document_color_use', 2);""")
+    wait("matchMedia('(prefers-reduced-motion: reduce)').matches")
+    wait("matchMedia('(forced-colors: active)').matches")
+    assert js("""return [...document.querySelectorAll('button')].every(e =>
+        parseFloat(getComputedStyle(e).transitionDuration) === 0)""")
+    click('#continue-destination-editing')
+    menu('forced-colors')
+    return {'catalog': catalog, 'states': states, 'popup': popup, 'captures': captures, 'lists': lists, 'search': search}

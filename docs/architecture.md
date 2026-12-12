@@ -116,7 +116,7 @@ continue through Vault. User-provided custom hosts and configuration survive.
 
 D23's [coherence review](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/code-review.md) validates these boundaries and corrects Firefox lifecycle/presentation issues. The small Core package and its public API remain unchanged.
 
-D24's [Firefox interface cleanup](ui-design.md#firefox-interface-cleanup-d24) simplifies navigation and Settings, and adds a saved minimized sidebar. These local presentation preferences carry no authority; planner, controller and repository contracts remain unchanged.
+D24's [Firefox interface cleanup](https://github.com/JinhaoR/AtlasCore/blob/4f530fe9b9ad3bf2761ef70d94258bcc1bb38a24/docs/ui-design.md#firefox-interface-cleanup-d24) simplifies navigation and Settings, and adds a saved minimized sidebar. These local presentation preferences carry no authority; planner, controller and repository contracts remain unchanged.
 
 `packages/core` is the single Core package; `extension/` is the separate Firefox adapter package. Its public exports include policy evaluation, target normalization, Greylist access transitions, Vault proposal/review/commit preparation, and Journey transitions, with readonly domain models.
 

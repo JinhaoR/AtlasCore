@@ -19,7 +19,7 @@ Theme source lives at repository root; the build preserves Firefox runtime URLs.
 | Destination editing | `ui/pages/sites/` owns directory, dialogs and batch review. `ui/destinations/` owns draft data and workspace persistence. | destination-batch, editor*, whitelist-removal, subdomain* |
 | Home, categories and search | `ui/pages/home/`, `ui/pages/sites/category-grid.ts`, `ui/presentation/` and `ui/components/site-mark/` | home*, navigation*, ui-stability, ui-performance, website-icons |
 | Diagnostic evidence | `adapter/runtime-diagnostics.ts` owns bounded faults. `storage/runtime-journal.ts` retains incidents. `ui/pages/settings/panels/diagnostics.ts` owns refresh and export. | runtime-diagnostics, runtime-journal, diagnostics-panel, controller-fault |
-| Shared UI appearance | [Where to edit the UI](ui-architecture.md), [UI conventions](ui-design.md), [theme contract](themes.md), `ui/components/foundation.css` | `extension/tests/ui/`, native screenshots and width checks |
+| Shared UI appearance | [Editing guide](ui-editing.md), [UI map](ui-map.md), [architecture](ui-architecture.md), [UI conventions](ui-design.md), [theme contract](themes.md) | `extension/tests/ui/`, native screenshots and width checks |
 | Packaging | `scripts/release.mjs`, release guide | release, distribution; separate authorized release validation |
 
 The [everyday controls](everyday-controls.md) add a small read-only toolbar popup.
@@ -77,15 +77,21 @@ When both packages have just been built from the current sources, the optional
 are developer conveniences, not substitutes for release source reproduction,
 archive/hash checks or required native release tests.
 
+For UI work, follow the build with `npm --prefix extension run preview:ui`.
+The [gallery](../extension/preview/README.md) uses local fixtures. Use the
+[native matrix](evidence/ui-overhaul/README.md) for real Firefox measurements.
+
 ## Native work and measurement
 
 Run the relevant native checks against a development build in a disposable profile.
 
 ```text
 python extension/scripts/firefox_compact_home.py --theme-prototypes-only
+python themes/Oppenheimer/check_home.py --addon extension/dist
 python extension/scripts/firefox_compact_home.py --site-checkbox-only
 python extension/scripts/firefox_compact_home.py --hostname-validation-only --signed-baseline 0.3.1
 python extension/scripts/firefox-e2e.py --clock-recovery-only --addon-dir extension/dist
+python extension/scripts/firefox-e2e.py --ui-audit-only --addon-dir extension/dist
 python extension/scripts/firefox-e2e.py --site-workflow-only --addon-dir extension/dist
 python extension/scripts/firefox-e2e.py --settings-only --addon-dir extension/dist
 python extension/scripts/firefox-e2e.py --release-upgrade-only --release-baseline-version 0.2.8 --addon-dir extension/dist
@@ -93,7 +99,7 @@ python extension/scripts/firefox-e2e.py --release-upgrade-only --release-baselin
 
 The Settings scenario uses retained signed 0.3.4 beneath the development overlay
 so Firefox keeps the extension origin across a full process restart. It captures
-all seven pages in both themes and exercises timing confirmation, bookmark
+all seven pages in Celestial and Parchment and exercises timing confirmation, bookmark
 reconnection, named shortcuts, bundled-site recovery and diagnostic export.
 The [screenshot gallery](screenshots/README.md#settings) contains the reviewed captures.
 
@@ -113,7 +119,7 @@ The site-workflow scenario uses the real Add Site/review/Vault controls and real
 waiting period in an isolated profile. Add three sites to one batch, open another
 site between additions, reload with both a staged batch and an unfinished edit,
 then review and explicitly confirm. The scenario also checks category icons,
-context-menu keyboard focus, both themes, narrow/zoomed layout,
+context-menu keyboard focus, hover states in all three themes, narrow/zoomed layout,
 idle node identity/geometry, history/reload, explicit confirmation, cancellation
 and the separate Settings origin. `--site-workflow-baseline` records the prior
 directory-to-Settings workflow against a preserved runtime. No private user data

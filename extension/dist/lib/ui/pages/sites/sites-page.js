@@ -80,7 +80,7 @@ export function initializeSites(root, options) {
                 return;
             }
             element('draft-review-title').focus({ preventScroll: true });
-            element('destination-draft-items').scrollTop = 0;
+            element('destination-draft-panel').scrollTop = 0;
             const main = root.closest('main');
             if (main)
                 main.scrollTop = 0;

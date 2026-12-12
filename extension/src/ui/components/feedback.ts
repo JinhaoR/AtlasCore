@@ -31,7 +31,7 @@ export function actionFeedback(kind: string, response: ActionResponse | undefine
       INVALID_CANDIDATE_POLICY: 'Check the website names and review your changes again.',
       NOT_READY: 'Confirmation is not available yet. Keep the current request and wait for its confirmation window.',
       EXPIRED: 'The confirmation window ended. No new permission was created; start a new request if needed.',
-      WRITE_FAILED: 'Atlas couldn’t save this change. Keep your edit open and retry.',
+      WRITE_FAILED: 'Atlas couldn’t save this change. Check the saved state in Settings → Troubleshooting before trying again.',
       STORAGE_CONFLICT: 'Another window saved a change. Review the newer version before trying again.',
       STORAGE_UNAVAILABLE: 'Atlas could not open saved state. Use Troubleshooting to retry; no new access has been confirmed.',
       INVALID_POLICY: 'Check the website names and review your changes again.',

@@ -9,7 +9,7 @@ ownership explicit without changing runtime paths or appearance.
 
 | Repository source | Firefox runtime output |
 | --- | --- |
-| Firefox shared UI foundation | `ui/foundation.css` (shared sizes, typography and native controls) |
+| `extension/src/ui/components/{foundation,controls}.css` | `ui/foundation.css` (shared sizes, typography and native controls) |
 | `themes/shared/fonts.css`, `fonts/` | `ui/fonts.css`, `ui/fonts/` (including licences and source hashes) |
 | `themes/celestial/theme.css`, `assets/` | `ui/themes/celestial.css`, `ui/themes/celestial/` |
 | `themes/parchment/theme.css`, `assets/` | `ui/themes/parchment.css`, `ui/themes/parchment/` |
@@ -22,7 +22,7 @@ lingering. HTML still links bundled styles before visual content, with the same
 synchronous `theme-startup.js` entry. No runtime discovery, remote code, plugin
 registry, component duplication or dependency is introduced.
 
-The [UI ownership map](ui-architecture.md) locates each component's markup, behavior,
+The [UI ownership map](ui-map.md) locates each component's markup, behavior,
 responsive rules and interaction states. `pages/popup/popup.css` owns
 popup layout and consumes the same visual values/fonts. `ui/ui-text.ts` owns
 selector labels and save/read failure copy. The six local font faces are shared
@@ -35,17 +35,18 @@ The theme stylesheets supply the palettes and artwork. The shared foundation sup
 | Role | Properties |
 | --- | --- |
 | Page and text | `--page`, `--page-background`, `--ink`, `--muted`, `--link` |
-| Surfaces and interaction | `--surface`, `--surface-disabled`, `--surface-quiet` (categories and Home access summary), `--hover`, `--selected`, `--accent`, `--accent-muted`, `--accent-hover`, `--on-accent`, `--focus` |
+| Surfaces and interaction | `--surface`, `--surface-disabled`, `--surface-quiet` (categories and Greylist summaries), `--hover`, `--selected`, `--accent`, `--accent-muted`, `--accent-hover`, `--on-accent`, `--focus` |
 | Borders | `--border`, `--border-soft`, `--control-border`, `--border-width` |
 | Semantic state | `--success*`, `--warning*`, `--error*`, `--unavailable*`; `--access-wait-*`, `--access-active-*`, `--cancel-*` |
-| Type | `--font-title`, `--font-body`, `--font-mono`, `--font-search`, `--search-font-style`, `--search-font-weight`, `--text-*`, `--weight-*`, `--heading-*`, `--subtitle-size`, `--wordmark-spacing` |
-| Shape/elevation | `--radius`, `--radius-card`, `--radius-dialog`, `--radius-panel`, `--radius-search`, `--backdrop`, `--popover-shadow`, `--floating-shadow`, `--category-shadow`, `--search-shadow`, `--search-surface` |
+| Type | `--font-title`, `--font-body`, `--font-mono`, `--font-search`, `--search-font-style`, `--search-font-weight`, `--text-*`, `--weight-*`, `--heading-*`, `--wordmark-spacing` |
+| Shape/elevation | `--radius`, `--radius-card`, `--window-radius`, `--control-radius`, `--radius-panel`, `--radius-search`, `--backdrop`, `--popover-shadow`, `--floating-shadow`, `--category-shadow`, `--search-shadow`, `--search-surface` |
 | Icons and pins | `--icon-surface`, `--icon-border`, `--pin-surface`, `--pin-ink`, `--pin-border`, `--pin-border-width`, `--pin-shadow` |
 | Compass | `--compass-ring`, `--compass-ring-width`, `--compass-ring-dash`, `--compass-tick`, `--compass-tick-length`, `--compass-tick-dash`, `--compass-rose`, `--compass-rose-secondary`, `--compass-rose-outline`, `--compass-cardinal`, `--compass-font`, `--compass-weight`, `--compass-text-size`, `--compass-opacity` |
 | Decoration | `--page-background` accepts a static background, with `--page-attachment` controlling its scroll treatment. Optional `--page-home-background` and `--page-workspace-background` use the existing body page identity for separate artwork composition. Narrow Home uses the quieter workspace treatment. `--compass-decoration` accepts a local static image/gradient behind the existing compass; `--compass-artwork` paints inside the existing rotating SVG box; `--brand-artwork` optionally replaces the brand image's visual content. None changes hit targets or layout. |
 
-Shared components consume these values. Themes contain variable declarations
-under `:root[data-theme="id"]`, not arbitrary component selectors. All definitions
+Shared components consume these values. Palette files use variable declarations
+under `:root[data-theme="id"]`. Oppenheimer's scoped Home layout and appearance
+controls live separately in `themes/Oppenheimer/home.css`. All definitions
 ship with the extension. Stored values are a closed ID, never CSS or a resource URL.
 There is no remote theme code, arbitrary user CSS, inheritance graph, event bus,
 new dependency, timer or dynamic script loading.

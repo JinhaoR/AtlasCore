@@ -7,14 +7,18 @@ import { presentationCommand, presentationView } from '../../presentation/presen
 export function initializeBookmarkEditor(dialog, session, togglePin, open) {
     const el = within(dialog);
     const parent = el('bookmark-parent');
+    const shortcutName = el('bookmark-label');
+    const nameStatus = el('bookmark-label-status');
+    const saveName = el('save-bookmark-label');
     const rows = new Map();
     let entries = [], pins = [], pinEnabled = false;
     let optionsKey = '', trigger = null;
-    let labelParent = null, labelBefore = null, labelBusy = false, labelDirty = false;
+    let labelParent = null, labelBefore = null, labelDirty = false;
+    let pendingPinAction = null;
     const entry = () => entries.find(e => destinationId(e) === session.parentId);
     const change = (pages) => session.update(pages);
     function close(discard) {
-        if (session.busy || labelBusy || !discard && labelDirty)
+        if (session.busy || pendingPinAction || !discard && labelDirty)
             return;
         if (discard) {
             session.discard();
@@ -27,11 +31,13 @@ export function initializeBookmarkEditor(dialog, session, togglePin, open) {
             trigger.focus({ preventScroll: true });
     }
     function cancel() {
+        if (session.busy || pendingPinAction)
+            return;
         if (!session.dirty && !labelDirty || window.confirm('Discard your unsaved edits? Saved bookmarks and access rules stay unchanged.'))
             close(true);
     }
     async function select(id) {
-        if (labelBusy || session.busy)
+        if (pendingPinAction || session.busy)
             return;
         if ((session.dirty || labelDirty) && !window.confirm('Discard these unsaved edits and switch sites?')) {
             parent.value = session.parentId ?? '';
@@ -48,16 +54,21 @@ export function initializeBookmarkEditor(dialog, session, togglePin, open) {
         if (!dialog.open)
             return;
         const savedLabel = session.parentId ? presentationView()?.sync.labels[session.parentId] ?? null : null;
-        if (labelParent !== session.parentId || !labelBusy && !labelDirty && labelBefore !== savedLabel) {
+        if (labelParent !== session.parentId || !pendingPinAction && !labelDirty && labelBefore !== savedLabel) {
             labelDirty = false;
             labelParent = session.parentId;
             labelBefore = savedLabel;
-            el('bookmark-label').value = labelBefore ?? entry()?.label ?? '';
-            renderInlineFeedback(el('bookmark-label-status'), '');
+            setProperty(shortcutName, 'value', labelBefore ?? entry()?.label ?? '');
+            setAttribute(shortcutName, 'aria-invalid', null);
+            renderInlineFeedback(nameStatus, '');
         }
-        setProperty(el('save-bookmark-label'), 'disabled', labelBusy || !entry());
-        for (const direction of ['up', 'down'])
-            setProperty(el(`pin-${direction}`), 'disabled', labelBusy || !pins.includes(session.parentId ?? '') || pins.indexOf(session.parentId) === (direction === 'up' ? 0 : pins.length - 1));
+        const busy = session.busy || pendingPinAction !== null;
+        // A name save acknowledges one submitted value. Keep it fixed until the reply.
+        setProperty(shortcutName, 'disabled', busy || !entry());
+        setProperty(saveName, 'disabled', busy || !entry());
+        const pinIndex = pins.indexOf(session.parentId ?? '');
+        setProperty(el('pin-up'), 'disabled', busy || pinIndex <= 0);
+        setProperty(el('pin-down'), 'disabled', busy || pinIndex < 0 || pinIndex === pins.length - 1);
         const choices = [...entries.map(e => ({ id: destinationId(e), label: e.label })),
             ...(session.saved?.value?.groups ?? []).filter(g => !entries.some(e => destinationId(e) === g.parentId))
                 .map(g => ({ id: g.parentId, label: `${g.parentId.replace(/^(host|service):/, '')} · unavailable` }))];
@@ -67,7 +78,7 @@ export function initializeBookmarkEditor(dialog, session, togglePin, open) {
             reconcileChildren(parent, choices.map(c => new Option(c.label, c.id)));
         }
         setProperty(parent, 'value', session.parentId ?? '');
-        setProperty(parent, 'disabled', session.busy || labelBusy);
+        setProperty(parent, 'disabled', busy);
         const nodes = session.draft.map((page, index) => {
             let row = rows.get(page.id);
             if (!row) {
@@ -95,7 +106,7 @@ export function initializeBookmarkEditor(dialog, session, togglePin, open) {
                         change(session.draft.map(p => p.id === page.id ? { ...p, [field]: input.value } : p));
                     });
                 const actions = document.createElement('div');
-                actions.className = 'bookmark-row-actions';
+                actions.className = 'actions bookmark-row-actions';
                 for (const [action, label] of [['up', 'Move up'], ['down', 'Move down'], ['remove', 'Remove']]) {
                     const button = document.createElement('button');
                     button.type = 'button';
@@ -115,10 +126,14 @@ export function initializeBookmarkEditor(dialog, session, togglePin, open) {
                             [list[i], list[other]] = [list[other], list[i]];
                         }
                         change(list);
-                        if (action === 'remove')
-                            (el('bookmark-pages').querySelector('input') ?? el('add-bookmark-page')).focus();
-                        else
-                            button.focus({ preventScroll: true });
+                        if (action === 'remove') {
+                            const next = list[i] ?? list[i - 1];
+                            (next ? rows.get(next.id)?.querySelector('input') : el('add-bookmark-page'))?.focus();
+                        }
+                        else {
+                            // At a boundary the move button becomes disabled. Keep focus in its row.
+                            (button.disabled ? row?.querySelector('input') : button)?.focus();
+                        }
                     });
                     actions.append(button);
                 }
@@ -155,18 +170,20 @@ export function initializeBookmarkEditor(dialog, session, togglePin, open) {
         const tone = session.busy ? null : session.conflict || session.failure === 'UNCERTAIN' ? 'uncertain'
             : session.failure === 'UNAVAILABLE' ? 'unavailable' : session.failure ? 'error' : null;
         renderInlineFeedback(el('bookmark-status'), message, tone);
-        setProperty(el('save-bookmarks'), 'disabled', session.busy || !session.dirty || session.conflict || !session.saved);
+        setProperty(el('save-bookmarks'), 'disabled', busy || !session.dirty || session.conflict || !session.saved);
+        setAttribute(el('save-bookmarks'), 'aria-busy', session.busy && !session.reviewed ? 'true' : null);
         setProperty(el('save-bookmarks'), 'textContent', session.failure && session.failure !== 'INVALID' ? 'Retry save' : 'Save pages');
         setProperty(el('add-bookmark-page'), 'disabled', session.busy || !entry() || session.draft.length >= 100);
-        setProperty(el('cancel-bookmarks'), 'disabled', session.busy);
+        setProperty(el('cancel-bookmarks'), 'disabled', busy);
         setProperty(el('review-bookmark-conflict'), 'hidden', !session.conflict);
         setProperty(el('review-bookmark-conflict'), 'disabled', session.busy);
         const review = session.reviewed?.value?.groups.find(g => g.parentId === session.parentId)?.pages ?? [];
         const reviewText = session.reviewed ? review.length ? review.map(p => `${p.label}\n${p.url}`).join('\n\n') : 'No page override is saved for this site.' : '';
         setProperty(el('bookmark-latest'), 'textContent', reviewText);
         setProperty(el('bookmark-conflict-review'), 'hidden', !session.reviewed);
-        setProperty(el('save-reviewed-bookmarks'), 'disabled', session.busy || !session.reviewed);
-        setProperty(el('pin-bookmark-parent'), 'disabled', !entry() || !pinEnabled || session.busy);
+        setProperty(el('save-reviewed-bookmarks'), 'disabled', busy || !session.reviewed);
+        setAttribute(el('save-reviewed-bookmarks'), 'aria-busy', session.busy && session.reviewed ? 'true' : null);
+        setProperty(el('pin-bookmark-parent'), 'disabled', !entry() || !pinEnabled || busy);
         setProperty(el('pin-bookmark-parent'), 'textContent', pins.includes(session.parentId ?? '') ? 'Unpin site' : 'Pin site');
         const service = el('bookmark-service-pages'), defaults = entry() ? defaultBookmarkPages(entry()) : [];
         const serviceKey = JSON.stringify(defaults);
@@ -185,31 +202,71 @@ export function initializeBookmarkEditor(dialog, session, togglePin, open) {
         for (const button of service.querySelectorAll('button'))
             setProperty(button, 'disabled', !pinEnabled || session.failure === 'UNAVAILABLE');
     }
-    el('bookmark-label').addEventListener('input', () => { labelDirty = true; });
-    el('save-bookmark-label').addEventListener('click', () => {
-        if (labelBusy || !session.parentId)
+    async function savePinAction(button, work) {
+        if (pendingPinAction || session.busy || button.disabled)
             return;
-        labelBusy = true;
+        pendingPinAction = button;
+        setAttribute(button, 'aria-busy', 'true');
+        renderInlineFeedback(nameStatus, button === saveName ? 'Saving shortcut name…' : 'Saving pin order…');
         render();
-        void presentationCommand({ kind: 'PIN_LABEL', id: session.parentId, label: el('bookmark-label').value, before: labelBefore }).then(() => {
-            labelDirty = false;
-            labelBefore = presentationView()?.sync.labels[session.parentId] ?? null;
-            renderInlineFeedback(el('bookmark-label-status'), 'Shortcut name saved. Site access is unchanged.');
-        }).catch(() => { renderInlineFeedback(el('bookmark-label-status'), 'Name not saved. Your text is retained. If another window changed this shortcut, close and reopen this editor to compare before retrying.', 'error'); }).finally(() => { labelBusy = false; render(); });
+        try {
+            await work();
+        }
+        finally {
+            pendingPinAction = null;
+            setAttribute(button, 'aria-busy', null);
+            render();
+            if (dialog.open && document.activeElement === document.body)
+                (button.disabled ? shortcutName : button).focus();
+        }
+    }
+    shortcutName.addEventListener('input', () => {
+        labelDirty = true;
+        setAttribute(shortcutName, 'aria-invalid', null);
+        renderInlineFeedback(nameStatus, 'Unsaved shortcut name.');
     });
-    for (const direction of ['up', 'down'])
-        el(`pin-${direction}`).addEventListener('click', () => {
-            if (labelBusy)
-                return;
-            const before = [...pins], next = [...pins], i = next.indexOf(session.parentId), j = i + (direction === 'up' ? -1 : 1);
+    saveName.addEventListener('click', () => {
+        const id = session.parentId, label = shortcutName.value.trim();
+        if (!id)
+            return;
+        if (!label) {
+            setAttribute(shortcutName, 'aria-invalid', 'true');
+            renderInlineFeedback(nameStatus, 'Enter a shortcut name.', 'error');
+            shortcutName.focus();
+            return;
+        }
+        void savePinAction(saveName, async () => {
+            try {
+                await presentationCommand({ kind: 'PIN_LABEL', id, label, before: labelBefore });
+                labelBefore = presentationView()?.sync.labels[id] ?? null;
+                labelDirty = false;
+                setProperty(shortcutName, 'value', label);
+                renderInlineFeedback(nameStatus, 'Shortcut name saved. Site access is unchanged.');
+            }
+            catch {
+                renderInlineFeedback(nameStatus, 'Could not verify the saved name. Your text is here. Check for changes in another window before retrying.', 'error');
+            }
+        });
+    });
+    for (const direction of ['up', 'down']) {
+        const button = el(`pin-${direction}`);
+        button.addEventListener('click', () => {
+            const before = [...pins], next = [...pins], i = next.indexOf(session.parentId ?? ''), j = i + (direction === 'up' ? -1 : 1);
             if (i < 0 || j < 0 || j >= next.length)
                 return;
             [next[i], next[j]] = [next[j], next[i]];
-            labelBusy = true;
-            render();
-            void presentationCommand({ kind: 'PIN_ORDER', before, pins: next }).then(() => { pins = next; renderInlineFeedback(el('bookmark-label-status'), 'Pin order saved.'); })
-                .catch(() => { renderInlineFeedback(el('bookmark-label-status'), 'Pin order not saved. Another window may have changed it. Review the current order and retry.', 'error'); }).finally(() => { labelBusy = false; render(); });
+            void savePinAction(button, async () => {
+                try {
+                    await presentationCommand({ kind: 'PIN_ORDER', before, pins: next });
+                    pins = next;
+                    renderInlineFeedback(nameStatus, 'Pin order saved.');
+                }
+                catch {
+                    renderInlineFeedback(nameStatus, 'Could not verify the saved pin order. Review the order before retrying.', 'error');
+                }
+            });
         });
+    }
     parent.addEventListener('change', () => void select(parent.value));
     el('add-bookmark-page').addEventListener('click', () => {
         change([...session.draft, { id: crypto.randomUUID(), label: '', url: '' }]);

@@ -1,0 +1,127 @@
+# Start here to change the UI
+
+Find the label in the [UI map](ui-map.md). Each row gives the markup, variant,
+style and handler. In Firefox Inspector, select the element, look for its ID or
+`data-*` attribute, then check **Rules** and **Computed** for the declaration
+that won. Force `:hover` to investigate paint. Use Tab to see actual keyboard
+focus. Search source by ID and by visible text, for example
+`rg -n 'add-site|addSite|Add site' extension/src/ui`.
+
+## Where things live
+
+```text
+extension/
+  manifest.json                Firefox entry points and permissions
+  build.mjs                    HTML includes, stylesheet order, assets and bundles
+  src/ui/
+    app/                       shell, top navigation, route state and setup
+    main.ts                    page wiring, refresh, navigation and command dispatch
+    ui-text.ts                 {{key}} copy used by the shell and its includes
+    components/
+      controls.css             native buttons, fields, sizes, hover and focus
+      foundation.css           type, spacing, notices, actions, dialogs and tables
+      action-menu/             shared ellipsis, keyboard handling and placement
+      bookmarks/               shortcut editor and sync comparison dialogs
+      icon-picker/             selected icon and chooser
+    pages/
+      home/                    search, compass pins and pin chooser
+      sites/                   directory, editor, actions and batch review
+      vault/                   one protected review in either section
+      access/                  Greylist and Journey summaries and actions
+      settings/panels/         individual Settings tasks
+      popup/                   toolbar document, styles and shortcuts
+    theme/                     stored choice and theme application
+    destinations/              site data, editable drafts and receipts
+    presentation/              display preferences and bookmark client
+  src/{background,adapter}/    trusted Firefox messages and browser effects
+  src/content/                 passive Journey label on websites
+  preview/                     local gallery source, outside the shipped UI
+  tests/ui/                    source-owner regression tests
+themes/                        celestial, parchment, Oppenheimer and shared fonts
+packages/core/src/             policy, validation and commit rules
+```
+
+Files with matching stems usually work together. `.html` describes static
+structure, `.css` lays it out and `.ts` attaches events or builds repeated
+items. [Assembly and dependencies](ui-architecture.md) explains why Inspector
+reports `style.css` or `foundation.css` for several different source files.
+Edit source and rebuild tracked output.
+
+## Trace Add site from click to confirmation
+
+1. **Find the words.** [site-directory.html](../extension/src/ui/pages/sites/site-directory.html)
+   has `<button id="add-site" type="button">{{addSite}}</button>`.
+   Edit `uiText.addSite` in [ui-text.ts](../extension/src/ui/ui-text.ts).
+   Search for other consumers before changing a shared key. The dialog's
+   **Add to changes** is separate literal copy in
+   [site-editor.html](../extension/src/ui/pages/sites/site-editor.html).
+2. **Find the look.** There is no variant class here. The default `button`
+   in [controls.css](../extension/src/ui/components/controls.css) uses
+   `--accent`, `--on-accent` and `--accent-hover`. Its position beside the
+   filter belongs to `.sites-toolbar` in
+   [site-directory.css](../extension/src/ui/pages/sites/site-directory.css).
+3. **Find the action.** [sites-page.ts](../extension/src/ui/pages/sites/sites-page.ts)
+   binds the click once inside `initializeSites`. It calls `editor.begin()`.
+   [createSiteEditor](../extension/src/ui/pages/sites/site-editor.ts) owns
+   `begin`, `revealEditor` and `stage`. It checks availability, retains an
+   unfinished edit and uses `workflow.session.setDraft`. The native dialog
+   lifecycle belongs to [createSiteDialog](../extension/src/ui/pages/sites/site-dialog.ts).
+4. **Follow the save.** Submitting `#site-form` validates and stages the edit.
+   [Pending changes](../extension/src/ui/pages/sites/pending-changes.ts)
+   opens [review](../extension/src/ui/pages/sites/site-review.ts).
+   `#submit-destination-draft` calls [submit](../extension/src/ui/pages/sites/site-workflow.ts).
+   A permission addition goes through `options.propose` → [main.ts](../extension/src/ui/main.ts)
+   `send` → `browser.runtime.sendMessage` → Firefox adapter and Core.
+   `PROPOSE_POLICY` starts the protected workflow. [Vault](../extension/src/ui/pages/vault/vault.ts)
+   sends `CONFIRM_POLICY` only on a separate action. Keep the existing
+   [strict removal](whitelist-removal.md) and display-only paths separate.
+
+## Make a small edit
+
+| Goal | Change here | Verify the scope |
+| --- | --- | --- |
+| Change all ordinary buttons | Edit `button` in [controls.css](../extension/src/ui/components/controls.css). Use `--control-normal` in [foundation.css](../extension/src/ui/components/foundation.css) for the shared field and button minimum. | Compare Add site and Close with the popup. Small actions and specialized pins have their own sizes. |
+| Change one variant | The quiet `.text-button` shares a hover fill with `.secondary`. For a quiet-only change, separate that selector in the same file. Keep `.destructive` later for **Discard this edit**. | Compare Resume edit, Close and Discard at rest, hover and keyboard focus. This pass removed the action underline here. |
+| Change text or spacing on one page | [access.html](../extension/src/ui/pages/access/access.html) holds the new next step under the empty Greylist heading. [access.css](../extension/src/ui/pages/access/access.css) uses `--space-5` for `.access-grid` gaps. | Compare the empty and waiting states at desktop and 320 px. Vault's empty message and spacing should stay the same. |
+| Change one palette or face | In [Parchment](../themes/parchment/theme.css), this pass changed `--muted` to `#65563f` and `--control-border` to `#877152`. For one theme's type, set `--font-title` there using a bundled family. Shared faces live in [fonts.css](../themes/shared/fonts.css). | Switch themes with an unfinished edit. Compare muted copy, field borders, selected controls and popup. Run the contrast test. |
+| Change illustration | Follow the theme's `url()` to its [assets and credits](themes.md), e.g. `themes/parchment/assets/rose.svg`. Edit the [source artwork](screenshots/README.md#parchment-artwork) before export. | Check Home, zoom, reduced motion and pin focus. Review the asset inventory if filenames change. |
+
+### Add an ordinary control
+
+For a compact secondary action use a native button inside the feature's existing
+`.actions` group. This example gives the Diagnostics export button an explicit non-submit type.
+
+```html
+<button id="export-diagnostics" type="button" class="secondary size-small">{{exportJson}}</button>
+```
+
+Use the feature's `const element = within(root)` and bind once in its initializer,
+as [initializeDiagnosticsPanel](../extension/src/ui/pages/settings/panels/diagnostics.ts)
+does with `element('export-diagnostics').addEventListener('click', …)`.
+Give a new action a distinct ID and descriptive verb. Use `type="submit"` only
+for the form's submit action. Use [existing variants and states](ui-design.md)
+and the existing command path. Add a gallery example when introducing a pattern.
+
+## Run and inspect
+
+Use Node 24 and [install locked dependencies](../extension/README.md#build-and-load)
+once. From the repository root in PowerShell, run
+
+```powershell
+npm.cmd --prefix extension run build
+npm.cmd --prefix extension run preview:ui
+node --test extension/tests/ui/sites/site-directory.test.mjs extension/tests/ui/components/visual-contrast.test.mjs
+```
+
+Open the printed local URL in Firefox. In the [gallery](../extension/preview/README.md),
+choose **Sites and dialogs**, open Add site, type, switch theme and width, and
+try a failed draft save. Tab to actions and check Escape and focus return.
+Gallery-only edits need just the preview command.
+
+For real browser behavior use a disposable profile. At `about:debugging#/runtime/this-firefox`
+choose **Load Temporary Add-on**, select `extension/dist/manifest.json` and open
+a new tab. Rebuild, reload the add-on and reopen the page after source changes.
+Check the edited route, toolbar, 200% zoom and an adjacent route. The
+[native matrix](evidence/ui-overhaul/README.md) includes repeatable commands
+and matched images. Use the [verification tiers](development.md#verification-tiers)
+for changes spanning features. Keep the everyday profile and retained builds intact.

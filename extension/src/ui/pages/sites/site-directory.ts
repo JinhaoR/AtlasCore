@@ -46,7 +46,7 @@ export function createSiteDirectory(root: HTMLElement, options: SitesOptions, wo
     const next = 'category:' + key;
     chooseDirectory(next);
     queueMicrotask(() => {
-      if (directory === next && !root.hidden) element('sites-directory-title').focus({ preventScroll: true });
+      if (directory === next && !root.hidden) element('sites-directory-title').focus();
     });
   }
   setProperty(input('sites-search'), 'value', position.search); setProperty(element<HTMLSelectElement>('sites-filter'), 'value', position.filter);
@@ -68,10 +68,11 @@ export function createSiteDirectory(root: HTMLElement, options: SitesOptions, wo
     const outcomes = new Set(entry.hostnames.map(hostname => savedOutcomes.get(hostname)));
     return outcomes.size > 1 ? 'MIXED' : outcomes.has('DENY') ? 'BLACKLIST' : outcomes.has('ALLOW') ? 'WHITELIST' : 'GREYLIST';
   };
-  function renderSuggestions(matches: readonly DestinationEntry[], categories: ReturnType<typeof directoryCategories>, query: string, ready: boolean): void {
+  function renderSuggestions(matches: readonly DestinationEntry[], categories: ReturnType<typeof directoryCategories>,
+    query: string, ready: boolean, emptyMessage: string): void {
     const panel = element('sites-search-results');
     const matchingCategories = query ? categories.filter(c => query.toLowerCase().split(/\s+/).every(w => c.label.toLowerCase().includes(w))) : [];
-    const key = json([query, matches, matchingCategories, ready]);
+    const key = json([query, matches, matchingCategories, ready, emptyMessage]);
     if (key !== suggestionKey) {
       suggestionKey = key;
       const nodes: HTMLElement[] = [];
@@ -83,8 +84,17 @@ export function createSiteDirectory(root: HTMLElement, options: SitesOptions, wo
       };
       for (const category of matchingCategories) button(`${category.label} · ${category.count} sites`, () => { input('sites-search').value = ''; chooseCategory(category.key); remember(); }, node => categoryItem(node, category.key, category.label));
       for (const entry of matches.slice(0, 12)) button(siteResultCopy(entry.label, entry.hostname), () => openSite(destinationId(entry)), node => siteItem(node, destinationId(entry), entry.label));
-      if (matches.length) button(`View all ${matches.length} results`, () => chooseDirectory('all'));
-      else { const message = document.createElement('p'); message.className = 'note'; message.textContent = ready ? 'No matching sites. Add a site to prepare new access rules.' : 'Sites cannot be verified right now.'; nodes.push(message); }
+      if (matches.length) button(`View all ${matches.length} results`, () => {
+        chooseDirectory('all');
+        queueMicrotask(() => element('sites-directory-title').focus());
+      });
+      else if (!matchingCategories.length) {
+        const message = document.createElement('p');
+        message.className = 'empty-state';
+        message.setAttribute('role', 'status');
+        message.textContent = emptyMessage;
+        nodes.push(message);
+      }
       reconcileChildren(panel, nodes);
     }
     setProperty(panel, 'hidden', !searchFocused || !query);
@@ -107,11 +117,15 @@ export function createSiteDirectory(root: HTMLElement, options: SitesOptions, wo
     setProperty(element('sites-categories'), 'hidden', directory !== null);
     setProperty(element('sites-category-order-label'), 'hidden', directory !== null);
     setProperty(element('sites-list'), 'hidden', directory === null);
-    setAttribute(element('sites-categories-back'), 'aria-pressed', String(directory === null));
+    setAttribute(element('sites-categories-back'), 'aria-pressed', String(directory !== 'all'));
     setAttribute(element('sites-show-all'), 'aria-pressed', String(directory === 'all'));
     text('sites-directory-title', directory?.startsWith('category:') ? categories.find(c => c.key === directory!.slice(9))?.label ?? 'Category' : directory === 'all' ? 'All sites' : 'Categories');
-    renderSuggestions(matches, categories, query, ready);
     const phase = collectionPresentation(controller, all.length, options.attempted?.() === true || controller != null, display != null);
+    const emptyMessage = phase.message || (phase.phase === 'EMPTY'
+      ? 'No saved sites yet. Choose Add site to prepare your first change.'
+      : filter !== 'ALL' ? 'No sites match these filters. Choose All access or change your search.'
+      : 'No matching sites. Try another name, category or hostname.');
+    renderSuggestions(matches, categories, query, ready, emptyMessage);
     setProperty(root.dataset, 'phase', phase.phase); setProperty(element('sites-recovery'), 'hidden', phase.phase !== 'UNAVAILABLE');
     text('sites-status', phase.phase === 'READY' || phase.phase === 'EMPTY' ? `${all.length} sites` : phase.message);
     const marked = new Set(session?.value.draft?.changes.map(change => change.id));
@@ -119,31 +133,56 @@ export function createSiteDirectory(root: HTMLElement, options: SitesOptions, wo
     if (!restoredList && all.length && !root.hidden) {
       element('sites-list').scrollTop = position.scroll; restoredList = true;
     }
-    setProperty(element('sites-empty'), 'hidden', (directory === null ? categories.length : visible.length) !== 0 || phase.phase === 'LOADING' || phase.phase === 'UNAVAILABLE');
+    const empty = (directory === null ? categories : visible).length === 0;
+    setProperty(element('sites-empty'), 'hidden', !empty || !!phase.message);
+    if (empty && !phase.message) text('sites-empty',
+      directory?.startsWith('category:') && filter === 'ALL' && phase.phase !== 'EMPTY'
+        ? 'No sites remain in this category. Choose Categories or All sites.' : emptyMessage);
     return all;
   }
-  for (const id of ['sites-search', 'sites-filter']) element(id).addEventListener('input', () => { searchFocused = true; page.render(options.canEdit()); remember(); });
+  for (const id of ['sites-search', 'sites-filter']) element(id).addEventListener('input', () => {
+    searchFocused = id === 'sites-search';
+    page.render(options.canEdit());
+    remember();
+  });
   element('sites-search').addEventListener('focus', () => { searchFocused = true; page.render(options.canEdit()); });
   element('sites-categories-back').addEventListener('click', () => { chooseDirectory(null); });
   element('sites-show-all').addEventListener('click', () => { chooseDirectory('all'); });
+  function dismissSearch(): void {
+    searchFocused = false;
+    setProperty(element('sites-search-results'), 'hidden', true);
+    setAttribute(input('sites-search'), 'aria-expanded', 'false');
+  }
   const searchKey = (event: KeyboardEvent) => {
     const panel = element('sites-search-results');
-    if (event.key === 'Escape') { event.preventDefault(); searchFocused = false; panel.hidden = true; input('sites-search').focus(); searchFocused = false; panel.hidden = true; setAttribute(input('sites-search'), 'aria-expanded', 'false'); return; }
+    if (event.key === 'Escape' && !panel.hidden) {
+      event.preventDefault();
+      input('sites-search').focus();
+      dismissSearch();
+      return;
+    }
     if (panel.hidden || !['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return;
     const buttons = [...panel.querySelectorAll<HTMLButtonElement>('.directory-result:not(:disabled)')];
     if (!buttons.length) return;
     if (event.key === 'Enter' && document.activeElement === input('sites-search')) { event.preventDefault(); buttons[0]!.click(); return; }
     if (event.key !== 'Enter') {
-      event.preventDefault(); const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-      buttons[(index + (event.key === 'ArrowDown' ? 1 : buttons.length - 1)) % buttons.length]!.focus();
+      event.preventDefault();
+      const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      const next = event.key === 'ArrowDown' ? index + 1 : Math.max(0, index) - 1;
+      buttons[(next + buttons.length) % buttons.length]!.focus();
     }
   };
   input('sites-search').addEventListener('keydown', searchKey);
   element('sites-search-results').addEventListener('keydown', searchKey);
-  window.addEventListener('pointerdown', event => {
-    const target = event.target as Node;
-    if (!element('directory-actions').contains(target) && target !== input('sites-search') && !element('sites-search-results').contains(target)) { searchFocused = false; element('sites-search-results').hidden = true; setAttribute(input('sites-search'), 'aria-expanded', 'false'); }
-  });
+  // Both the action menu and the icon picker open outside the results.
+  // Keep the originating button visible until focus leaves this interaction.
+  function outside(event: Event): void {
+    const target = event.target;
+    if (!searchFocused || !(target instanceof Element) || target.closest(':popover-open')) return;
+    if (target !== input('sites-search') && !element('sites-search-results').contains(target)) dismissSearch();
+  }
+  window.addEventListener('pointerdown', outside);
+  window.addEventListener('focusin', outside);
   element('sites-list').addEventListener('scroll', remember, { passive: true });
   return { entries, render, chooseCategory, navigation, remember,
     directory: () => directory, search: () => input('sites-search').value,
@@ -153,6 +192,10 @@ export function createSiteDirectory(root: HTMLElement, options: SitesOptions, wo
       const row = [...element('sites-list').querySelectorAll<HTMLButtonElement>('.site-row')].find(r => r.dataset.destinationId === view.selection);
       (directory !== null && row ? row : input('sites-search')).focus({ preventScroll: true });
     },
-    clear: rows.clear,
+    clear() {
+      window.removeEventListener('pointerdown', outside);
+      window.removeEventListener('focusin', outside);
+      rows.clear();
+    },
   };
 }

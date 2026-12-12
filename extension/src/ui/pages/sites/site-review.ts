@@ -1,6 +1,6 @@
 import { createDraftProblem } from './draft-problem.js';
 import { isWhitelistRemoval, type AtlasSnapshot } from '@atlas/core';
-import { within, reconcileChildren, setProperty } from '../../dom.js';
+import { within, reconcileChildren, setAttribute, setProperty } from '../../dom.js';
 import { assessDraft, destinationChangeSummary, reconcileDraft, unstageDestination, validateDraftCandidate } from '../../destinations/destination-draft.js';
 import { renderDestinationChange } from '../../components/destination-change/destination-change.js';
 import { receiptOutcome } from '../../destinations/destination-workspace.js';
@@ -34,11 +34,9 @@ export function createSiteReview(root: HTMLElement, problemRoot: HTMLElement, op
     renderProblem();
     const { session, loadFailure, submitting, preferences, displayFailed, legacyFailed, displaying } = workflow;
     const draft = session?.value.draft, receipt = session?.value.receipt;
-    const frozen = activeReceipt();
     // Empty is a verified local presentation state, never a substitute for authority.
     const workspace = session?.loaded && !draft && (!receipt || ['DONE', 'KEPT'].includes(receipt.phase))
       && !session.unsaved && !session.failure && !session.conflict && !loadFailure ? 'empty' : 'work';
-    setProperty(element('destination-draft-panel').dataset, 'quiet', String(!!session?.loaded && !draft && !frozen && !session.unsaved && !session.failure && !session.conflict && !loadFailure));
     if (element('destination-draft-panel').dataset.workspace !== workspace) setProperty(element('destination-draft-panel').dataset, 'workspace', workspace);
     // No draft means no candidate to assess. Do not reconstruct every committed
     // destination on every Home/Settings tick just to discard that baseline.
@@ -68,7 +66,7 @@ export function createSiteReview(root: HTMLElement, problemRoot: HTMLElement, op
         if (!row) {
           const node = document.createElement('li'); node.className = 'draft-item'; node.dataset.destinationId = change.id;
           const content = document.createElement('div'), actions = document.createElement('div'); actions.className = 'actions';
-          const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'secondary compact'; edit.dataset.draftAction = 'EDIT';
+          const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'secondary size-small'; edit.dataset.draftAction = 'EDIT';
           edit.addEventListener('click', () => begin(change.id));
           const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Remove from draft'; remove.className = 'text-button destructive'; remove.dataset.draftAction = 'REMOVE';
           remove.addEventListener('click', () => { if (session?.value.draft) void session.setDraft(unstageDestination(session.value.draft, change.id)); });
@@ -114,7 +112,8 @@ export function createSiteReview(root: HTMLElement, problemRoot: HTMLElement, op
     const removal = !!state && !!assessment?.candidatePolicy && isWhitelistRemoval(state.policy, assessment.candidatePolicy);
     setProperty(element<HTMLButtonElement>('submit-destination-draft'), 'disabled', locked || !!session?.unsaved || !!session?.failure || !reviewOpen || !assessment?.candidatePolicy
       || !!assessment.stale.length || !!draft?.editor || !draft?.changes.length || assessment.policyChanged && !removal && state?.vaultState.pendingProposal != null || preferences.pending !== null);
-    text('submit-destination-draft', removal ? 'Apply removal' : assessment?.policyChanged ? 'Send to Vault' : 'Save details');
+    setAttribute(element('submit-destination-draft'), 'aria-busy', String(submitting));
+    text('submit-destination-draft', submitting ? 'Saving…' : removal ? 'Apply removal' : assessment?.policyChanged ? 'Send to Vault' : 'Save details');
     text('draft-submit-help', activeReceipt() ? 'Review the waiting change in Vault before editing.'
       : state?.vaultState.pendingProposal && !removal ? 'Finish or cancel the change already in Vault first.'
       : session?.unsaved || session?.failure ? 'Retry saving your edits before continuing.'

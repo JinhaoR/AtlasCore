@@ -1,93 +1,100 @@
-# Where to edit the Firefox UI
+# Firefox UI architecture
 
-Start in [extension/src/ui](../extension/src/ui). Look under the page where the element appears. A feature's HTML contains its fixed markup, its TypeScript creates dynamic children and handles events, and its CSS owns layout, interaction states and responsive rules. For example, the directory creates each site row in [site-row.ts](../extension/src/ui/pages/sites/site-row.ts) and styles it in the adjoining [site-row.css](../extension/src/ui/pages/sites/site-row.css).
+For a small change, start with the [editing guide](ui-editing.md) and
+[UI map](ui-map.md). The [design guide](ui-design.md) defines control roles.
+This page explains how the pieces fit together and who owns state.
 
-## Application map
+## Entry points
 
-```text
-extension/src/ui/
-  main.ts                   connects pages, routes, commands and the visible-page refresh
-  app/                      shell, top navigation, setup, history and refresh lifecycle
-  pages/
-    home/                   Home composition, search, compass and pin chooser
-    sites/                  directory, categories, rows, details, editor and batch review
-    access/                 Greylist and Journeys
-    settings/               section navigation and individual panels
-    vault/                  the single review of a frozen change, mounted in Sites or Settings
-    popup/                  read-only Firefox toolbar popup
-  components/               native control foundation and shared visible components
-  destinations/             site catalog, address input, draft, metadata and workspace
-  presentation/             category layout, bookmarks, pins and their existing storage clients
-  theme/                    preference, legacy value handling and theme application
-  assets/                   packaged extension marks
-  startup.ts                first-paint route
-  theme-startup.ts          first-paint theme
-  ui-text.ts                static interface strings inserted at build time
-```
+The [Firefox manifest](../extension/manifest.json) targets Firefox 140+ with
+Manifest V2. Sources start at [extension/src](../extension/src). Runtime paths start at `extension/dist/`.
 
-[main.ts](../extension/src/ui/main.ts) mounts page owners, routes a command to the adapter and distributes its acknowledged view. One refresh loop drives the visible page. Each owner receives its root and holds its own fixed controls, rendered rows, or dialog state. Cross-page links pass actions or explicit mounting points. The existing destination workspace owns saved drafts. The Firefox bookmark owner serializes bookmark operations. Core still evaluates access, deadlines and confirmation. See the [rendering contract](ui-stability.md) and [directory editing contract](destination-polish.md).
+| Firefox surface | Entry → runtime file | Responsibility |
+| --- | --- | --- |
+| New tab, homepage, options in a tab and control-page shortcuts | `ui/app/shell.html` → `ui/index.html`, `ui/main.ts` → `ui/main.js` | One document for Home, All sites, Greylist & Journeys, Settings and Vault. `ui/startup.ts` selects the initial route. `ui/app/setup.*` is conditional on UNINITIALIZED. Fresh curated profiles already have policy. |
+| Toolbar | `ui/pages/popup/popup.{html,css,ts}` → `ui/popup.*` | Read current status, then open a known destination in the control page. No editor or policy writes. Firefox measures its initial width from content. |
+| Top-level HTTP(S) document | `content/journey-indicator.ts` → `journey-indicator.js` | Passive, expiring label and clock. No interactive authority. |
+| Persistent background | `background/main.ts` → `background.js` | Browser listeners, trusted message dispatch, controller, storage and effects. |
 
-## Component map
+There is no Firefox sidebar. The historical `#atlas-sidebar` ID names the top
+navigation. Directory menus are extension-page popovers. Controls for a
+specific blocked tab enter the same access page through `?view=access&tab=…`.
 
-Paths below are relative to `extension/src/ui/`. Within an owner folder, names with several suffixes refer to files with the same basename. The test column names files under [extension/tests/ui](../extension/tests/ui) or an existing native Firefox scenario.
+## Dependency direction and updates
 
-| What you see | Markup and behavior | Styles | Where to verify |
-| --- | --- | --- | --- |
-| Top navigation, brand and pending dots | [app/top-navigation.html](../extension/src/ui/app/top-navigation.html) and [TypeScript](../extension/src/ui/app/top-navigation.ts). `main.ts` owns the route | `app/top-navigation.css` | `app/startup-shell`, native Sites and Settings |
-| Skip link, page frame and global feedback | `app/shell.html` and `main.ts`. `components/feedback.ts` presents command outcomes | `app/shell.css` for layout, page heading type and breakpoints, plus `components/foundation.css` for feedback | `app/viewport-scroll`, `app/ui-reliability`, `app/visual-polish` |
-| First-run form and preset preview | [app/setup.html](../extension/src/ui/app/setup.html) and [TypeScript](../extension/src/ui/app/setup.ts) | `app/setup.css`, foundation | startup and curated-upgrade tests |
-| Home title and collection status | [pages/home/home.html](../extension/src/ui/pages/home/home.html) and [TypeScript](../extension/src/ui/pages/home/home.ts) | `pages/home/home.css` | `home/home-model`, `app/ui-stability` |
-| Home search and suggestions | [pages/home/search.html](../extension/src/ui/pages/home/search.html) and [TypeScript](../extension/src/ui/pages/home/search.ts) open sites through the ordinary navigation gate | `pages/home/search.css` owns the Home field. `components/search-results.ts` and its CSS own the site label, hostname and option treatment shared with directory search. | `home/home-organization`, native Home |
-| Compass, pins and chooser | [pages/home/compass.html](../extension/src/ui/pages/home/compass.html) and [TypeScript](../extension/src/ui/pages/home/compass.ts), `compass-motion.ts`, `pin-chooser.html/.ts` | adjoining `compass.css` and `pin-chooser.css` | `home/compass-motion`, `home/pin-status`, native compass scroll |
-| Website marks and Atlas icons | `components/site-mark/site-mark.ts` owns the observed images and cache lifecycle. [components/icon/icon.html](../extension/src/ui/components/icon/icon.html) and [TypeScript](../extension/src/ui/components/icon/icon.ts) own the sprite and SVG builder | adjoining `site-mark.css` and `icon.css` | `components/website-icons`, `components/website-icon-cache` |
-| Categories, All Sites hierarchy and directory search | [pages/sites/site-directory.html](../extension/src/ui/pages/sites/site-directory.html) and [TypeScript](../extension/src/ui/pages/sites/site-directory.ts), `directory-model.ts`. `category-grid.ts` builds category tiles, `category-organization.ts` handles layout, ordering and icons | `site-directory.css`, `category-grid.css`, shared search results | `sites/site-directory`, `sites/category-grid`, native Sites |
-| Openable site row | `pages/sites/site-row.ts` builds the open and menu targets. `site-directory.ts` supplies the actions | `pages/sites/site-row.css` | `sites/site-directory`, `app/management-navigation`, native Sites |
-| Site and category menus | [pages/sites/site-actions.html](../extension/src/ui/pages/sites/site-actions.html) and [TypeScript](../extension/src/ui/pages/sites/site-actions.ts) own available commands. `components/action-menu/action-menu.ts` owns invocation, keyboard movement, dismissal and focus return | `components/action-menu/action-menu.css` | native Sites keyboard and context-menu workflow |
-| Site details and Add/Edit Site | [pages/sites/site-dialog.html](../extension/src/ui/pages/sites/site-dialog.html) and [TypeScript](../extension/src/ui/pages/sites/site-dialog.ts) handle the native dialog. `site-details.html/.ts` and `site-editor.html/.ts` own their contents. `site-editor-fields.ts` binds native fields and validation | `site-details.css`, `site-editor.css`, foundation | `sites/editor-navigation`, `sites/subdomain-editor`, `sites/editor-persistence` |
-| Resume edit, pending count and review | [pages/sites/pending-changes.html](../extension/src/ui/pages/sites/pending-changes.html) and [TypeScript](../extension/src/ui/pages/sites/pending-changes.ts), `site-review.html/.ts`. `site-workflow.ts` coordinates the existing workspace | `pending-changes.css`, `site-review.css` | `sites/destination-batch`, native three-site workflow |
-| Draft recovery | [pages/sites/draft-problem.html](../extension/src/ui/pages/sites/draft-problem.html) and [TypeScript](../extension/src/ui/pages/sites/draft-problem.ts). `site-workflow.ts` owns the retry operations | adjoining `draft-problem.css`, foundation feedback and actions | `sites/editor-persistence`, `app/ui-reliability` |
-| Change comparison in Review and Vault | `components/destination-change/destination-change.ts` builds site comparisons. `pages/vault/vault.html` and `vault.ts` own the timing comparison. | `destination-change.css` owns the site summary. The shared `change-comparison` table in `components/foundation.css` also styles the timing table in Vault. | `app/management-navigation`, `sites/destination-batch` |
-| Waiting in Vault and confirmation | [pages/vault/vault.html](../extension/src/ui/pages/vault/vault.html) and [TypeScript](../extension/src/ui/pages/vault/vault.ts) render the same element in either host. `vault-presentation.ts` formats the existing review | `pages/vault/vault.css` | `app/ui-stability`, `sites/destination-batch`, native Settings and Sites |
-| Greylist and Journey rows | [pages/access/access.html](../extension/src/ui/pages/access/access.html) and [TypeScript](../extension/src/ui/pages/access/access.ts). `home-access.ts` projects the current adapter view | `pages/access/access.css` | `access/greylist-journeys`, native Greylist controls |
-| Settings sidebar and section headings | `pages/settings/settings.html`, `settings-navigation.html/.ts`. `settings-page.ts` connects the panels | `pages/settings/settings.css` | `app/management-navigation`, native Settings |
-| Waiting times | [pages/settings/panels/waiting-times.html](../extension/src/ui/pages/settings/panels/waiting-times.html) and [TypeScript](../extension/src/ui/pages/settings/panels/waiting-times.ts) and `pages/settings/settings-model.ts` | `components/foundation.css` owns fields. `panels/waiting-times.css` lays out each duration and its unit. | `settings/settings-model`, native Settings |
-| Appearance | `pages/settings/panels/appearance.html`. `theme/theme.ts` applies preferences to the control page and popup | `components/foundation.css` owns the field. The selected theme supplies its palette. | `components/themes`, native Settings |
-| Bookmarks and shortcuts | `pages/settings/panels/bookmarks-shortcuts.html` and `settings-page.ts` own the Settings shortcut opener. It uses the same editor session as the Home pin chooser. [components/bookmarks/bookmark-editor.html](../extension/src/ui/components/bookmarks/bookmark-editor.html) and [TypeScript](../extension/src/ui/components/bookmarks/bookmark-editor.ts) and `bookmark-sync.html/.ts` own the dialogs and their commands. | adjoining `bookmark-editor.css` and `bookmark-sync.css` | `home/home-bookmarks`, `extension/tests/bookmark-sync.test.mjs`, native bookmark workflow |
-| Category icon picker | `components/icon-picker/icon-picker.ts` creates and controls the keyboard grid | `components/icon-picker/icon-picker.css` | `components/category-icons`, native Sites |
-| Built-in block list, troubleshooting and diagnostics | `pages/settings/panels/{managed-blocking,troubleshooting,diagnostics}.html/.ts` | Settings panels. `panels/diagnostics.css` owns the event table | `settings/diagnostics-panel`, `settings/preset-coverage`, native Settings |
-| Toolbar popup | [pages/popup/popup.html](../extension/src/ui/pages/popup/popup.html) and [TypeScript](../extension/src/ui/pages/popup/popup.ts) read status and delegates navigation | `pages/popup/popup.css`, foundation | `extension/tests/toolbar.test.mjs`, native toolbar |
-| Journey indicator on a website | [content/journey-indicator.ts](../extension/src/content/journey-indicator.ts) owns the passive indicator, its shadow DOM and its isolated styling | Inline in that same content script | Journey display tests |
+- [main.ts](../extension/src/ui/main.ts) composes page owners with callbacks.
+  `navigate`, `app/navigation-state.ts` and `app/viewport-scroll.ts` keep the
+  route, section, directory, selection, scroll and focus in history or the tab's
+  session. The same Vault DOM moves to the originating section. Never copy a
+  form just to change its position.
+- `pages/` owns local markup, language, layout and event binding. Reusable
+  `components/` take nodes, data and callbacks. They can depend on `dom.ts`
+  and the presentation services they edit. They do not import page controllers.
+  Static controls bind by ID or data attribute. Generated rows bind actions when
+  created. Classes style the face. A style change should keep the handler intact.
+- The [visible-page refresh loop](ui-stability.md) calls the application owner.
+  Pages project the last acknowledged view. Update keyed children and changed
+  properties in place. Keep dirty values and selection. Check request identity
+  before publishing late replies, and release observers and listeners on close.
+  A countdown uses supplied deadlines for display. It cannot move a deadline.
+- `destinations/` owns draft data and revisioned workspace saves. Site code
+  separates an editable draft from a frozen proposal receipt. `presentation/`
+  handles display records. `theme/` handles the local theme ID. The
+  [bookmark owner](everyday-controls.md) serializes participating writes and
+  external sync. An icon, pin, cached list or failed save grants nothing.
+- Feature command → `main.ts` / `send` → Firefox messaging → [adapter](firefox-adapter.md)
+  → [pure Core](architecture.md) → required repository commit → published
+  view and browser effects. Keep direct status/diagnostic reads narrowly scoped.
+  Launchers use `OPEN_DESTINATION` and the ordinary navigation gate. Only
+  acknowledged state can represent a successful save. Preserve explicit
+  confirmation and [reconciliation](firefox-storage-reliability.md) for unknown outcomes.
 
-## Common edits
+## Assembly and cascade
 
-| Change | Edit here |
-| --- | --- |
-| Site row hover background | [site-row.css](../extension/src/ui/pages/sites/site-row.css), the hover/focus-visible rule. Each theme can supply `--site-row-hover-weight`. |
-| Make the Add Site form's primary button smaller | Change `size-large` on `#propose-site` in [site-editor.html](../extension/src/ui/pages/sites/site-editor.html). The directory's Add Site opener lives in `site-directory.html`. |
-| Settings sidebar active state | The `[aria-current="page"]` rule in [settings.css](../extension/src/ui/pages/settings/settings.css). |
-| Category icon picker border | The popover border in [icon-picker.css](../extension/src/ui/components/icon-picker/icon-picker.css). |
-| Contextual menu spacing | Panel padding and item spacing in [action-menu.css](../extension/src/ui/components/action-menu/action-menu.css). |
-| Parchment background | [Parchment theme.css](../themes/parchment/theme.css) and `themes/parchment/assets/`. The [background guide](../themes/README.md) specifies `workspace.webp` and `home.webp`. |
-| Celestial background | [Celestial theme.css](../themes/celestial/theme.css) and `themes/celestial/assets/`, using the same two export names. |
-| Oppenheimer orbital and background | [Home composition](../themes/Oppenheimer/home.css) places the shared shortcut grid beside the camera on desktop and above it on narrow screens. [Home behavior](../themes/Oppenheimer/home.js) frames and mounts the player. [Appearance](../themes/Oppenheimer/appearance.js) saves its settings, and [theme.css](../themes/Oppenheimer/theme.css) owns the navy background and edge tracks. |
-| Vault waiting state | [vault.ts](../extension/src/ui/pages/vault/vault.ts) chooses the visible status. [vault.html](../extension/src/ui/pages/vault/vault.html) and [vault.css](../extension/src/ui/pages/vault/vault.css) own its structure and appearance. |
-| Settings section heading type | The `.settings-card > summary, #settings #vault-heading` rule in [settings.css](../extension/src/ui/pages/settings/settings.css). |
+[build.mjs](../extension/build.mjs) expands relative HTML includes in the
+shell and escapes `{{key}}` from `ui/ui-text.ts`. It bundles the TypeScript entry
+points with esbuild. The separate popup HTML is copied literally. Both pages
+load in this order.
 
-## Shared conventions
+1. `theme-startup.js` applies a closed theme ID before paint. `fonts.css` loads
+   the local faces from `themes/shared/`.
+2. `ui/foundation.css` combines `components/foundation.css` (defaults, layout
+   patterns, notices and dialogs) then `components/controls.css` (native elements,
+   variants, keyboard and pointer states).
+3. `themes/{celestial,parchment,oppenheimer}.css` supply semantic properties
+   for the selected root. The [theme contract](themes.md) maps artwork, fonts,
+   preference failures and registry IDs.
+4. `style.css` follows the explicit `styles` list in the build. Shell and feature
+   styles own placement and specialized faces. Shared pickers and menus own
+   their final states. Oppenheimer's scoped Home composition comes last with
+   its own local player. The toolbar loads only `popup.css` at this step.
 
-Review and Vault own their action markup and handlers. The `workflow-footer` class in `components/foundation.css` owns the divider, spacing and narrow wrapping. The `workflow-title` class in `app/shell.css` sizes their standalone headings.
+Within these author styles, specificity precedes source order. Keep the
+default button fill in `:where()` so a specialized face can replace it.
+A page should change its own layout without redefining all buttons.
+Use the Inspector's matched rules to remove a conflicting declaration at its
+owner. Shared `!important` rules preserve hidden content and reduced motion
+against more specific layout or transition rules. See
+[MDN on the cascade](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_cascade/Cascade).
 
-Use the native element and the existing [foundation stylesheet](../extension/src/ui/components/foundation.css) for buttons, fields, labels, checkboxes, dialog geometry, disclosures, dividers, feedback, focus and disabled states. Buttons default to primary. `secondary`, `text-button` and `destructive` express consequence. `size-small`, the normal default and `size-large` give 32, 40 and 44 px controls. Dialog widths are 360, 760 and 850 px. Duration inputs combine an ordinary numeric field with a unit select. The canonical spacing steps are 4, 8, 12, 16, 24 and 32 px. Status with an operation outcome uses [feedback.ts](../extension/src/ui/components/feedback.ts). The directory's pending actions, a Vault deadline and a transient failure each retain their own meaning and accessible labels.
+## Isolation and packaging
 
-The [shell](../extension/src/ui/app/shell.html) includes static fragments from these owners. The [build](../extension/build.mjs) expands relative includes, substitutes escaped interface strings and concatenates the explicitly listed owner styles. Firefox receives a complete HTML document and the existing stylesheet URLs before first paint. If you add an owner stylesheet, add it to the build list. Edit existing controls in their feature folder. Run the [development build and relevant tests](development.md#verification-tiers) to regenerate `extension/dist/`.
+The indicator resets its host with inline important declarations and places
+styles inside an open shadow root. It ignores pointer input. Its selectors
+stay inside the shadow tree and ordinary page selectors cannot reach its
+children. Website code can alter or remove that DOM. It is never a trusted
+input. No application CSS is injected into the site.
 
-## What changed in the ownership pass
+Follow the [extension CSP](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Content_Security_Policy)
+and the stricter local manifest. Use packaged scripts and listeners. Avoid
+inline handlers, dynamic code evaluation and remote scripts. Keep website
+markup out of the extension document.
 
-| Former source | Previous size | Current editing surface |
-| --- | ---: | --- |
-| `sites.ts` | 956 lines | The 153-line `sites-page.ts` connects the directory, dialog, editor, review and workflow. The openable row has 47 lines of TypeScript and 55 lines of CSS. |
-| `main.ts` | 707 lines | The 320-line coordinator mounts pages and owns routing, refresh, command replies and focus across pages. |
-| `assets/index.html` | 331 lines | A 40-line shell includes fixed markup from owners beside the corresponding TypeScript. |
-| `assets/style.css` | 786 lines | The build joins 28 owner stylesheets into the existing runtime URL. The native control foundation is also shared with the popup. |
-
-Firefox comparisons covered four screens at three window sizes in Parchment and Celestial. The [Add Site comparison](screenshots/ui-ownership-form.png) shows the shared form label weight and spacing. The [bookmark dialog comparison](screenshots/ui-ownership.png) shows its narrower footer. At a 520 px viewport the footer's scroll width went from 494 to 486 px, matching its 486 px container. The sampled popup styles matched the baseline.
+Edit source, then build tracked `extension/dist/`. Development maps and compiled
+test modules under `lib/` stay out of the runtime inventory. The
+[preview](../extension/preview/README.md) consumes build output in a separate
+step under `.tools/`. Its fixtures and browser probes are outside the shipped
+entries. The build verifies managed data and file references.
+[Release tooling](firefox-private-release.md) separately checks the closed
+versioned inventory and reviewer sources. A change to runtime filenames or
+assets requires reviewing both lists. Never use retained releases for build output.

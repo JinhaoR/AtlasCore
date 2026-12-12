@@ -17,7 +17,7 @@
 </head>
 <body data-section="home" data-mode="control" data-page="home">
   <script src="startup.js"></script>
-  <a class="skip-link" href="#main-content">Skip to content</a>
+  <a id="skip-to-content" class="skip-link" href="#main-content">Skip to content</a>
     <svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M3 20V5h7l2 3h9v12z"/></symbol>
     <symbol id="icon-vault" viewBox="0 0 24 24"><path d="M3 8h18v13H3zM2 8l2-5h16l2 5M10 8v5h4V8"/></symbol>
@@ -31,7 +31,6 @@
     <symbol id="icon-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M5 10v11h5v-7h4v7h5V10"/></symbol>
     <symbol id="icon-settings" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16M8 4v6M16 14v6"/></symbol>
     <symbol id="icon-sites" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 9v11M12 13h5M12 16h3"/></symbol>
-    <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
     <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
     <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol>
     <symbol id="icon-pin" viewBox="0 0 24 24"><path d="m14 3 7 7-4 1-4 5-2-2-5 5m5-5-3-3 5-4z"/></symbol>
@@ -59,21 +58,18 @@
         <a id="brand-home" class="brand" href="?view=control" aria-label="Atlas home" title="Atlas home"><img src="atlas.svg" width="36" height="36" alt=""><span class="brand-name">Atlas</span></a>
       </div>
       <nav aria-label="Atlas" class="sidebar-nav">
-        <button id="show-home" type="button" aria-label="Home" title="Home" aria-pressed="true" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#icon-home"/></svg><span class="nav-label">Home</span></button>
-        <button id="show-sites" type="button" aria-label="All sites" title="All sites" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-sites"/></svg><span class="nav-label">All sites</span><span id="sites-nav-status" class="nav-dot" hidden aria-hidden="true"></span></button>
-        <button id="show-access" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg><span class="nav-label">Greylist &amp; Journeys</span></button>
-        <button id="show-settings" type="button" aria-label="Settings" title="Settings" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><span class="nav-label">Settings</span><span id="settings-nav-status" class="nav-dot" hidden aria-hidden="true"></span></button>
+        <button id="show-home" type="button" aria-label="Home" title="Home" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#icon-home"/></svg><span class="nav-label">Home</span></button>
+        <button id="show-sites" type="button" aria-label="All sites" title="All sites"><svg class="icon" aria-hidden="true"><use href="#icon-sites"/></svg><span class="nav-label">All sites</span><span id="sites-nav-status" class="nav-dot" hidden aria-hidden="true"></span></button>
+        <button id="show-access" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg><span class="nav-label">Greylist &amp; Journeys</span></button>
+        <button id="show-settings" type="button" aria-label="Settings" title="Settings"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><span class="nav-label">Settings</span><span id="settings-nav-status" class="nav-dot" hidden aria-hidden="true"></span></button>
       </nav>
     </header>
 
     <main id="main-content" tabindex="-1">
-      <header class="page-header">
-        <div class="intro"><p id="page-eyebrow" class="eyebrow">YOUR INTERNET, WITH INTENTION</p><h1 id="page-title">Atlas</h1><p id="page-description">A place for the things you choose.</p></div>
-      </header>
       <p id="feedback" class="feedback" role="status" hidden></p>
       <p id="startup-warning" class="feedback" role="alert" hidden></p>
-            <section id="setup" class="card" hidden>
-        <p class="eyebrow">WELCOME TO ATLAS</p><h2>Choose your first sites</h2>
+            <section id="setup" class="card" aria-labelledby="setup-title" hidden>
+        <p class="eyebrow">WELCOME TO ATLAS</p><h1 id="setup-title" class="workflow-title">Choose your first sites</h1>
         <p>Start with these curated sites. You can add exact hostnames before saving your initial policy.</p>
         <form id="setup-form">
           <label class="checkbox-label"><input id="use-defaults" type="checkbox" checked> Include the curated Atlas Allowed sites</label>
@@ -82,7 +78,7 @@
             <div class="columns"><label>Additional allowed hostnames<textarea id="whitelist" placeholder="Your institution&#39;s Canvas hostname" rows="4" spellcheck="false"></textarea></label><label>Blocked sites<textarea id="blacklist" placeholder="Sites to block" rows="4" spellcheck="false"></textarea></label></div>
           </details>
           <button id="save-setup" type="submit">Save my initial policy</button>
-          <p class="note">This setup is available once. Later additions use Vault; Allowed sites removals apply after review without waiting.</p>
+          <p class="note">Setup runs once. Later additions use Vault. You can remove allowed sites after review without waiting.</p>
         </form>
       </section>
 
@@ -92,7 +88,7 @@
           <div class="home-intro"><img src="atlas.svg" width="64" height="64" alt=""><h1>Atlas</h1></div>
           <form id="search-form" role="search"><label for="destination-search" class="sr-only">Search your sites</label>
             <div class="search-field"><svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg><input id="destination-search" type="search" placeholder="Search your sites…" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="search-results" aria-expanded="false"></div>
-            <div id="home-search-panel" class="search-dropdown" hidden><div id="search-results" role="listbox" aria-label="Matching sites" hidden></div><p id="search-empty" class="note" role="status" hidden>No matching sites. Try another name or hostname.</p></div>
+            <div id="home-search-panel" class="search-dropdown" hidden><div id="search-results" role="listbox" aria-label="Matching sites" hidden></div><p id="search-empty" class="empty-state" role="status" hidden>No matching sites. Try another name or hostname.</p></div>
           </form>
 
           <div class="home-launchers">
@@ -105,34 +101,41 @@
               <g class="compass-rose" fill="currentColor"><path d="m300 230 13 57 57 13-57 13-13 57-13-57-57-13 57-13z"/><path class="compass-secondary" d="m254 254 46 34 46-34-34 46 34 46-46-34-46 34 34-46z"/><circle cx="300" cy="300" r="5"/></g>
             </svg><button id="compass-handle" type="button" aria-label="Drag to rotate pinned sites" title="Drag to rotate; all pins also work without dragging"></button><div id="pinned-primary"></div></div>
               </div>
-              <p id="pinned-empty" class="note" hidden>Your compass is ready. Open All Sites, choose a site, then select Pin to Home.</p>
+              <p id="pinned-empty" class="note" hidden>In All sites, open the ⋯ menu beside a site and choose Pin to Home.</p>
               <p id="bookmark-warning" class="note" role="status" hidden>Pinned pages cannot be verified. Other sites and policy are unchanged. <button id="retry-bookmarks" type="button" class="text-button">Retry loading pins</button></p>
             </section>
 
           </div>
           <p id="bookmark-sync-warning" class="note" hidden><span id="bookmark-sync-warning-text"></span> <button id="open-bookmark-sync" class="text-button" type="button">Review bookmark sync</button></p><p id="home-layout-warning" class="note" role="status" hidden></p>
-          <p id="empty-destinations" class="note" hidden>Your verified site list is empty. Add sites through Sites &amp; Access and Vault.</p>
+          <p id="empty-destinations" class="note" hidden>No allowed sites yet. In All sites, choose Add site to prepare a change.</p>
 
         </section>
         <div id="orbital-center"></div>
       </div>
 
-            <section id="access-section" hidden aria-labelledby="access-title">
-        <header class="directory-intro"><h1 id="access-title" tabindex="-1">Greylist &amp; Journeys</h1></header>
-        <div class="access-grid"><section id="temporary-section" class="access-box" aria-labelledby="temporary-title">
-            <h2 id="temporary-title" tabindex="-1">Greylist <span id="temporary-count" class="access-count"></span></h2>
-            <div class="access-rows" role="region" aria-label="Greylist requests and temporary access" tabindex="0">
-            <ul id="pending-access-list" class="temporary-list"></ul>
-            <p id="temporary-empty" class="note" hidden>No requests or temporary access.</p>
-            <p id="temporary-unavailable" class="note inline-feedback" data-tone="unavailable" hidden>Current access cannot be verified right now.</p>
-            </div>
-          </section>
-          <section id="home-journeys-section" class="access-box" aria-labelledby="home-journeys-title">
-            <h2 id="home-journeys-title">Journeys <span id="home-journeys-count" class="access-count"></span></h2>
-            <div class="access-rows" role="region" aria-label="Active Journeys" tabindex="0"><ul id="other-journeys" class="temporary-list"></ul><p id="journeys-empty" class="note" hidden>No Journeys are active.</p><p id="journeys-unavailable" class="note inline-feedback" data-tone="unavailable" hidden>Current Journeys cannot be verified right now.</p></div>
-          </section>
-          </div>
-      </section>
+      <section id="access-section" hidden aria-labelledby="access-title">
+  <header class="directory-intro"><h1 id="access-title" tabindex="-1">Greylist &amp; Journeys</h1></header>
+  <div class="access-grid">
+    <section id="temporary-section" class="access-box" aria-labelledby="temporary-title">
+      <h2 id="temporary-title" tabindex="-1">Greylist <span id="temporary-count" class="access-count"></span></h2>
+      <ul id="pending-access-list" class="temporary-list"></ul>
+      <p id="temporary-empty" class="empty-state" hidden>
+        <strong>No requests or temporary access.</strong>
+        Open a Greylisted site to request access. Return here after the wait to confirm.
+      </p>
+      <p id="temporary-unavailable" class="note inline-feedback" data-tone="unavailable" role="status" hidden>Access could not be verified. Open Troubleshooting in Settings.</p>
+    </section>
+    <section id="home-journeys-section" class="access-box" aria-labelledby="home-journeys-title">
+      <h2 id="home-journeys-title" tabindex="-1">Journeys <span id="home-journeys-count" class="access-count"></span></h2>
+      <ul id="other-journeys" class="temporary-list"></ul>
+      <p id="journeys-empty" class="empty-state" hidden>
+        <strong>No Journeys are active.</strong>
+        When a Whitelisted site takes you through another site, you can follow or end the Journey here.
+      </p>
+      <p id="journeys-unavailable" class="note inline-feedback" data-tone="unavailable" role="status" hidden>Journeys could not be verified. Open Troubleshooting in Settings.</p>
+    </section>
+  </div>
+</section>
 
       <section id="sites-section" hidden aria-label="Sites and access" data-view="browse">
   <div id="sites-workspace">
@@ -140,9 +143,9 @@
   <h3 id="draft-problem-title"></h3>
   <p id="draft-problem-copy"></p>
   <div class="actions">
-    <button id="retry-destination-draft" class="secondary compact" type="button" hidden>Retry saving edits</button>
+    <button id="retry-destination-draft" class="secondary size-small" type="button" hidden>Retry saving edits</button>
     <button id="discard-damaged-draft" class="text-button destructive" type="button" hidden>Discard damaged local draft data</button>
-    <button id="reload-shared-draft" class="secondary compact" type="button" hidden>Load newer edits</button>
+    <button id="reload-shared-draft" class="secondary size-small" type="button" hidden>Load newer edits</button>
   </div>
   <details class="technical-review">
     <summary>Technical details</summary>
@@ -157,7 +160,7 @@
     <label class="sr-only" for="sites-search">Search your sites</label>
     <div class="sites-search-anchor">
       <input id="sites-search" type="search" placeholder="Search names, categories or hosts…" autocomplete="off" aria-controls="sites-search-results" aria-expanded="false">
-      <div id="sites-search-results" class="search-dropdown" hidden aria-label="Search suggestions"></div>
+      <div id="sites-search-results" role="group" class="search-dropdown" hidden aria-label="Search suggestions"></div>
     </div>
     <label class="sr-only" for="sites-filter">Filter access</label>
     <select id="sites-filter">
@@ -173,10 +176,10 @@
   <span id="sites-pending" hidden><button id="sites-review-pending" class="text-button" type="button">View Vault change</button></span></div><button id="sites-recovery" class="text-button" hidden>Troubleshooting</button>
 
   <div class="directory-navigation" role="group" aria-label="Browse sites">
-    <button id="sites-categories-back" type="button" class="text-button">Categories</button>
-    <button id="sites-show-all" type="button" class="text-button">All sites</button>
+    <button id="sites-categories-back" type="button">Categories</button>
+    <button id="sites-show-all" type="button">All sites</button>
   </div>
-  <div class="directory-breadcrumb">
+  <div class="section-heading directory-breadcrumb">
     <h2 id="sites-directory-title" tabindex="-1">Categories</h2>
     <label id="sites-category-order-label">
       <span class="sr-only">Category order</span>
@@ -190,17 +193,17 @@
   <p id="category-order-error" class="note inline-feedback" data-tone="uncertain" role="status" hidden><span id="category-order-message"></span> <button id="retry-category-order" type="button" class="text-button">Retry</button><button id="reload-category-order" type="button" class="text-button" hidden>Load saved order</button></p>
   <p id="home-layout-status" class="note inline-feedback" role="status"></p>
   <div class="actions">
-    <button id="retry-home-layout" type="button" class="secondary compact" hidden>Retry category order</button>
-    <button id="load-saved-home-layout" type="button" class="secondary compact" hidden>Load saved layout</button>
+    <button id="retry-home-layout" type="button" class="secondary size-small" hidden>Retry category order</button>
+    <button id="load-saved-home-layout" type="button" class="secondary size-small" hidden>Load saved layout</button>
   </div>
   <p id="category-icon-status" class="note inline-feedback" role="status"></p>
   <div class="actions">
-    <button id="retry-category-icons" type="button" class="secondary compact" hidden>Retry category icons</button>
-    <button id="load-saved-category-icons" type="button" class="secondary compact" hidden>Load saved icons</button>
+    <button id="retry-category-icons" type="button" class="secondary size-small" hidden>Retry category icons</button>
+    <button id="load-saved-category-icons" type="button" class="secondary size-small" hidden>Load saved icons</button>
   </div>
   <nav id="sites-categories" class="directory-categories" aria-label="Site categories"></nav>
   <div id="sites-list" class="sites-list" tabindex="0" aria-label="Site results"></div>
-  <p id="sites-empty" class="note" hidden>No matching sites.</p>
+  <p id="sites-empty" class="empty-state" role="status" hidden></p>
 </section>
 
       <dialog id="sites-editor" class="sites-editor dialog-normal" aria-label="Site details and editor"><p id="site-save-feedback" class="feedback" role="status" hidden></p><button id="sites-back" class="text-button" type="button">Close</button>
@@ -228,7 +231,8 @@
     </details>
     <p id="site-field-error" class="field-help feedback" role="alert" hidden></p>
     <p id="site-next-step" class="note"></p>
-    <p class="note" id="keep-edit-note">Close keeps your unfinished edit for later.</p><div class="actions dialog-actions"><button id="cancel-site-draft" type="button" class="text-button destructive">Discard this edit</button>
+    <p class="note inline-feedback" role="status" id="keep-edit-note"></p>
+    <div class="actions dialog-actions"><button id="cancel-site-draft" type="button" class="text-button destructive">Discard this edit</button>
       <button id="keep-site-edit" type="button" class="secondary" aria-describedby="keep-edit-note">Close</button>
       <button id="save-site-display" type="button" class="secondary" hidden>Save details</button><button id="propose-site" class="size-large" type="submit">Add to changes</button></div>
   </form>
@@ -244,10 +248,10 @@
 
     <section id="destination-draft-panel" class="batch-draft" tabindex="-1" aria-label="Site changes" data-review="false">
   <p id="destination-draft-status" class="note" role="status"></p>
-  <button id="retry-site-save" class="secondary compact" type="button" hidden>Retry display save</button>
+  <button id="retry-site-save" class="secondary size-small" type="button" hidden>Retry display save</button>
   <p id="destination-draft-stale" class="pending-notice" hidden></p>
   <div id="destination-draft-conflicts" class="draft-conflict"></div>
-  <button id="reconcile-destination-draft" class="secondary compact" type="button" disabled>Review newer changes</button>
+  <button id="reconcile-destination-draft" class="secondary size-small" type="button" disabled>Review newer changes</button>
   <div id="draft-review-workspace">
     <header class="review-intro"><h1 class="workflow-title" id="draft-review-title" tabindex="-1">Review changes</h1></header>
     <div class="review-layout">
@@ -279,8 +283,8 @@
       <ul id="destination-receipt-items" class="batch-items"></ul>
     </details>
     <div class="actions">
-      <button id="check-draft-submission" type="button" class="secondary compact" hidden>Check saved change</button>
-      <button id="restore-submitted-draft" type="button" class="secondary compact" hidden>Restore for editing</button>
+      <button id="check-draft-submission" type="button" class="secondary size-small" hidden>Check saved change</button>
+      <button id="restore-submitted-draft" type="button" class="secondary size-small" hidden>Restore for editing</button>
       <button id="keep-current-display" type="button" class="text-button" hidden>Keep current display details</button>
     </div>
   </details>
@@ -296,7 +300,7 @@
             <button type="button" data-settings-panel="timing-settings">Waiting times</button>
             <button type="button" data-settings-panel="appearance-settings">Appearance</button>
             <button type="button" data-settings-panel="home-settings">Bookmarks &amp; shortcuts</button>
-            <button id="show-vault" type="button" title="Vault" aria-pressed="false"><span id="settings-vault-label">Vault</span><span id="settings-pending" role="status" hidden></span></button>
+            <button id="show-vault" type="button" title="Vault"><span id="settings-vault-label">Vault</span><span id="settings-pending" role="status" hidden></span></button>
             <button type="button" data-settings-panel="managed-section">Built-in block list</button>
             <button type="button" data-settings-panel="recovery-section">Troubleshooting</button>
             <button type="button" data-settings-panel="diagnostics">Diagnostics</button>
@@ -354,20 +358,21 @@
 
         <details id="appearance-settings" class="settings-card">
           <summary><h2>Appearance</h2></summary>
+          <p class="note">Choose a theme for Atlas pages and the toolbar popup.</p>
           <div class="theme-setting"><label for="atlas-theme">Theme</label><select id="atlas-theme"><option value="celestial">Celestial</option><option value="parchment">Parchment</option><option value="oppenheimer">Oppenheimer</option></select></div>
-          <p id="theme-save-status" class="note inline-feedback" role="status"></p><button id="theme-retry" type="button" class="secondary compact" hidden>Retry appearance save</button>
+          <p id="theme-save-status" class="note inline-feedback" role="status"></p><button id="theme-retry" type="button" class="secondary size-small" hidden>Retry appearance save</button>
           <form id="orbital-settings" aria-label="Orbital appearance">
             <label>Particles<select name="count"></select></label>
             <label>Hold time (seconds)<input name="hold" type="number" step="any" required></label>
             <label>Morph time (seconds)<input name="morph" type="number" step="any" required></label>
             <div class="orbital-colours"><label>Cool<input name="cool" type="color"></label><label>Warm<input name="amber" type="color"></label><label>Highlight<input name="highlight" type="color"></label></div>
-            <button type="submit" class="secondary compact">Save orbital settings</button><p class="note" role="status"></p>
+            <button type="submit" class="secondary size-small">Save orbital settings</button><p class="note" role="status"></p>
           </form>
         </details>
 
         <details id="home-settings" class="settings-card">
           <summary><h2>Bookmarks &amp; shortcuts</h2></summary>
-          <p class="note">Firefox toolbar bookmarks and folders appear on your compass. Folder contents stay managed in Firefox.</p>
+          <p class="note">Connected toolbar bookmarks and folders appear on Home. Folder contents stay managed in Firefox.</p>
           <button id="settings-connect-bookmarks" type="button" class="secondary">Connect Firefox bookmarks</button>
           <details id="advanced-pin-settings"><summary>Named shortcuts</summary><button id="edit-pins" class="secondary" type="button" disabled>Edit named shortcuts</button></details>
         </details>
@@ -393,18 +398,18 @@
         <details id="diagnostics" class="settings-card">
           <summary><h2>Diagnostics</h2></summary>
           <p class="note">The last 200 navigation events are kept on this device. Hostnames clear on restart. The latest fault report can survive a restart. Exports include visited hostnames.</p><p id="managed-conflicts" class="note"></p>
-          <div class="actions"><label class="inline-label">Scope<select id="diagnostic-scope" class="size-small"><option value="selected">Selected tab</option><option value="all">All tabs</option></select></label><button id="export-diagnostics" class="secondary compact">Export JSON</button><button id="clear-diagnostics" class="secondary compact destructive">Clear log</button></div>
-          <div class="table-scroll"><table><caption class="sr-only">Recent navigation events</caption><thead><tr><th>Sequence</th><th>Event</th><th>Tab / navigation</th><th>Hostname</th><th>Core result</th><th>Journey</th></tr></thead><tbody id="diagnostic-rows"></tbody></table></div>
-          <p id="diagnostic-empty" class="note">No events in this view.</p>
+          <div class="actions"><label class="inline-label">Scope<select id="diagnostic-scope" class="size-small"><option value="selected">Selected tab</option><option value="all">All tabs</option></select></label><button id="export-diagnostics" class="secondary size-small">Export JSON</button><button id="clear-diagnostics" class="secondary size-small destructive">Clear log</button></div>
+          <div class="table-scroll" id="diagnostic-table" tabindex="0" role="region" aria-label="Recent navigation events" hidden><table><caption class="sr-only">Recent navigation events</caption><thead><tr><th>Sequence</th><th>Event</th><th>Tab / navigation</th><th>Hostname</th><th>Core result</th><th>Journey</th></tr></thead><tbody id="diagnostic-rows"></tbody></table></div>
+          <p id="diagnostic-empty" class="empty-state" role="status">Loading recent events…</p>
           <p id="startup-diagnostic" class="note"></p><p id="action-diagnostic" class="mono"></p>
         </details>
 
       <section id="vault-section" class="vault-page" hidden aria-label="Vault"><span id="vault-section-title" class="sr-only">Vault</span>
         <header class="vault-intro"><h1 class="workflow-title" id="vault-heading" tabindex="-1">Vault</h1></header>
-        <p id="vault-empty" class="note" role="status"></p><div id="vault-empty-actions"></div>
+        <p id="vault-empty" class="empty-state" role="status"></p><div id="vault-empty-actions"></div>
         <div id="vault-panel" hidden>
-          <div class="vault-state"><div><h2 id="vault-phase"></h2><p id="vault-ready-at"></p></div><p id="vault-deadline" class="deadline"></p><p id="vault-summary"></p></div>
-          <section id="vault-contents" class="vault-contents" tabindex="0" aria-label="Proposed changes"><h2 class="sr-only">Your proposed changes</h2><ul id="vault-changes" class="change-list"></ul>
+          <div class="vault-state"><div><h2 id="vault-phase" aria-live="polite"></h2><p id="vault-ready-at"></p></div><p id="vault-deadline" class="deadline"></p><p id="vault-summary"></p></div>
+          <section id="vault-contents" class="vault-contents" tabindex="0" aria-label="Proposed changes"><h2 class="sr-only">Your proposed changes</h2><ul id="vault-changes" class="batch-items"></ul>
             <div id="vault-settings-comparison" class="table-scroll" hidden><table class="change-comparison"><caption>Timing changes</caption><thead><tr><th>Setting</th><th>Active</th><th>Proposed</th></tr></thead><tbody id="vault-settings-rows"></tbody></table></div>
             <section id="vault-destination-review" hidden><ul id="vault-destination-items" class="batch-items"></ul></section>
             <p id="vault-impact" class="note"></p><details class="technical-review"><summary>Technical details</summary><pre id="vault-review"></pre></details>
@@ -424,26 +429,74 @@
   </div>
 
     <dialog id="bookmark-editor" class="dialog-large" hidden aria-labelledby="bookmark-editor-title">
-    <h2 id="bookmark-editor-title" tabindex="-1">Edit pins and pages</h2>
-    <label>Site<select id="bookmark-parent"></select></label>
-    <div class="actions"><button id="pin-bookmark-parent" type="button" class="text-button">Pin site</button><span class="note">Pin changes save separately.</span></div>
-    <label>Shortcut name<input id="bookmark-label" maxlength="100"></label><div class="actions"><button type="button" id="save-bookmark-label" class="secondary compact">Save shortcut name</button><button type="button" id="pin-up" class="text-button">Move pin earlier</button><button type="button" id="pin-down" class="text-button">Move pin later</button></div><p id="bookmark-label-status" class="note inline-feedback" role="status"></p><p id="bookmark-parent-note" class="note"></p>
-    <details id="bookmark-service-entry-points"><summary>Open normal service entry points</summary><div id="bookmark-service-pages" class="actions"></div></details>
-    <ol id="bookmark-pages"></ol><p id="bookmark-empty" class="note" hidden>No saved pages. Saving restores this site&#39;s normal entry points.</p>
-    <button id="add-bookmark-page" type="button" class="secondary compact">Add page</button>
-    <p id="bookmark-status" class="note inline-feedback" role="status"></p>
-    <button id="review-bookmark-conflict" type="button" class="secondary compact" hidden>Review newer saved version</button>
-    <section id="bookmark-conflict-review" hidden><h3>Newer saved pages</h3><pre id="bookmark-latest"></pre><p class="note">Your editable pages above will replace this site&#39;s reviewed list. Other sites are preserved.</p><button id="save-reviewed-bookmarks" type="button" class="secondary">Save my pages over this reviewed version</button></section>
-    <div class="actions dialog-actions bookmark-editor-actions"><button id="save-bookmarks" type="button">Save pages</button><button id="cancel-bookmarks" type="button" class="secondary">Cancel</button></div>
+    <div class="bookmark-editor-body">
+      <h2 id="bookmark-editor-title" tabindex="-1">Edit pins and pages</h2>
+      <label>Site<select id="bookmark-parent"></select></label>
+      <div class="actions">
+        <button id="pin-bookmark-parent" type="button" class="text-button">Pin site</button>
+        <span class="note">Pin changes save separately.</span>
+      </div>
+      <label>Shortcut name<input id="bookmark-label" maxlength="100" aria-describedby="bookmark-label-status"></label>
+      <div class="actions">
+        <button type="button" id="save-bookmark-label" class="secondary size-small">Save shortcut name</button>
+        <button type="button" id="pin-up" class="text-button">Move pin earlier</button>
+        <button type="button" id="pin-down" class="text-button">Move pin later</button>
+      </div>
+      <p id="bookmark-label-status" class="note inline-feedback" role="status"></p>
+      <p id="bookmark-parent-note" class="note"></p>
+      <details id="bookmark-service-entry-points">
+        <summary>Open normal service entry points</summary>
+        <div id="bookmark-service-pages" class="actions"></div>
+      </details>
+      <ol id="bookmark-pages"></ol>
+      <p id="bookmark-empty" class="empty-state" hidden>No saved pages. Saving restores this site&#39;s normal entry points.</p>
+      <button id="add-bookmark-page" type="button" class="secondary size-small">Add page</button>
+      <p id="bookmark-status" class="note inline-feedback" role="status"></p>
+      <button id="review-bookmark-conflict" type="button" class="secondary size-small" hidden>Review newer saved version</button>
+      <section id="bookmark-conflict-review" hidden>
+        <h3>Newer saved pages</h3>
+        <pre id="bookmark-latest"></pre>
+        <p class="note">Your editable pages above will replace this site&#39;s reviewed list. Other sites are preserved.</p>
+        <button id="save-reviewed-bookmarks" type="button" class="secondary">Save my pages over this reviewed version</button>
+      </section>
+    </div>
+    <div class="actions dialog-actions bookmark-editor-actions">
+      <button id="save-bookmarks" type="button">Save pages</button>
+      <button id="cancel-bookmarks" type="button" class="secondary">Cancel</button>
+    </div>
   </dialog>
 
   <dialog id="bookmark-sync-dialog" class="dialog-large" hidden aria-labelledby="bookmark-sync-heading">
-<div class="section-heading"><h2 id="bookmark-sync-heading" tabindex="-1">Firefox bookmarks</h2></div>
-<p id="bookmark-sync-status" class="inline-feedback" role="status"></p><p>Firefox toolbar bookmarks and Atlas pins stay in sync. Folder contents are managed in Firefox.</p><p class="note">Bookmarks never change site access rules.</p>
-<p class="note">Unpinning a site deletes its synchronized toolbar bookmarks. Folders are displayed without changing their contents.</p>
-<button id="grant-bookmark-permission" type="button">Connect Firefox bookmarks</button>
-<section id="sync-comparison" hidden><h3>Choose the copy to keep</h3><p>Both copies are shown below. Choosing one replaces the connected copy with these values; access rules are unchanged.</p><div class="columns"><section><h4>Atlas</h4><ul id="sync-local-groups"></ul><button type="button" class="secondary" data-sync-side="ATLAS">Keep these Atlas shortcuts</button></section><section><h4>Firefox</h4><ul id="sync-remote-groups"></ul><button type="button" class="secondary" data-sync-side="FIREFOX">Keep these Firefox bookmarks</button></section></div></section>
-<div class="actions dialog-actions"><button id="close-bookmark-sync" class="secondary" type="button">Close</button><button id="compare-bookmark-sync" type="button" hidden>Compare conflicting changes</button><button id="retry-bookmark-sync" type="button" hidden>Retry sync</button><button id="disconnect-bookmark-sync" type="button" class="text-button" hidden>Disconnect, keeping both copies</button></div><p id="sync-ongoing-warnings" class="note"></p><p id="bookmark-sync-feedback" class="inline-feedback" role="status"></p>
+  <h2 id="bookmark-sync-heading" tabindex="-1">Firefox bookmarks</h2>
+  <p id="bookmark-sync-status" class="inline-feedback" role="status"></p>
+  <p>Firefox toolbar bookmarks and Atlas pins stay in sync. Folder contents are managed in Firefox.</p>
+  <p class="note">Bookmarks never change site access rules.</p>
+  <p class="note">Unpinning a site deletes its synchronized toolbar bookmarks. Folders are displayed without changing their contents.</p>
+  <button id="grant-bookmark-permission" type="button">Connect Firefox bookmarks</button>
+  <section id="sync-comparison" hidden>
+    <h3 id="sync-comparison-heading" tabindex="-1">Choose the copy to keep</h3>
+    <p>Both copies are shown below. Choosing one replaces the connected copy with these values; access rules are unchanged.</p>
+    <div class="columns">
+      <section>
+        <h4>Atlas</h4>
+        <ul id="sync-local-groups"></ul>
+        <button type="button" class="secondary" data-sync-side="ATLAS">Keep these Atlas shortcuts</button>
+      </section>
+      <section>
+        <h4>Firefox</h4>
+        <ul id="sync-remote-groups"></ul>
+        <button type="button" class="secondary" data-sync-side="FIREFOX">Keep these Firefox bookmarks</button>
+      </section>
+    </div>
+  </section>
+  <p id="sync-ongoing-warnings" class="note"></p>
+  <p id="bookmark-sync-feedback" class="inline-feedback" role="status"></p>
+  <div class="actions dialog-actions">
+    <button id="close-bookmark-sync" class="secondary" type="button">Close</button>
+    <button id="compare-bookmark-sync" type="button" hidden>Compare conflicting changes</button>
+    <button id="retry-bookmark-sync" type="button" hidden>Retry sync</button>
+    <button id="disconnect-bookmark-sync" type="button" class="text-button" hidden>Disconnect, keeping both copies</button>
+  </div>
 </dialog>
 
 </body>

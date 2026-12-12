@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en" data-theme="celestial">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atlas UI reference</title>
+  <!-- styles -->
+  <link rel="stylesheet" href="preview.css">
+  <script defer src="frame.js"></script>
+</head>
+<body class="preview-frame">
+  <header class="preview-controls">
+    <h1><img src="atlas.svg" alt="" width="34" height="34"> Atlas UI reference</h1>
+    <label>Theme <!-- theme --></label>
+    <label>Width
+      <select id="width">
+        <option value="100%">Fit window</option>
+        <option value="760px">760 px</option>
+        <option value="480px">480 px</option>
+        <option value="320px">320 px</option>
+      </select>
+    </label>
+    <button class="secondary size-small" id="reset">Reset examples</button>
+  </header>
+  <iframe title="Interactive Atlas examples"></iframe>
+
+  <template id="examples">
+    <article class="preview-page">
+      <nav class="preview-links" aria-label="Examples">
+        <a href="#controls">Controls</a>
+        <a href="#directory">Sites and dialogs</a>
+        <a href="#fields">Waiting times</a>
+        <a href="#review">Vault</a>
+      </nav>
+      <p class="note">Offline fixtures. Actions affect only this preview. Source paths start at <code>extension/src/ui/</code>.</p>
+      <p id="outcome" class="feedback" role="status" hidden></p>
+
+      <section id="controls">
+        <h2>Actions</h2>
+        <p class="note"><code>components/controls.css</code> · Native buttons, links, sizes and focus</p>
+        <div id="variants">
+          <div class="actions">
+            <button>Save pages</button>
+            <button class="secondary">Cancel</button>
+            <button class="text-button">Edit</button>
+            <button class="destructive">Clear log</button>
+            <button class="text-button destructive">Discard this edit</button>
+          </div>
+          <div class="actions">
+            <button class="size-small secondary">Add page</button>
+            <button class="size-large">Add to changes</button>
+            <button disabled>Confirm changes</button>
+            <button disabled aria-busy="true">Saving…</button>
+          </div>
+        </div>
+        <p class="note">Use Tab to inspect focus. Activate any enabled sample to see its class names.</p>
+        <p class="mono" id="variant" role="status"></p>
+
+        <div class="section-heading"><h2>Notices and empty results</h2></div>
+        <p class="note"><code>components/foundation.css</code> · <code>.empty-state</code> and <code>.feedback</code>.
+          See <code>actionFeedback</code> and <code>renderFeedback</code> in <code>components/feedback.ts</code>.</p>
+        <label>Example outcome
+          <select id="result">
+            <option value="WRITE_FAILED">Failed save</option>
+            <option value="unknown">Unknown outcome</option>
+            <option value="STORAGE_CONFLICT">Newer saved version</option>
+            <option value="STORAGE_UNAVAILABLE">Unavailable</option>
+            <option value="loading">Loading</option>
+          </select>
+        </label>
+        <p class="feedback" id="notice"></p>
+        <div class="empty-state"><strong>No matching sites</strong>Try a different name or clear the filter.</div>
+        <a href="#directory">Try the site editor</a>
+      </section>
+
+      <section id="directory" hidden>
+        <p class="note"><code>pages/sites/sites-page.ts</code> · <code>initializeSites</code> mounts
+          <code>site-directory.html</code>, <code>site-row.ts</code>, <code>site-dialog.html</code> and <code>site-review.html</code>.</p>
+        <details>
+          <summary>Keyboard and source guide</summary>
+          <p>On a row or category, press Shift+F10. Use arrows, Enter or Escape.
+            See <code>components/action-menu/action-menu.ts</code> and <code>pages/sites/site-actions.ts</code>.
+            Choose a category icon to try <code>components/icon-picker/icon-picker.ts</code>.</p>
+          <p>Select Add site, then submit an empty website. See <code>pages/sites/site-editor.html</code> and
+            <code>createSiteEditor</code> in <code>site-editor.ts</code>. Try a valid address to stage a change.</p>
+        </details>
+        <label class="checkbox-label"><input type="checkbox" id="failure">Simulate a failed draft save</label>
+        <p class="field-help" id="retry-help" hidden>Close the editor, clear this checkbox and retry saving to recover the edit.</p>
+      </section>
+
+      <section id="fields" hidden>
+        <p class="note"><code>pages/settings/panels/waiting-times.html</code> · <code>initializeWaitingTimes</code>
+          in <code>waiting-times.ts</code>. Enter zero for an invalid field or edit a duration to try a proposal.</p>
+      </section>
+
+      <section id="review" hidden>
+        <p class="note"><code>pages/vault/vault.html</code> · <code>initializeVault</code> in <code>vault.ts</code>.
+          The preview clock moves only when you advance it.</p>
+        <div class="actions">
+          <button class="secondary size-small" id="propose-example">Preview a timing change</button>
+          <button class="secondary size-small" id="advance" hidden>Advance to ready</button>
+        </div>
+      </section>
+    </article>
+    <script defer src="samples.js"></script>
+  </template>
+</body>
+</html>

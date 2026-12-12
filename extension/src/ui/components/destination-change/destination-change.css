@@ -1,3 +1,12 @@
+.batch-items { list-style: none; padding: 0; margin: 0; }
+.batch-items > li {
+  border-bottom: var(--border-width) solid var(--border);
+  padding-block: var(--space-5);
+  overflow-wrap: anywhere;
+  font-size: var(--text-control);
+  line-height: 1.5;
+}
+
 .draft-item h3, #vault-destination-items h3 {
   font: 600 20px/1.3 var(--font-body);
   margin: 0;
