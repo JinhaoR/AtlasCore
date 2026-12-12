@@ -66,14 +66,17 @@ outside editable controls, ordinary gated site launches, explicit pin order and
 the existing motion preferences. The [Home contract](home-organization.md)
 and [everyday controls](everyday-controls.md) own saved presentation, category
 actions, pin targets and bookmark behavior. Temporary access belongs on
-**Greylist & Journeys**. Its [scope](firefox-stabilization.md) and
+**Greylist & Journeys**. Name the wait, confirmation window or expiry next
+to the timer. Use primary **Allow access**, secondary **Open site** and
+destructive **Cancel request**, **End access** or **End Journey**.
+[Scope](firefox-stabilization.md) and
 [Journey behavior](firefox-journey-polish.md) remain browser and Core decisions.
 
 ## Settings and navigation
 
 The brand returns Home within the same document. Opening a category browses
 it. Opening a site goes through the gate. Use its sibling menu for management.
-Keep [site drafts and review](destination-polish.md) in All sites. One Vault
+Keep [site drafts and review](destination-polish.md) in Sites. One Vault
 renderer shows site or timing review in the originating section. Keep the
 waiting, ready, expired and unavailable states distinct. When an action
 disappears, move focus to a visible summary.

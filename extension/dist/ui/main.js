@@ -3065,6 +3065,184 @@
     } };
   }
 
+  // src/ui/ui-text.ts
+  var uiText = {
+    pinToHome: "Pin to Home",
+    unpinFromHome: "Unpin from Home",
+    includedSubdomains: "Includes all current and future subdomains. Your block list and Atlas\u2019s block list still apply to them.",
+    pinSaveFailed: "Couldn't confirm this pin was saved. Please try again.",
+    discardDraftQuestion: "Discard your unfinished changes? Your saved sites will stay as they are.",
+    draftDiscarded: "Draft discarded. Your saved sites haven't changed.",
+    draftDiscardUncertain: "Couldn't confirm that your draft was discarded. Please retry saving before closing this page.",
+    appearance: "Appearance",
+    theme: "Theme",
+    greylistAndJourneys: "Greylist & Journeys",
+    noJourneysActive: "No Journeys are active.",
+    currentJourneysUnavailable: "Journeys could not be verified. Open Troubleshooting in Settings.",
+    celestialTheme: "Celestial",
+    parchmentTheme: "Parchment",
+    retryThemeSave: "Retry appearance save",
+    "categoryOrder": "Category order",
+    "alphabetical": "Alphabetical",
+    "mostUsed": "Most used",
+    "customOrder": "Custom order",
+    "folderManagedInFirefox": "Manage these pages in Firefox bookmarks.",
+    "chooseFolderIcon": "Choose folder icon",
+    "moreBookmarks": "More bookmarks",
+    "atlasYourSites": "Atlas \u2014 Your sites",
+    "skipToContent": "Skip to content",
+    "atlas": "Atlas",
+    "home": "Home",
+    "sites": "Sites",
+    "allSites": "All sites",
+    "settings": "Settings",
+    "welcomeToAtlas": "WELCOME TO ATLAS",
+    "chooseYourFirstSites": "Choose your first sites",
+    "startWithTheseCuratedSitesYou": "Start with these curated sites. You can add exact hostnames before saving your initial policy.",
+    "includeTheCuratedAtlasAllowedSites": "Include the curated Atlas Allowed sites",
+    "additionalHostnamesAndManualBlockedSites": "Additional hostnames and manual Blocked sites",
+    "additionalAllowedHostnames": "Additional allowed hostnames",
+    "blockedSites": "Blocked sites",
+    "saveMyInitialPolicy": "Save my initial policy",
+    "thisSetupIsAvailableOnceLater": "Setup runs once. Later additions use Vault. You can remove allowed sites after review without waiting.",
+    "loadingVerifiedSites": "Loading your sites\u2026",
+    "retryLoading": "Retry loading",
+    "policyRecovery": "Troubleshooting",
+    "searchYourSites": "Search your sites",
+    "noMatchingSitesTryAnotherName": "No matching sites. Try another name or hostname.",
+    "pinned": "Pinned",
+    "firefoxBookmarks": "Firefox bookmarks",
+    "emptyPins": "In Sites, open the \u22EF menu beside a site and choose Pin to Home.",
+    "pinnedPagesCannotBeVerifiedOther": "Pinned pages cannot be verified. Other sites and policy are unchanged.",
+    "retryLoadingPins": "Retry loading pins",
+    "greylist": "Greylist",
+    "journeys": "Journeys",
+    "noTemporaryAccessIsActive": "No requests or temporary access.",
+    "currentAccessCannotBeVerifiedRight": "Access could not be verified. Open Troubleshooting in Settings.",
+    "reviewBookmarkSync": "Review bookmark sync",
+    "yourVerifiedSiteListIsEmpty": "No allowed sites yet. In Sites, choose Add site to prepare a change.",
+    "journey": "Journey",
+    "retryDisplaySave": "Retry display save",
+    "retryLocalDraftSave": "Retry saving edits",
+    "discardDamagedLocalDraftData": "Discard damaged local draft data",
+    "loadNewerSharedDraft": "Load newer edits",
+    "technicalDetails": "Technical details",
+    "sitesTitle": "Your sites",
+    "searchCommittedSites": "Search your sites",
+    "filterAccess": "Filter access",
+    "allAccess": "All access",
+    "allowed": "Allowed",
+    "blocked": "Blocked",
+    "mixedRules": "Mixed rules",
+    "addSite": "Add site",
+    "aPlaceForEverySite": "A place for every site.",
+    "selectASiteToInspectIts": "Choose a site to open it, pin it to Home, or make changes.",
+    "editSite": "Edit site",
+    "stageRemoval": "Remove site",
+    "addASite": "Add a site",
+    "reviewStaleDraft": "Review newer changes",
+    "reviewYourChanges": "Review changes",
+    "submitToVault": "Send to Vault",
+    "continueEditing": "Edit sites",
+    "discardDraft": "Discard all changes",
+    "reconciliationPreview": "Review newer values",
+    "currentCommittedValuesYourProposedResult": "Current committed values \u2192 your proposed result. Accepting retains these proposed changes against the current baseline; it does not apply them.",
+    "acceptReviewedResultAgainstCurrentState": "Accept reviewed result against current state",
+    "submittedBatchAndOutcome": "Previous changes",
+    "completeSiteOutcome": "Complete site outcome",
+    "checkSavedSubmissionOutcome": "Check saved change",
+    "restoreAsEditableDraft": "Restore for editing",
+    "keepCurrentDisplayDetails": "Keep current display details",
+    "timingFriction": "Waiting times",
+    "bookmarksAndShortcuts": "Bookmarks & shortcuts",
+    "vault": "Vault",
+    "managedBlocking": "Built-in block list",
+    "diagnostics": "Diagnostics",
+    "changesWaitUnderYourCurrentVault": "New times apply after you confirm in Vault. Existing waits keep their deadlines.",
+    "temporaryAccess": "Temporary access",
+    "waitingPeriod": "Waiting period",
+    "startWaitingPeriod": "Start waiting period",
+    "confirmationWindow": "Confirmation window",
+    "accessDuration": "Access duration",
+    "vaultProtection": "Vault protection",
+    "journeyBounds": "Journey limits",
+    "lifetime": "Lifetime",
+    "maximumHops": "Maximum hops",
+    "connectYourToolbarBookmarksAndAtlas": "Connected toolbar bookmarks and folders appear on Home. Folder contents stay managed in Firefox.",
+    "connectFirefoxBookmarks": "Connect Firefox bookmarks",
+    "namedShortcuts": "Named shortcuts",
+    "editAtlasShortcuts": "Edit named shortcuts",
+    "categories": "Categories",
+    "retryCategoryOrder": "Retry category order",
+    "loadSavedLayout": "Load saved layout",
+    "retryCategoryIcons": "Retry category icons",
+    "loadSavedIcons": "Load saved icons",
+    "loadingTheBundledBlockingList": "Loading the bundled blocking list\u2026",
+    "sourceAndUpdateDetails": "Source and update details",
+    "temporaryAccessAndJourneyCannotOverride": "Temporary access and Journey cannot override this list. An exact allowed-site entry overrides a managed entry. Additional subdomains remain subject to managed blocking; your own blocked-site rules always win.",
+    "noPolicyLoaded": "No policy loaded.",
+    "reloadKeepsYourSavedPolicyRecovery": "If Atlas cannot load your sites, recover your saved rules here.",
+    "reloadAndReconcileState": "Recover saved rules",
+    "bundledSiteCollection": "Bundled site collection",
+    "addCuratedSites": "Review missing sites",
+    "navigationHostnamesClearOnRestartSanitized": "The last 200 navigation events are kept on this device. Hostnames clear on restart. The latest fault report can survive a restart. Exports include visited hostnames.",
+    "scope": "Scope",
+    "selectedTab": "Selected tab",
+    "allTabs": "All tabs",
+    "exportJson": "Export JSON",
+    "clearLog": "Clear log",
+    "recentNavigationEvents": "Recent navigation events",
+    "sequence": "Sequence",
+    "event": "Event",
+    "tabNavigation": "Tab / navigation",
+    "hostname": "Hostname",
+    "coreResult": "Core result",
+    "yourProposedChanges": "Your proposed changes",
+    "timingChanges": "Timing changes",
+    "setting": "Setting",
+    "active": "Active",
+    "proposed": "Proposed",
+    "fullProposalDetails": "Technical details",
+    "confirmChange": "Confirm change",
+    "backToSites": "Back to sites",
+    "cancelProposal": "Cancel change",
+    "serviceEntryPoints": "Service entry points",
+    "editPages": "Edit pages",
+    "editPinsAndPages": "Edit pins and pages",
+    "site": "Site",
+    "pinSite": "Pin site",
+    "pinChangesSaveSeparately": "Pin changes save separately.",
+    "shortcutName": "Shortcut name",
+    "saveShortcutName": "Save shortcut name",
+    "movePinEarlier": "Move pin earlier",
+    "movePinLater": "Move pin later",
+    "openNormalServiceEntryPoints": "Open normal service entry points",
+    "noSavedPagesSavingRestoresThis": "No saved pages. Saving restores this site's normal entry points.",
+    "addPage": "Add page",
+    "reviewNewerSavedVersion": "Review newer saved version",
+    "newerSavedPages": "Newer saved pages",
+    "yourEditablePagesAboveWillReplace": "Your editable pages above will replace this site's reviewed list. Other sites are preserved.",
+    "saveMyPagesOverThisReviewed": "Save my pages over this reviewed version",
+    "savePages": "Save pages",
+    "cancel": "Cancel",
+    "close": "Close",
+    "connectAFirefoxBookmarkFolderTo": "Firefox toolbar bookmarks and Atlas pins stay in sync. Folder contents are managed in Firefox.",
+    "onlyTheFolderYouChooseIs": "Bookmarks never change site access rules.",
+    "onlyBookmarksDirectlyOnTheToolbar": "Unpinning a site deletes its synchronized toolbar bookmarks. Folders are displayed without changing their contents.",
+    "chooseTheCopyToKeep": "Choose the copy to keep",
+    "bothCopiesAreShownBelowChoosing": "Both copies are shown below. Choosing one replaces the connected copy with these values; access rules are unchanged.",
+    "keepTheseAtlasShortcuts": "Keep these Atlas shortcuts",
+    "firefox": "Firefox",
+    "keepTheseFirefoxBookmarks": "Keep these Firefox bookmarks",
+    "compareConflictingChanges": "Compare conflicting changes",
+    "retrySync": "Retry sync",
+    "disconnectKeepingBothCopies": "Disconnect, keeping both copies",
+    "allowedHostsPlaceholder": "Your institution's Canvas hostname",
+    "blockedHostsPlaceholder": "Sites to block",
+    "homeSearchPlaceholder": "Search your sites\u2026",
+    "directorySearchPlaceholder": "Search names, categories or hosts\u2026"
+  };
+
   // src/ui/app/top-navigation.ts
   var sections = ["home", "sites", "access", "settings"];
   function initializeTopNavigation(root, navigate3) {
@@ -3082,7 +3260,9 @@
       const sitesPending = hasProposal && !timingPending;
       setProperty(element2("settings-nav-status"), "hidden", !timingPending);
       setProperty(element2("sites-nav-status"), "hidden", !sitesPending);
-      setAttribute(element2("show-sites"), "aria-label", sitesPending ? "All sites, pending change" : "All sites");
+      const sitesLabel = sitesPending ? `${uiText.sites}, pending change` : uiText.sites;
+      setAttribute(element2("show-sites"), "aria-label", sitesLabel);
+      setProperty(element2("show-sites"), "title", sitesLabel);
       const label = timingPending ? "Settings, pending change" : "Settings";
       setAttribute(element2("show-settings"), "aria-label", label);
       setProperty(element2("show-settings"), "title", label);
@@ -3696,62 +3876,92 @@
   }
 
   // src/ui/pages/access/access.ts
+  var actions = {
+    "request-access": ["Request access", ""],
+    "allow-access": ["Allow access", ""],
+    "open-site": ["Open site", "secondary"],
+    "cancel-request": ["Cancel request", "destructive"],
+    "end-access": ["End access", "destructive"],
+    "end-journey": ["End Journey", "destructive"],
+    "restart-journey": ["Start again", ""],
+    "retry-site": ["Retry site", ""],
+    dismiss: ["Dismiss", "secondary"]
+  };
+  var phases = {
+    waiting: ["Confirmation available in", "Waiting to confirm access"],
+    ready: ["Confirm within", "Ready to confirm access"],
+    active: ["Access expires in", "Access active"],
+    journey: ["Journey expires in", "Journey active"]
+  };
   function initializeHomeGreylist(root, options) {
     const el = within(root);
     const rows = /* @__PURE__ */ new Map();
     let current2 = null;
     let selectedTab = "";
+    let busyFocus = null;
     async function cancelAccess2(kind, requestId, hosts) {
       const origin = current2?.contexts.find((c) => String(c.tabId) === selectedTab && c.hostname && hosts.includes(c.hostname));
       const response = await options.send({ kind, requestId });
       if (response?.result?.type === "COMMITTED" && origin) options.dismiss(origin.contextId, origin.navigationId);
     }
-    const contextAction = (tabId, contextId, command) => {
+    function contextAction(tabId, contextId, command) {
       if (current2?.contexts.some((c) => c.tabId === tabId && c.contextId === contextId)) void options.send(command);
-    };
-    function row(item, disabled) {
-      let record = rows.get(item.id);
-      if (!record) {
-        const node = document.createElement("li");
-        node.className = "temporary-row";
-        const copy = document.createElement("span");
-        copy.className = "temporary-copy";
-        const name = document.createElement("strong");
-        name.className = "temporary-name";
-        const scope2 = document.createElement("span");
-        scope2.className = "temporary-scope";
-        copy.append(name, scope2);
-        const actions = document.createElement("span");
-        actions.className = "temporary-actions";
-        const cancel2 = document.createElement("button");
-        cancel2.type = "button";
-        cancel2.className = item.id.startsWith("context:") ? "access-cancel size-small secondary" : "access-cancel size-small destructive";
-        cancel2.textContent = "Cancel";
-        const status2 = document.createElement("button");
-        status2.type = "button";
-        status2.className = "access-signal size-small";
-        record = { node, item };
-        const saved = record;
-        status2.addEventListener("click", () => saved.item.run?.());
-        cancel2.addEventListener("click", () => saved.item.cancel?.());
-        actions.append(cancel2, status2);
-        node.append(copy, actions);
-        rows.set(item.id, record);
+    }
+    function createRow(item) {
+      const id = item.id;
+      const node = document.createElement("li");
+      node.className = "temporary-row";
+      const copy = document.createElement("span");
+      copy.className = "temporary-copy";
+      const name = document.createElement("strong");
+      name.className = "temporary-name";
+      const scope = document.createElement("span");
+      scope.className = "temporary-scope";
+      const status = document.createElement("span");
+      status.className = "access-status";
+      const label = document.createElement("span");
+      const timer = document.createElement("span");
+      timer.className = "access-countdown";
+      status.append(label, timer);
+      copy.append(name, scope, status);
+      const group = document.createElement("span");
+      group.className = "temporary-actions";
+      node.append(copy, group);
+      function button(slot) {
+        const control = document.createElement("button");
+        control.type = "button";
+        control.addEventListener("click", () => {
+          if (!control.disabled && control.isConnected) rows.get(id)?.item[slot]?.run();
+        });
+        return control;
       }
+      const action = button("action"), cancel = button("cancel");
+      group.append(action, cancel);
+      return { node, item, name, scope, status, label, timer, action, cancel };
+    }
+    function renderButton(button, action, disabled) {
+      setProperty(button, "hidden", !action);
+      setProperty(button, "disabled", disabled || !action);
+      if (!action) return;
+      const [label, variant] = actions[action.id];
+      setProperty(button.dataset, "action", action.id);
+      setProperty(button, "className", variant ? `${variant} size-small` : "size-small");
+      setProperty(button, "textContent", label);
+    }
+    function row(item, disabled) {
+      const record = rows.get(item.id) ?? createRow(item);
       record.item = item;
-      setProperty(record.node.querySelector(".temporary-name"), "textContent", item.name);
-      const scope = record.node.querySelector(".temporary-scope");
-      setProperty(scope, "hidden", item.scope === item.name);
-      setProperty(scope, "textContent", item.scope);
-      setProperty(scope, "title", item.scope);
-      const status = record.node.querySelector(".access-signal");
-      setProperty(status, "textContent", item.status);
-      setProperty(status.dataset, "tone", item.tone);
-      setProperty(status, "disabled", disabled || !item.run);
-      const cancel = record.node.querySelector(".access-cancel");
-      setProperty(cancel, "textContent", item.id.startsWith("grant:") ? "End access" : item.id.startsWith("context:") ? "Dismiss" : "Cancel request");
-      setProperty(cancel, "hidden", !item.cancel);
-      setProperty(cancel, "disabled", disabled);
+      rows.set(item.id, record);
+      setProperty(record.name, "textContent", item.name);
+      setProperty(record.scope, "hidden", item.scope === item.name);
+      setProperty(record.scope, "textContent", item.scope);
+      setProperty(record.scope, "title", item.scope);
+      setProperty(record.status, "hidden", !item.phase && !item.status);
+      setProperty(record.status.dataset, "phase", item.phase ?? "context");
+      setProperty(record.label, "textContent", item.phase ? phases[item.phase][0] + " " : item.status ?? "");
+      setProperty(record.timer, "textContent", item.remaining ?? "");
+      renderButton(record.action, item.action, disabled);
+      renderButton(record.cancel, item.cancel, disabled);
       return record.node;
     }
     return { render(view2, now, busy2, selected2) {
@@ -3761,86 +3971,115 @@
       const disabled = busy2 || !summary.available || !canQueueOperation(view2?.controller);
       for (const p of summary.pending) {
         const waiting = p.outcome === "WAIT";
-        items.push({
+        const item = {
           id: `request:${p.requestId}`,
           name: options.label(p.hostnames[0]),
           scope: p.hostnames.join(", "),
-          tone: waiting ? "waiting" : "ready",
-          status: waiting ? `Waiting ${countdown(p.readyAt, now)}` : `Allow \xB7 ${countdown(p.confirmBy, now)}`,
-          cancel: () => void cancelAccess2("CANCEL_ACCESS", p.requestId, p.hostnames),
-          ...!waiting ? { run: () => void options.send({ kind: "CONFIRM_ACCESS", requestId: p.requestId }) } : {}
-        });
+          phase: waiting ? "waiting" : "ready",
+          remaining: countdown(waiting ? p.readyAt : p.confirmBy, now),
+          cancel: { id: "cancel-request", run: () => void cancelAccess2("CANCEL_ACCESS", p.requestId, p.hostnames) }
+        };
+        if (!waiting) item.action = { id: "allow-access", run: () => void options.send({ kind: "CONFIRM_ACCESS", requestId: p.requestId }) };
+        items.push(item);
       }
       for (const g of summary.grants) items.push({
         id: `grant:${g.requestId}`,
         name: options.label(g.hostnames[0]),
         scope: g.hostnames.join(", "),
-        tone: "active",
-        status: `Active ${countdown(g.expiresAt, now)} \xB7 Open`,
-        cancel: () => void cancelAccess2("END_ACCESS", g.requestId, g.hostnames),
-        run: () => void options.send({ kind: "OPEN_DESTINATION", url: `https://${g.hostnames[0]}/` })
+        phase: "active",
+        remaining: countdown(g.expiresAt, now),
+        action: { id: "open-site", run: () => void options.send({ kind: "OPEN_DESTINATION", url: `https://${g.hostnames[0]}/` }) },
+        cancel: { id: "end-access", run: () => void cancelAccess2("END_ACCESS", g.requestId, g.hostnames) }
       });
       const context = view2?.contexts.find((c) => String(c.tabId) === selected2);
       if (context?.hostname && !summary.pending.some((p) => p.hostnames.includes(context.hostname)) && !summary.grants.some((g) => g.hostnames.includes(context.hostname))) {
         const decision = context.latest?.type === "ASSESSMENT" ? context.latest.decision : null, scope = context.accessScope;
-        const item = { id: `context:${context.contextId}`, name: options.label(context.hostname), scope: context.hostname, status: "Unavailable", tone: "neutral" };
+        const item = { id: `context:${context.contextId}`, name: options.label(context.hostname), scope: context.hostname };
         if (decision?.outcome === "GREYLIST") {
-          item.cancel = () => options.dismiss(context.contextId, context.navigationId);
+          item.cancel = { id: "dismiss", run: () => options.dismiss(context.contextId, context.navigationId) };
           if (scope?.status === "READY") {
             item.scope = scope.hostnames.join(", ");
-            item.status = "Request access";
-            item.run = () => contextAction(context.tabId, context.contextId, { kind: "START_ACCESS", tabId: context.tabId, scopeId: scope.id });
+            item.action = { id: "request-access", run: () => contextAction(
+              context.tabId,
+              context.contextId,
+              { kind: "START_ACCESS", tabId: context.tabId, scopeId: scope.id }
+            ) };
           } else {
             item.status = "Checking address\u2026";
             if (!disabled) options.prepare(context);
           }
-        } else if (decision?.outcome === "ALLOW") {
-          item.status = "Allowed";
-        } else {
+        } else if (decision?.outcome !== "ALLOW") {
           const copy = accessContextCopy(context);
           item.status = copy.label;
           item.scope = copy.description;
-          if (copy.retryHome) {
-            item.status = "Retry site";
-            item.run = () => contextAction(context.tabId, context.contextId, { kind: "OPEN_HOME", tabId: context.tabId });
-          }
+          if (copy.retryHome) item.action = { id: "retry-site", run: () => contextAction(
+            context.tabId,
+            context.contextId,
+            { kind: "OPEN_HOME", tabId: context.tabId }
+          ) };
         }
         if (context.effect === "FAILED") item.scope = "Firefox could not remove this page. Close the affected tab.";
         if (decision?.outcome !== "ALLOW") items.unshift(item);
       }
-      if (selected2 && !context) items.unshift({ id: "missing-context", name: "Tab unavailable", scope: "The original tab has closed. Open the site again to request access.", status: "Closed", tone: "neutral" });
+      if (selected2 && !context) items.unshift({
+        id: "missing-context",
+        name: "Tab unavailable",
+        scope: "The original tab has closed. Open the site again to request access.",
+        status: "Closed"
+      });
       for (const c of summary.journeys) journeys.push({
         id: `journey:${c.contextId}:${c.journey.id}`,
         name: options.label(c.journey.rootHostname),
-        scope: `Journey \xB7 Tab ${c.tabId}`,
-        tone: "active",
-        status: `${countdown(c.journey.expiresAt, now)} \xB7 End`,
-        run: () => contextAction(c.tabId, c.contextId, { kind: "CANCEL_JOURNEY", tabId: c.tabId })
+        scope: `Tab ${c.tabId}`,
+        phase: "journey",
+        remaining: countdown(c.journey.expiresAt, now),
+        cancel: { id: "end-journey", run: () => contextAction(c.tabId, c.contextId, { kind: "CANCEL_JOURNEY", tabId: c.tabId }) }
       });
       if (context?.retry && !summary.journeys.some((c) => c.tabId === context.tabId)) {
         const retry = context.retry;
-        journeys.push({
-          id: `retry:${context.contextId}`,
-          name: retry.destinationLabel,
-          scope: "Journey ended",
-          tone: "neutral",
-          status: "Start again",
-          ...context.effect !== "REMOVING" ? { run: () => contextAction(context.tabId, context.contextId, { kind: "RESTART_JOURNEY", tabId: context.tabId, journeyId: retry.journeyId }) } : {}
-        });
+        const item = { id: `retry:${context.contextId}`, name: retry.destinationLabel, scope: "Journey ended" };
+        if (context.effect !== "REMOVING") item.action = { id: "restart-journey", run: () => contextAction(
+          context.tabId,
+          context.contextId,
+          { kind: "RESTART_JOURNEY", tabId: context.tabId, journeyId: retry.journeyId }
+        ) };
+        journeys.push(item);
       }
+      const announcements = [];
+      const retained = /* @__PURE__ */ new Set();
+      for (const item of [...items, ...journeys]) {
+        retained.add(item.id);
+        if (item.phase && rows.get(item.id)?.item.phase !== item.phase) announcements.push(`${item.name}. ${phases[item.phase][1]}.`);
+      }
+      for (const [id, { item }] of rows) {
+        if (retained.has(id)) continue;
+        rows.delete(id);
+        if (item.phase === "active") announcements.push(`${item.name}. Access ended.`);
+        else if (item.phase === "journey") announcements.push(`${item.name}. Journey ended.`);
+        else if (item.phase && !retained.has(id.replace("request:", "grant:"))) announcements.push(`${item.name}. Request ended.`);
+      }
+      if (!summary.available || root.hidden) setProperty(el("access-announcement"), "textContent", "");
+      else if (announcements.length) setProperty(el("access-announcement"), "textContent", announcements.join(" "));
       const focused = document.activeElement;
-      const inJourneys = focused?.closest?.("#other-journeys");
+      const inRow = focused?.closest?.(".temporary-row");
+      if (root.hidden) busyFocus = null;
+      else if (focused && inRow) {
+        busyFocus = { button: focused, heading: el(focused.closest("#other-journeys") ? "home-journeys-title" : "temporary-title") };
+      } else if (focused !== document.body) busyFocus = null;
       reconcileChildren(el("pending-access-list"), items.map((i) => row(i, disabled)));
       reconcileChildren(el("other-journeys"), journeys.map((i) => row(i, disabled)));
-      const retained = new Set([...items, ...journeys].map((i) => i.id));
-      for (const id of rows.keys()) if (!retained.has(id)) rows.delete(id);
-      if (focused && !focused.isConnected) el(inJourneys ? "home-journeys-title" : "temporary-title").focus();
       setProperty(el("temporary-count"), "textContent", items.length ? `(${items.length})` : "");
       setProperty(el("home-journeys-count"), "textContent", journeys.length ? `(${journeys.length})` : "");
       setProperty(el("journeys-empty"), "hidden", !summary.available || !!journeys.length);
       setProperty(el("journeys-unavailable"), "hidden", summary.available);
       setProperty(el("temporary-empty"), "hidden", !summary.available || !!items.length);
       setProperty(el("temporary-unavailable"), "hidden", summary.available);
+      if (busyFocus && !busy2) {
+        const { button, heading } = busyFocus;
+        busyFocus = null;
+        if (!button.isConnected || button.hidden || button.matches(":disabled")) heading.focus();
+        else if (document.activeElement !== button) button.focus();
+      }
     } };
   }
 
@@ -5113,183 +5352,6 @@
     return { position, render: render2 };
   }
 
-  // src/ui/ui-text.ts
-  var uiText = {
-    pinToHome: "Pin to Home",
-    unpinFromHome: "Unpin from Home",
-    includedSubdomains: "Includes all current and future subdomains. Your block list and Atlas\u2019s block list still apply to them.",
-    pinSaveFailed: "Couldn't confirm this pin was saved. Please try again.",
-    discardDraftQuestion: "Discard your unfinished changes? Your saved sites will stay as they are.",
-    draftDiscarded: "Draft discarded. Your saved sites haven't changed.",
-    draftDiscardUncertain: "Couldn't confirm that your draft was discarded. Please retry saving before closing this page.",
-    appearance: "Appearance",
-    theme: "Theme",
-    greylistAndJourneys: "Greylist & Journeys",
-    noJourneysActive: "No Journeys are active.",
-    currentJourneysUnavailable: "Journeys could not be verified. Open Troubleshooting in Settings.",
-    celestialTheme: "Celestial",
-    parchmentTheme: "Parchment",
-    retryThemeSave: "Retry appearance save",
-    "categoryOrder": "Category order",
-    "alphabetical": "Alphabetical",
-    "mostUsed": "Most used",
-    "customOrder": "Custom order",
-    "folderManagedInFirefox": "Manage these pages in Firefox bookmarks.",
-    "chooseFolderIcon": "Choose folder icon",
-    "moreBookmarks": "More bookmarks",
-    "atlasYourSites": "Atlas \u2014 Your sites",
-    "skipToContent": "Skip to content",
-    "atlas": "Atlas",
-    "home": "Home",
-    "allSites": "All sites",
-    "settings": "Settings",
-    "welcomeToAtlas": "WELCOME TO ATLAS",
-    "chooseYourFirstSites": "Choose your first sites",
-    "startWithTheseCuratedSitesYou": "Start with these curated sites. You can add exact hostnames before saving your initial policy.",
-    "includeTheCuratedAtlasAllowedSites": "Include the curated Atlas Allowed sites",
-    "additionalHostnamesAndManualBlockedSites": "Additional hostnames and manual Blocked sites",
-    "additionalAllowedHostnames": "Additional allowed hostnames",
-    "blockedSites": "Blocked sites",
-    "saveMyInitialPolicy": "Save my initial policy",
-    "thisSetupIsAvailableOnceLater": "Setup runs once. Later additions use Vault. You can remove allowed sites after review without waiting.",
-    "loadingVerifiedSites": "Loading your sites\u2026",
-    "retryLoading": "Retry loading",
-    "policyRecovery": "Troubleshooting",
-    "searchYourSites": "Search your sites",
-    "noMatchingSitesTryAnotherName": "No matching sites. Try another name or hostname.",
-    "pinned": "Pinned",
-    "firefoxBookmarks": "Firefox bookmarks",
-    "emptyPins": "In All sites, open the \u22EF menu beside a site and choose Pin to Home.",
-    "pinnedPagesCannotBeVerifiedOther": "Pinned pages cannot be verified. Other sites and policy are unchanged.",
-    "retryLoadingPins": "Retry loading pins",
-    "greylist": "Greylist",
-    "journeys": "Journeys",
-    "noTemporaryAccessIsActive": "No requests or temporary access.",
-    "currentAccessCannotBeVerifiedRight": "Access could not be verified. Open Troubleshooting in Settings.",
-    "reviewBookmarkSync": "Review bookmark sync",
-    "yourVerifiedSiteListIsEmpty": "No allowed sites yet. In All sites, choose Add site to prepare a change.",
-    "journey": "Journey",
-    "retryDisplaySave": "Retry display save",
-    "retryLocalDraftSave": "Retry saving edits",
-    "discardDamagedLocalDraftData": "Discard damaged local draft data",
-    "loadNewerSharedDraft": "Load newer edits",
-    "technicalDetails": "Technical details",
-    "sitesTitle": "Your sites",
-    "searchCommittedSites": "Search your sites",
-    "filterAccess": "Filter access",
-    "allAccess": "All access",
-    "allowed": "Allowed",
-    "blocked": "Blocked",
-    "mixedRules": "Mixed rules",
-    "addSite": "Add site",
-    "aPlaceForEverySite": "A place for every site.",
-    "selectASiteToInspectIts": "Choose a site to open it, pin it to Home, or make changes.",
-    "editSite": "Edit site",
-    "stageRemoval": "Remove site",
-    "addASite": "Add a site",
-    "reviewStaleDraft": "Review newer changes",
-    "reviewYourChanges": "Review changes",
-    "submitToVault": "Send to Vault",
-    "continueEditing": "Edit sites",
-    "discardDraft": "Discard all changes",
-    "reconciliationPreview": "Review newer values",
-    "currentCommittedValuesYourProposedResult": "Current committed values \u2192 your proposed result. Accepting retains these proposed changes against the current baseline; it does not apply them.",
-    "acceptReviewedResultAgainstCurrentState": "Accept reviewed result against current state",
-    "submittedBatchAndOutcome": "Previous changes",
-    "completeSiteOutcome": "Complete site outcome",
-    "checkSavedSubmissionOutcome": "Check saved change",
-    "restoreAsEditableDraft": "Restore for editing",
-    "keepCurrentDisplayDetails": "Keep current display details",
-    "timingFriction": "Waiting times",
-    "bookmarksAndShortcuts": "Bookmarks & shortcuts",
-    "vault": "Vault",
-    "managedBlocking": "Built-in block list",
-    "diagnostics": "Diagnostics",
-    "changesWaitUnderYourCurrentVault": "New times apply after you confirm in Vault. Existing waits keep their deadlines.",
-    "temporaryAccess": "Temporary access",
-    "waitingPeriod": "Waiting period",
-    "startWaitingPeriod": "Start waiting period",
-    "confirmationWindow": "Confirmation window",
-    "accessDuration": "Access duration",
-    "vaultProtection": "Vault protection",
-    "journeyBounds": "Journey limits",
-    "lifetime": "Lifetime",
-    "maximumHops": "Maximum hops",
-    "connectYourToolbarBookmarksAndAtlas": "Connected toolbar bookmarks and folders appear on Home. Folder contents stay managed in Firefox.",
-    "connectFirefoxBookmarks": "Connect Firefox bookmarks",
-    "namedShortcuts": "Named shortcuts",
-    "editAtlasShortcuts": "Edit named shortcuts",
-    "categories": "Categories",
-    "retryCategoryOrder": "Retry category order",
-    "loadSavedLayout": "Load saved layout",
-    "retryCategoryIcons": "Retry category icons",
-    "loadSavedIcons": "Load saved icons",
-    "loadingTheBundledBlockingList": "Loading the bundled blocking list\u2026",
-    "sourceAndUpdateDetails": "Source and update details",
-    "temporaryAccessAndJourneyCannotOverride": "Temporary access and Journey cannot override this list. An exact allowed-site entry overrides a managed entry. Additional subdomains remain subject to managed blocking; your own blocked-site rules always win.",
-    "noPolicyLoaded": "No policy loaded.",
-    "reloadKeepsYourSavedPolicyRecovery": "If Atlas cannot load your sites, recover your saved rules here.",
-    "reloadAndReconcileState": "Recover saved rules",
-    "bundledSiteCollection": "Bundled site collection",
-    "addCuratedSites": "Review missing sites",
-    "navigationHostnamesClearOnRestartSanitized": "The last 200 navigation events are kept on this device. Hostnames clear on restart. The latest fault report can survive a restart. Exports include visited hostnames.",
-    "scope": "Scope",
-    "selectedTab": "Selected tab",
-    "allTabs": "All tabs",
-    "exportJson": "Export JSON",
-    "clearLog": "Clear log",
-    "recentNavigationEvents": "Recent navigation events",
-    "sequence": "Sequence",
-    "event": "Event",
-    "tabNavigation": "Tab / navigation",
-    "hostname": "Hostname",
-    "coreResult": "Core result",
-    "yourProposedChanges": "Your proposed changes",
-    "timingChanges": "Timing changes",
-    "setting": "Setting",
-    "active": "Active",
-    "proposed": "Proposed",
-    "fullProposalDetails": "Technical details",
-    "confirmChange": "Confirm change",
-    "backToSites": "Back to sites",
-    "cancelProposal": "Cancel change",
-    "serviceEntryPoints": "Service entry points",
-    "editPages": "Edit pages",
-    "editPinsAndPages": "Edit pins and pages",
-    "site": "Site",
-    "pinSite": "Pin site",
-    "pinChangesSaveSeparately": "Pin changes save separately.",
-    "shortcutName": "Shortcut name",
-    "saveShortcutName": "Save shortcut name",
-    "movePinEarlier": "Move pin earlier",
-    "movePinLater": "Move pin later",
-    "openNormalServiceEntryPoints": "Open normal service entry points",
-    "noSavedPagesSavingRestoresThis": "No saved pages. Saving restores this site's normal entry points.",
-    "addPage": "Add page",
-    "reviewNewerSavedVersion": "Review newer saved version",
-    "newerSavedPages": "Newer saved pages",
-    "yourEditablePagesAboveWillReplace": "Your editable pages above will replace this site's reviewed list. Other sites are preserved.",
-    "saveMyPagesOverThisReviewed": "Save my pages over this reviewed version",
-    "savePages": "Save pages",
-    "cancel": "Cancel",
-    "close": "Close",
-    "connectAFirefoxBookmarkFolderTo": "Firefox toolbar bookmarks and Atlas pins stay in sync. Folder contents are managed in Firefox.",
-    "onlyTheFolderYouChooseIs": "Bookmarks never change site access rules.",
-    "onlyBookmarksDirectlyOnTheToolbar": "Unpinning a site deletes its synchronized toolbar bookmarks. Folders are displayed without changing their contents.",
-    "chooseTheCopyToKeep": "Choose the copy to keep",
-    "bothCopiesAreShownBelowChoosing": "Both copies are shown below. Choosing one replaces the connected copy with these values; access rules are unchanged.",
-    "keepTheseAtlasShortcuts": "Keep these Atlas shortcuts",
-    "firefox": "Firefox",
-    "keepTheseFirefoxBookmarks": "Keep these Firefox bookmarks",
-    "compareConflictingChanges": "Compare conflicting changes",
-    "retrySync": "Retry sync",
-    "disconnectKeepingBothCopies": "Disconnect, keeping both copies",
-    "allowedHostsPlaceholder": "Your institution's Canvas hostname",
-    "blockedHostsPlaceholder": "Sites to block",
-    "homeSearchPlaceholder": "Search your sites\u2026",
-    "directorySearchPlaceholder": "Search names, categories or hosts\u2026"
-  };
-
   // src/ui/components/bookmarks/bookmark-editor.ts
   function initializeBookmarkEditor(dialog, session, togglePin, open) {
     const el = within(dialog);
@@ -5385,8 +5447,8 @@
           for (const [field, input] of [["label", name], ["url", url]]) input.addEventListener("input", () => {
             change(session.draft.map((p) => p.id === page2.id ? { ...p, [field]: input.value } : p));
           });
-          const actions = document.createElement("div");
-          actions.className = "actions bookmark-row-actions";
+          const actions2 = document.createElement("div");
+          actions2.className = "actions bookmark-row-actions";
           for (const [action, label] of [["up", "Move up"], ["down", "Move down"], ["remove", "Remove"]]) {
             const button = document.createElement("button");
             button.type = "button";
@@ -5410,9 +5472,9 @@
                 (button.disabled ? row?.querySelector("input") : button)?.focus();
               }
             });
-            actions.append(button);
+            actions2.append(button);
           }
-          row.append(nameLabel, urlLabel, actions);
+          row.append(nameLabel, urlLabel, actions2);
           rows.set(page2.id, row);
         }
         setProperty(row.querySelector('[data-field="label"]'), "value", page2.label);
@@ -6983,7 +7045,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
   // src/ui/components/action-menu/action-menu.ts
   function directoryActions(panel) {
     let trigger = null;
-    const actions = () => [...panel.querySelectorAll("button:not([hidden]):not(:disabled)")];
+    const actions2 = () => [...panel.querySelectorAll("button:not([hidden]):not(:disabled)")];
     function close(restore = false) {
       if (panel.matches(":popover-open")) panel.hidePopover();
       if (restore && trigger?.isConnected) trigger.focus({ preventScroll: true });
@@ -6994,7 +7056,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         close(true);
       } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
         event.preventDefault();
-        const items = actions(), index = items.indexOf(document.activeElement);
+        const items = actions2(), index = items.indexOf(document.activeElement);
         const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
         items[next]?.focus();
       }
@@ -7021,7 +7083,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         const rect = source.getBoundingClientRect(), box = panel.getBoundingClientRect();
         panel.style.left = Math.max(0, Math.min(window.innerWidth - box.width, rect.right - box.width)) + "px";
         panel.style.top = Math.max(0, Math.min(window.innerHeight - box.height, rect.bottom)) + "px";
-        (actions()[0] ?? panel).focus({ preventScroll: true });
+        (actions2()[0] ?? panel).focus({ preventScroll: true });
       }
       more.addEventListener("click", () => open(more));
       wrapper.addEventListener("contextmenu", (event) => {
@@ -7049,20 +7111,20 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
 
   // src/ui/pages/sites/site-actions.ts
   function createSiteActions(panel, options, view2, page2) {
-    const element2 = within(panel), actions = directoryActions(panel);
+    const element2 = within(panel), actions2 = directoryActions(panel);
     const text2 = (id, value) => setProperty(element2(id), "textContent", value);
     const { begin, inspect, stageRemoval, entries, notice } = page2;
     let iconTarget = null;
     let pinSaving = false;
     function siteItem(button, id, label) {
-      return actions.item(button, label, () => {
+      return actions2.item(button, label, () => {
         iconTarget = null;
         view2.selection = id;
         page2.render(options.canEdit());
       });
     }
     function categoryItem(button, key2, label) {
-      return actions.item(button, label, (source) => {
+      return actions2.item(button, label, (source) => {
         iconTarget = { key: key2, source };
         page2.render(options.canEdit());
       });
@@ -7098,7 +7160,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       }
     })());
     element2("remove-site").addEventListener("click", () => void stageRemoval(view2.selection));
-    return { siteItem, categoryItem, render: render2, close: actions.close };
+    return { siteItem, categoryItem, render: render2, close: actions2.close };
   }
 
   // src/ui/pages/sites/site-details.ts
@@ -7455,12 +7517,12 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
   }
 
   // src/ui/pages/sites/site-directory.ts
-  function createSiteDirectory(root, options, workflow, view2, actions, page2) {
+  function createSiteDirectory(root, options, workflow, view2, actions2, page2) {
     const element2 = within(root), input = (id) => element2(id);
     const text2 = (id, value) => setProperty(element2(id), "textContent", value);
     const json2 = JSON.stringify;
     const { openSite } = page2;
-    const { siteItem, categoryItem } = actions;
+    const { siteItem, categoryItem } = actions2;
     const rows = createSiteRows(element2("sites-list"), options, openSite, siteItem);
     const position = options.position ?? emptySitesPosition();
     let restoredList = false;
@@ -7533,7 +7595,9 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         for (const entry of matches.slice(0, 12)) button(siteResultCopy(entry.label, entry.hostname), () => openSite(destinationId(entry)), (node) => siteItem(node, destinationId(entry), entry.label));
         if (matches.length) button(`View all ${matches.length} results`, () => {
           chooseDirectory("all");
-          queueMicrotask(() => element2("sites-directory-title").focus());
+          queueMicrotask(() => {
+            if (directory === "all" && !root.hidden) element2("sites-list").focus();
+          });
         });
         else if (!matchingCategories.length) {
           const message = document.createElement("p");
@@ -7567,7 +7631,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         Date.now()
       );
       renderCategories(
-        categories.map((category) => ({ ...category, icon: options.categoryIcon?.(category.key, category.label) ?? "category" })),
+        categories.map((category2) => ({ ...category2, icon: options.categoryIcon?.(category2.key, category2.label) ?? "category" })),
         null,
         options.canMoveCategories?.() ?? false
       );
@@ -7576,7 +7640,9 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       setProperty(element2("sites-list"), "hidden", directory === null);
       setAttribute(element2("sites-categories-back"), "aria-pressed", String(directory !== "all"));
       setAttribute(element2("sites-show-all"), "aria-pressed", String(directory === "all"));
-      text2("sites-directory-title", directory?.startsWith("category:") ? categories.find((c) => c.key === directory.slice(9))?.label ?? "Category" : directory === "all" ? "All sites" : "Categories");
+      const category = directory?.startsWith("category:") ? directory.slice(9) : null;
+      setProperty(element2("sites-directory-title"), "className", category ? "" : "sr-only");
+      text2("sites-directory-title", category ? (filter === "ALL" ? categories : directoryCategories(all)).find((c) => c.key === category)?.label ?? "Category" : directory === "all" ? uiText.allSites : uiText.categories);
       const phase = collectionPresentation(controller, all.length, options.attempted?.() === true || controller != null, display != null);
       const emptyMessage = phase.message || (phase.phase === "EMPTY" ? "No saved sites yet. Choose Add site to prepare your first change." : filter !== "ALL" ? "No sites match these filters. Choose All access or change your search." : "No matching sites. Try another name, category or hostname.");
       renderSuggestions(matches, categories, query, ready, emptyMessage);
@@ -8483,8 +8549,8 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
             const node = document.createElement("li");
             node.className = "draft-item";
             node.dataset.destinationId = change.id;
-            const content = document.createElement("div"), actions = document.createElement("div");
-            actions.className = "actions";
+            const content = document.createElement("div"), actions2 = document.createElement("div");
+            actions2.className = "actions";
             const edit = document.createElement("button");
             edit.type = "button";
             edit.className = "secondary size-small";
@@ -8504,8 +8570,8 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
             removeRule.className = "text-button destructive";
             removeRule.dataset.draftAction = "REMOVE_RULE";
             removeRule.addEventListener("click", () => void stageRemoval(change.id));
-            actions.append(edit, remove, removeRule);
-            node.append(content, actions);
+            actions2.append(edit, remove, removeRule);
+            node.append(content, actions2);
             row = { node, content, edit, removeRule, key: "" };
             draftRows.set(change.id, row);
           }
@@ -9118,7 +9184,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     });
     const siteDialog = createSiteDialog(dialog, closeDetails, editor.keepEdit);
     const details = createSiteDetails(element2("site-detail"));
-    const actions = createSiteActions(element2("directory-actions"), options, view2, {
+    const actions2 = createSiteActions(element2("directory-actions"), options, view2, {
       render: render2,
       inspect,
       entries,
@@ -9127,7 +9193,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       stageRemoval: editor.stageRemoval,
       available: () => !disposed2 && options.canEdit() && !!workflow.snapshot()
     });
-    const directory = createSiteDirectory(root, options, workflow, view2, actions, { openSite, display, render: render2 });
+    const directory = createSiteDirectory(root, options, workflow, view2, actions2, { openSite, display, render: render2 });
     const pending = createPendingChanges(element2("directory-status"), openReview, editor.reveal, options.vault);
     const review = createSiteReview(element2("destination-draft-panel"), element2("draft-problem"), options, workflow, editor, view2, { showView, notice, focusPending: pending.focusReview });
     element2("add-site").addEventListener("click", () => editor.begin());
@@ -9195,7 +9261,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         setProperty(element2("add-site"), "disabled", locked);
         details.render(selected2, display()?.policy, editing);
         editor.render(editing, !!selected2, locked, unfinished);
-        actions.render(selected2, ready, locked);
+        actions2.render(selected2, ready, locked);
         editor.setCategories(categorySuggestions(
           [...all.map((e) => e.category), ...workflow.preferences.destinations.map((e) => e.category)],
           draft?.changes.flatMap((c) => c.after ? [c.after.metadata.category] : []) ?? []
@@ -9239,7 +9305,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       navigation: directory.navigation,
       focusSelection,
       leave() {
-        actions.close();
+        actions2.close();
         directory.leave();
         siteDialog.close();
       },
@@ -9332,7 +9398,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       text2("vault-empty", hasCommittedCollection(controller) ? vaultCompletion || "No changes are waiting. Submit a site change or new waiting times to review them here." : "Your saved changes are unavailable. Open Troubleshooting in Settings before continuing.");
       setProperty(element2("vault-panel"), "hidden", proposal == null);
       const vaultReturn = element2("return-to-sites"), vaultActions = element2(proposal ? "vault-protection-actions" : "vault-empty-actions");
-      text2("return-to-sites", vaultSection2 === "settings" ? "Back to Settings" : "Back to All Sites");
+      text2("return-to-sites", vaultSection2 === "settings" ? "Back to Settings" : "Back to Sites");
       if (vaultReturn.parentElement !== vaultActions) {
         if (proposal) vaultActions.insertBefore(vaultReturn, element2("cancel-policy"));
         else vaultActions.append(vaultReturn);
@@ -9638,7 +9704,7 @@ Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : pol
     if (disposed) return;
     renderQueued = false;
     const focused = document.activeElement;
-    const title = page === "vault" ? "Vault" : section === "settings" ? "Settings" : section === "sites" ? "All sites" : section === "access" ? "Greylist & Journeys" : "Home";
+    const title = page === "vault" ? "Vault" : section === "settings" ? "Settings" : section === "sites" ? "Sites" : section === "access" ? "Greylist & Journeys" : "Home";
     setProperty(document, "title", `${title} \xB7 Atlas`);
     setProperty(document.body.dataset, "section", section);
     setProperty(document.body.dataset, "page", page);

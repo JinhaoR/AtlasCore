@@ -23,7 +23,8 @@
 .preview-controls h1 { font-size: var(--heading-2); margin-right: auto; }
 .preview-controls select { margin: 0; width: auto; }
 .preview-frame iframe { max-width: 100%; height: 100%; border: 0; justify-self: center; }
-.preview-page { max-width: 64rem; margin-inline: auto; padding: clamp(var(--space-4), 4vw, var(--space-6)); }
+/* Leave room for both Access columns at desktop widths. */
+.preview-page { max-width: 72rem; margin-inline: auto; padding: clamp(var(--space-4), 4vw, var(--space-6)); }
 .preview-page code { overflow-wrap: anywhere; }
 .preview-page > section, .preview-page .section-heading { margin-top: var(--space-5); }
 .preview-links { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }

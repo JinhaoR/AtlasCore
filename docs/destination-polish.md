@@ -3,9 +3,11 @@
 ## Directory editing and batch review
 
 Click a site or a site search result to open its primary address through the
-Firefox navigation gate. Click a category to browse its sites. Categories and
-All Sites occupy the same navigation row in either view. Each directory item
-has one actions menu, opened with the ellipsis, right-click, or Shift+F10.
+Firefox navigation gate. In **Sites**, the **Your sites** heading groups the count
+and pending changes. **Categories** and **All sites** share a row with category
+sorting when available. Opening a category shows and focuses its name.
+Each item has one actions menu, opened with the ellipsis, right-click or
+Shift+F10.
 Site details lists saved addresses and access. Editing, pinning and removal
 are separate menu actions. Category actions open the existing icon picker.
 Firefox bookmark integration and named shortcuts live in Settings under
@@ -21,9 +23,9 @@ decision to submit it. A protected batch shows **Waiting in Vault** and then
 ## Compact site review and Vault
 
 Submission opens the same shared Vault
-node in All Sites. Timing proposals retain their Settings context. History stores
+node in Sites. Timing proposals retain their Settings context. History stores
 only this presentation origin; parser-time startup uses it to avoid a section
-flash on reload. Direct `#vault` links default to All Sites. Back, forward and the
+flash on reload. Direct `#vault` links default to Sites. Back, forward and the
 return button preserve the existing directory/editor state.
 
 Review and Vault use a compact single column with the existing theme colors and

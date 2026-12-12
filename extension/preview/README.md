@@ -15,17 +15,22 @@ discards the entire in-memory session.
 | Try | What to check |
 | --- | --- |
 | Controls | Tab through actions. Press Space to see the button selector. Switch the notice between failure, uncertainty and loading. |
+| Access | Compare the four countdowns. Advance one second or jump to the next deadline, then explicitly allow, cancel or end access. Toggle **Show busy actions**. Choose **Fail the next save**, try an action and **Recover saved state**. Recovery ends the interrupted Journey and leaves the failed action unapplied. |
 | Sites and dialogs | Press Shift+F10 on a site, move with arrows and press Escape. Try an empty website in Add site. Enable **Simulate a failed draft save**, type a website and check the warning inside the dialog. Close it, clear the checkbox, retry and resume the edit. |
 | Waiting times | Enter zero, then a valid duration. Change theme and width with the field edited. Submit the proposed change to see the comparison. |
 | Vault | Preview a timing change or send a site batch. Advance to ready, then confirm or advance to expiry. |
 
-[build.mjs](build.mjs) copies the built styles and assets in the shell's load
-order. [frame.js](frame.js) sizes a real viewport for media queries.
+[build.mjs](build.mjs) copies built styles and assets in the shell's load order
+and adjusts the CSS maps for the gallery's location. [frame.js](frame.js)
+sizes a real viewport for media queries.
 [samples.js](samples.js) mounts production fragments and renderers from the
-development build. [index.html](index.html) holds the examples and their source
-labels. Keep [preview.css](preview.css) limited to gallery layout.
+development build. [access.js](access.js) feeds the production Access renderer
+and adapter summary from a separate controller so its clock and simulated
+write failure leave Vault and Sites untouched. [index.html](index.html) holds
+the examples and source labels. Keep [preview.css](preview.css) limited to
+gallery layout.
 
 The gallery uses the Core controller, an isolated clock, `fake-indexeddb` and
 [in-memory presentation storage](memory.js). It never launches a website or
-loads the Firefox adapter. Check browser integration and persistent saves in
-the [temporary extension](../README.md#build-and-load).
+starts the Firefox background page. Check browser integration and persistent
+saves in the [temporary extension](../README.md#build-and-load).

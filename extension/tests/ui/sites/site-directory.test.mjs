@@ -32,11 +32,19 @@ test('category landing and complete listing are contextual and do not change aut
  const f=await sitesFixture(t), before=structuredClone(f.controller.getView().snapshot);
  f.sites.restoreDirectory(null);f.sites.render(true);
  assert.equal(f.el('sites-list').hidden,true);assert.equal(f.el('sites-categories').hidden,false);
+ assert.equal(f.el('sites-directory-title').textContent, 'Categories');
+ assert.equal(f.el('sites-directory-title').className, 'sr-only');
+ assert.equal(f.el('sites-category-order-label').hidden, false);
  const category = f.el('sites-categories').children.find(tile => tile.dataset.categoryKey === 'your destinations');
  category.children[0].click();f.sites.render(true);
  assert.equal(f.sites.directory(),'category:your destinations');
+ assert.equal(f.el('sites-directory-title').textContent, 'Your destinations');
+ assert.equal(f.el('sites-directory-title').className, '');
+ assert.equal(f.el('sites-category-order-label').hidden, true);
  assert.equal(f.el('sites-list').hidden,false);assert.ok(f.el('sites-list').children.some(row=>row.dataset.destinationId===original.id));
  f.el('sites-show-all').click();f.sites.render(true);assert.equal(f.sites.directory(),'all');
+ assert.equal(f.el('sites-directory-title').textContent, 'All sites');
+ assert.equal(f.el('sites-directory-title').className, 'sr-only');
  assert.deepEqual(f.controller.getView().snapshot,before);
 });
 test('Escape dismissal retains dirty work and opening Add cannot replace it',async t=>{
@@ -48,9 +56,16 @@ test('Escape dismissal retains dirty work and opening Add cannot replace it',asy
 test('dismissed dialogs do not affect query or directory selection',async t=>{
  const f=await sitesFixture(t);f.sites.chooseCategory('your destinations');f.el('sites-search').value='Original';f.edit();await f.flush();
  f.el('sites-back').click();await f.flush();
- assert.equal(f.sites.directory(),'category:your destinations');assert.equal(f.sites.navigation().search,'Original');
+ assert.equal(f.sites.directory(),'category:your destinations');
+ assert.equal(f.sites.navigation().search,'Original');
  assert.equal(f.sites.navigation().selection,original.id);
  assert.equal(document.activeElement.dataset.destinationId,original.id);
+ const filter = f.el('sites-filter');
+ filter.value = 'MIXED';
+ filter.fire('input');
+ assert.equal(f.el('sites-empty').hidden, false);
+ assert.equal(f.el('sites-directory-title').textContent, 'Your destinations');
+ assert.equal(f.el('sites-directory-title').className, '');
 });
 test('contextual search honors unavailable authority and failed draft saves retain editor work',async t=>{
  const f=await sitesFixture(t);f.draftMode('FAIL');f.edit();f.el('site-name').value='Unsaved';f.el('site-name').fire('input');await f.flush();

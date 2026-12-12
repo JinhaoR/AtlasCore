@@ -12,11 +12,13 @@ button {
   cursor: pointer;
   font-weight: var(--weight-control);
   padding: var(--space-2) var(--space-4);
-  border: var(--border-width) solid var(--accent);
   color: var(--on-accent);
   overflow-wrap: anywhere;
 }
-:where(button) { background: var(--accent); }
+:where(button) {
+  border: var(--border-width) solid var(--accent);
+  background: var(--accent);
+}
 :where(button:enabled:hover) { background: var(--accent-hover); }
 :where(button:enabled:active) { background: var(--accent); border-color: var(--on-accent); }
 

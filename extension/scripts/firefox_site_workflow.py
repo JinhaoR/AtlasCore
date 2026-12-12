@@ -4,6 +4,45 @@ import json
 import time
 
 
+def check_pressed(client, selector, surface, border=None, width='1px'):
+    """Hold the real target, then release off it without invoking its action."""
+    def pointer(steps):
+        client.call('WebDriver:PerformActions', actions=[{'type':'pointer','id':'state-probe',
+            'parameters':{'pointerType':'mouse'},'actions':steps}])
+    point = client.script("""
+        const n=document.querySelector(arguments[0]);
+        n.scrollIntoView({block:'nearest'});
+        const r=n.getBoundingClientRect();
+        return {x:Math.floor(r.x+r.width/2),y:Math.floor(r.y+r.height/2)};
+    """, selector)
+    pointer([{'type':'pointerMove','origin':'viewport',**point}, {'type':'pointerDown','button':0}])
+    try:
+        paint = client.script("""
+            const n=document.querySelector(arguments[0]), s=getComputedStyle(n);
+            const probe=document.createElement('span'); n.append(probe);
+            const color=key=>{probe.style.color='var('+key+')'; return getComputedStyle(probe).color;};
+            const expected=[color(arguments[1]), arguments[2] ? arguments[3] : '0px'];
+            const actual=[s.backgroundColor,s.borderBottomWidth];
+            if (arguments[2]) { expected.push(color(arguments[2])); actual.push(s.borderBottomColor); }
+            probe.remove();
+            return {pressed:n.matches(':active'),actual,expected};
+        """, selector, surface, border, width)
+        assert paint['pressed'] and paint['actual']==paint['expected'], (selector, paint)
+    finally:
+        pointer([{'type':'pointerMove','origin':'viewport','x':2,'y':2}, {'type':'pointerUp','button':0}])
+
+
+def check_directory_buttons(client, *cases):
+    original = client.script('return document.documentElement.dataset.theme;')
+    try:
+        for theme in client.script("return [...document.querySelector('#atlas-theme').options].map(o=>o.value);"):
+            client.script('document.documentElement.dataset.theme=arguments[0];', theme)
+            for case in cases:
+                check_pressed(client, *case)
+    finally:
+        client.script('document.documentElement.dataset.theme=arguments[0];', original)
+
+
 def check_control_states(client):
     """Measure production selectors under a real pointer with the native icon picker open."""
     picker = '.category-icon-picker:popover-open'
@@ -17,7 +56,7 @@ def check_control_states(client):
         // Keep specimens inside the open popover so they receive pointer events.
         sample.innerHTML = '<button>Primary</button><button class="secondary">Other</button>'
           + '<button class="text-button">Edit</button><button class="text-button destructive">Discard</button>'
-          + '<button class="bookmark-open">Shortcut</button><div class="access-box"><button class="access-signal" data-tone="neutral">Request access</button></div>'
+          + '<button class="bookmark-open">Shortcut</button><button class="destructive">End access</button>'
           + '<div class="search-dropdown" style="position:static"><button class="directory-result" disabled>Unavailable</button></div>';
         panel.style.top = '8px';
         panel.append(sample);
@@ -28,7 +67,7 @@ def check_control_states(client):
             ('#control-state-sample > button:first-child', '--on-accent', '--accent-hover'),
             ('.secondary', '--accent', '--hover'), ('.text-button:not(.destructive)', '--accent', '--hover'),
             ('.destructive', '--cancel-ink', '--cancel-surface'), ('.bookmark-open', '--ink', '--hover'),
-            ('.access-signal', '--ink', '--hover'), ('.directory-result', '--ink', None),
+            ('button.destructive:not(.text-button)', '--cancel-ink', '--cancel-surface'), ('.directory-result', '--ink', None),
         ]
         for palette in client.script("return [...document.querySelector('#atlas-theme').options].map(o=>o.value);"):
             client.script('document.documentElement.dataset.theme=arguments[0];', palette)
@@ -50,6 +89,9 @@ def check_control_states(client):
                     return {hover:n.matches(':hover'), actual:[s.color,s.backgroundColor], expected};
                 """, target, ink, surface)
                 assert result['hover'] and result['actual'] == result['expected'], (palette, target, result)
+            check_pressed(client, '#control-state-sample > button:first-child', '--accent', '--on-accent')
+            check_pressed(client, '#control-state-sample .secondary', '--selected', '--control-border')
+            check_pressed(client, '#control-state-sample .destructive:not(.text-button)', '--cancel-hover', '--cancel-border')
     finally:
         client.script("document.querySelector('#control-state-sample').remove();document.documentElement.dataset.theme=arguments[0];document.querySelector(arguments[1]).style.top=arguments[2];", original, picker, original_top)
 
@@ -118,6 +160,10 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
                 ready_since = now
             return now - ready_since >= 1
         wait_for(category_ready, 'settled category directory')
+        if not baseline:
+            check_directory_buttons(c, ('#add-site', '--accent', '--on-accent'),
+                ('#show-sites', '--hover', '--accent', '2px'),
+                ('#sites-categories-back', '--hover', '--accent', '2px'))
         # Reordering uses the wrapper's grid slot and preserves the primary tile.
         points=c.script("""window.firstTile=document.querySelector('#sites-categories .category-shortcut');
           window.categoryDragProbe=[];
@@ -139,6 +185,8 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
         wait("return document.activeElement.id === 'category-icon-action';", 'category actions')
         assert c.script("return [...document.querySelectorAll('#directory-actions button:not([hidden])')].length===1;")
         shot('category-actions-parchment')
+        if not baseline:
+            check_directory_buttons(c, ('#category-icon-action', '--selected'))
         click('category-icon-action')
         wait("return !!document.querySelector('.category-icon-picker:popover-open');", 'category icon picker')
         if not baseline:

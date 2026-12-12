@@ -1,5 +1,6 @@
 """Theme checks in the disposable Firefox harness. No production probes."""
 import time
+from firefox_greylist_layout import paint_access
 
 def capture(c,h,shot,prefix):
     def wait(code,label):h.wait_for(lambda:c.script(code),label,25)
@@ -91,9 +92,7 @@ def verify(c,h,shot):
     choose('parchment');click('#show-home')
     # Readability fixtures use the existing UI classes; they create no Core requests/grants.
     click('#show-access')
-    js('''const s=document.querySelector('#temporary-section');s.hidden=false;
-      document.querySelector('#temporary-empty').hidden=true;document.querySelector('#temporary-unavailable').hidden=true;
-      document.querySelector('#pending-access-list').innerHTML=['waiting','ready','active'].map((tone,i)=>`<li class="temporary-row"><div class="temporary-copy"><strong class="temporary-name">Example ${i+1}</strong><span class="temporary-scope">example.localhost</span></div><div class="temporary-actions"><button class="access-cancel">Cancel</button><button class="access-signal" data-tone="${tone}">${tone} Â· 12:30</button></div></li>`).join('');''')
+    paint_access(c,['waiting','ready','active'])
     shot('parchment-greylist');choose('celestial');shot('celestial-greylist');choose('parchment')
     c.call('WebDriver:SetWindowRect',width=540,height=900);time.sleep(.3)
     assert js('return document.documentElement.scrollWidth<=innerWidth+1;')

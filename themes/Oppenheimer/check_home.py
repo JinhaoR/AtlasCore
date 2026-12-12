@@ -56,6 +56,42 @@ def grid(c, count, columns):
     return state
 
 
+def check_pin_paint(c):
+    """The orbital grid stays borderless, including while a pin is pressed."""
+    selector = '#pinned-primary .compass-pin:enabled'
+    center = c.script("""const r=document.querySelector(arguments[0]).getBoundingClientRect();
+        return {type:'pointerMove', x:Math.round(r.x+r.width/2), y:Math.round(r.y+r.height/2)};""", selector)
+    away = {"type": "pointerMove", "x": 4, "y": 4}
+
+    def pointer(*actions):
+        c.call("WebDriver:PerformActions", actions=[{"id": "orbital-pin", "type": "pointer", "actions": actions}])
+
+    def paint(hover, pressed):
+        state = c.script("""
+            const pin=document.querySelector(arguments[0]), css=getComputedStyle(pin);
+            const swatch=document.createElement('span').style;
+            swatch.color=css.getPropertyValue('--orbital-pin-hover');
+            return {hover:pin.matches(':hover'), pressed:pin.matches(':active'),
+                border:css.borderColor, width:css.borderWidth, style:css.borderStyle, ink:css.color,
+                fill:css.backgroundColor, hoverFill:swatch.color};
+        """, selector)
+        assert (state['hover'], state['pressed']) == (hover, pressed), state
+        assert (state['style'], state['width'], state['border']) == ('none', '0px', state['ink']), state
+        assert state['fill'] == (state['hoverFill'] if hover else 'rgba(0, 0, 0, 0)'), state
+        return state['border'], state['fill']
+
+    pointer(away)
+    rest = paint(False, False)
+    pointer(center)
+    hover = paint(True, False)
+    pointer({"type": "pointerDown", "button": 0})
+    try:
+        pressed = paint(True, True)
+    finally:
+        pointer(away, {"type": "pointerUp", "button": 0})
+    print(f"Orbital pin border and background at rest {rest}, hover {hover}, pressed {pressed}", flush=True)
+
+
 def screenshot_to(c, path, full=False):
     path.write_bytes(base64.b64decode(c.call("WebDriver:TakeScreenshot", full=full)))
 
@@ -119,6 +155,7 @@ def check(addon, screenshot, still=None, fallback=False):
                     return p.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
                 });
             """), "six reachable shortcuts"
+            check_pin_paint(c)
             element = c.call("WebDriver:FindElement", using="css selector", value=canvas)
             element_id = element["element-6066-11e4-a52e-4f735466cecf"]
 

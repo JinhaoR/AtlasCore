@@ -12,6 +12,13 @@ function luminance(hex) {
 function contrast(a,b){const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
 for(const [name,tokens] of Object.entries(palettes)) {
  test(`${name}: body, controls, muted copy and access states retain text contrast`,()=>{
+  // Access now places its status and transparent actions directly on the panel.
+  const css = readFileSync(new URL(name+'.css',base),'utf8');
+  const stops = css.match(/--surface-quiet:\s*([^;]+)/)[1].match(/#[\da-f]{6}/gi);
+  for (const stop of stops) {
+    for (const fg of ['--access-wait-ink', '--access-active-ink', '--cancel-ink', '--accent', '--muted'])
+      assert.ok(contrast(tokens[fg], stop) >= 4.5, `${fg} on ${stop}`);
+  }
   for(const [fg,bg] of [['--on-accent','--accent-hover'],['--link','--page'],['--ink','--page'],['--muted','--surface'],['--muted','--page'],['--accent','--page'],['--on-accent','--accent'],['--pin-ink','--pin-surface'],
     ['--success','--success-surface'],['--warning','--warning-surface'],['--error','--error-surface'],['--unavailable','--unavailable-surface'],
     ['--access-wait-ink','--access-wait-surface'],['--access-active-ink','--access-active-surface'],['--cancel-ink','--cancel-surface'],['--cancel-ink','--cancel-hover']])

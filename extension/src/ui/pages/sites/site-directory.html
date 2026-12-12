@@ -1,5 +1,8 @@
 <section class="sites-directory">
-  <header class="directory-intro"><h1>{{sitesTitle}}</h1></header>
+  <header class="directory-intro">
+    <h1>{{sitesTitle}}</h1>
+    <!-- include: pending-changes.html -->
+  </header>
   <div class="sites-toolbar">
     <label class="sr-only" for="sites-search">{{searchCommittedSites}}</label>
     <div class="sites-search-anchor">
@@ -15,13 +18,11 @@
     </select>
     <button id="add-site" type="button">{{addSite}}</button>
   </div>
-  <!-- include: pending-changes.html -->
-  <div class="directory-navigation" role="group" aria-label="Browse sites">
-    <button id="sites-categories-back" type="button">{{categories}}</button>
-    <button id="sites-show-all" type="button">{{allSites}}</button>
-  </div>
-  <div class="section-heading directory-breadcrumb">
-    <h2 id="sites-directory-title" tabindex="-1">{{categories}}</h2>
+  <div class="section-heading directory-views">
+    <div class="directory-navigation" role="group" aria-label="Browse sites">
+      <button id="sites-categories-back" type="button">{{categories}}</button>
+      <button id="sites-show-all" type="button">{{allSites}}</button>
+    </div>
     <label id="sites-category-order-label">
       <span class="sr-only">{{categoryOrder}}</span>
       <select id="sites-category-order">
@@ -31,6 +32,7 @@
       </select>
     </label>
   </div>
+  <h2 id="sites-directory-title" class="sr-only" tabindex="-1">{{categories}}</h2>
   <p id="category-order-error" class="note inline-feedback" data-tone="uncertain" role="status" hidden><span id="category-order-message"></span> <button id="retry-category-order" type="button" class="text-button">Retry</button><button id="reload-category-order" type="button" class="text-button" hidden>Load saved order</button></p>
   <p id="home-layout-status" class="note inline-feedback" role="status"></p>
   <div class="actions">
@@ -43,6 +45,6 @@
     <button id="load-saved-category-icons" type="button" class="secondary size-small" hidden>{{loadSavedIcons}}</button>
   </div>
   <nav id="sites-categories" class="directory-categories" aria-label="Site categories"></nav>
-  <div id="sites-list" class="sites-list" tabindex="0" aria-label="Site results"></div>
+  <div id="sites-list" class="sites-list" role="region" tabindex="0" aria-labelledby="sites-directory-title"></div>
   <p id="sites-empty" class="empty-state" role="status" hidden></p>
 </section>

@@ -28,6 +28,7 @@
     <article class="preview-page">
       <nav class="preview-links" aria-label="Examples">
         <a href="#controls">Controls</a>
+        <a href="#access">Access</a>
         <a href="#directory">Sites and dialogs</a>
         <a href="#fields">Waiting times</a>
         <a href="#review">Vault</a>
@@ -47,7 +48,11 @@
             <button class="text-button destructive">Discard this edit</button>
           </div>
           <div class="actions">
+            <button class="size-small">Save page</button>
             <button class="size-small secondary">Add page</button>
+            <button class="size-small destructive">Remove page</button>
+          </div>
+          <div class="actions">
             <button class="size-large">Add to changes</button>
             <button disabled>Confirm changes</button>
             <button disabled aria-busy="true">Saving…</button>
@@ -71,6 +76,22 @@
         <p class="feedback" id="notice"></p>
         <div class="empty-state"><strong>No matching sites</strong>Try a different name or clear the filter.</div>
         <a href="#directory">Try the site editor</a>
+      </section>
+
+      <section id="access" hidden>
+        <p class="note"><code>pages/access/access.html</code> · <code>initializeHomeGreylist</code> in
+          <code>access.ts</code>. See <code>access.css</code> for status and
+          <code>components/controls.css</code> for actions.</p>
+        <div class="actions">
+          <button class="secondary size-small" id="access-tick">Advance 1 second</button>
+          <button class="secondary size-small" id="access-advance">Advance to next deadline</button>
+          <button class="secondary size-small" id="access-recover" hidden>Recover saved state</button>
+        </div>
+        <div class="actions">
+          <label class="checkbox-label"><input type="checkbox" id="access-busy">Show busy actions</label>
+          <label class="checkbox-label"><input type="checkbox" id="access-failure">Fail the next save</label>
+        </div>
+        <p id="access-outcome" class="feedback" role="status" hidden></p>
       </section>
 
       <section id="directory" hidden>

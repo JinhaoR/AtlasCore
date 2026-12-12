@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFile, mkdtemp, cp, writeFile, rm } from 'node:fs/promises';
+import { SourceMap } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +22,36 @@ test('source and shipped folder retain verified pinned bytes and a complete curr
     .map(path => readFile(join(extension, path), 'utf8').then(JSON.parse)));
   assert.deepEqual(shippedManifest, manifest);
   assert.equal(shippedManifest.version, pkg.version);
+});
+
+test('development styles preserve the original CSS and map rules back to their owners', async () => {
+  const ui = join(extension, 'dist/ui');
+  for (const file of ['foundation.css', 'style.css']) {
+    const css = await readFile(join(ui, file), 'utf8');
+    const payload = JSON.parse(await readFile(join(ui, file + '.map'), 'utf8'));
+    assert.equal(payload.file, file);
+    if (file === 'foundation.css') {
+      assert.deepEqual(payload.sources, ['extension/src/ui/components/foundation.css', 'extension/src/ui/components/controls.css']);
+    } else {
+      assert.ok(payload.sources.includes('extension/src/ui/pages/sites/site-directory.css'));
+      assert.equal(payload.sources.at(-1), 'themes/Oppenheimer/home.css');
+    }
+    const originals = await Promise.all(payload.sources.map(source => readFile(resolve(ui, payload.sourceRoot, source), 'utf8')));
+    assert.deepEqual(payload.sourcesContent, originals);
+    assert.equal(css, originals.join('\n') + `\n/*# sourceMappingURL=${file}.map */\n`);
+    const map = new SourceMap(payload);
+    let outputLine = 0;
+    for (const [index, original] of originals.entries()) {
+      for (const [line, text] of original.split(/\r\n?|\n/).entries()) {
+        const column = text.search(/\S/);
+        if (column !== -1) {
+          const entry = map.findEntry(outputLine, column);
+          assert.deepEqual([entry.originalSource, entry.originalLine, entry.originalColumn], [payload.sources[index], line, column]);
+        }
+        outputLine++;
+      }
+    }
+  }
 });
 
 test('Windows Git checkout filters preserve both exact feeds and cold-start managed verification', async () => {

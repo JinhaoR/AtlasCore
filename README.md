@@ -34,7 +34,7 @@ Mozilla-signed `.xpi` supplied by the project maintainer.
 Follow [Add site from its label to its handler](docs/ui-editing.md) or
 [look up a control](docs/ui-map.md). The [interactive preview](extension/preview/README.md)
 uses the production controls at desktop and narrow widths. See the
-[design rules](docs/ui-design.md) and [Firefox comparisons](docs/evidence/ui-overhaul/README.md).
+[design rules](docs/ui-design.md) and [Firefox comparisons](docs/evidence/ui-clarity/README.md).
 
 ## How it's made
 

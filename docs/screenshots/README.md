@@ -2,8 +2,9 @@
 
 ## Firefox screenshots
 
-See [the latest five matched Firefox comparisons](../evidence/ui-overhaul/README.md)
-for directory actions, navigation, empty states and narrow dialogs. The images
+See [Sites and Access before and after](../evidence/ui-clarity/README.md)
+for all three themes at desktop and 701 × 458. The [earlier UI comparisons](../evidence/ui-overhaul/README.md)
+cover directory actions, navigation, empty states and narrow dialogs. The images
 below document earlier workflows and artwork at their original measurements.
 
 [Oppenheimer Home in Firefox](home-oppenheimer.png) shows six saved pins beside

@@ -59,7 +59,7 @@
       </div>
       <nav aria-label="Atlas" class="sidebar-nav">
         <button id="show-home" type="button" aria-label="Home" title="Home" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#icon-home"/></svg><span class="nav-label">Home</span></button>
-        <button id="show-sites" type="button" aria-label="All sites" title="All sites"><svg class="icon" aria-hidden="true"><use href="#icon-sites"/></svg><span class="nav-label">All sites</span><span id="sites-nav-status" class="nav-dot" hidden aria-hidden="true"></span></button>
+        <button id="show-sites" type="button" aria-label="Sites" title="Sites"><svg class="icon" aria-hidden="true"><use href="#icon-sites"/></svg><span class="nav-label">Sites</span><span id="sites-nav-status" class="nav-dot" hidden aria-hidden="true"></span></button>
         <button id="show-access" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg><span class="nav-label">Greylist &amp; Journeys</span></button>
         <button id="show-settings" type="button" aria-label="Settings" title="Settings"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><span class="nav-label">Settings</span><span id="settings-nav-status" class="nav-dot" hidden aria-hidden="true"></span></button>
       </nav>
@@ -101,13 +101,13 @@
               <g class="compass-rose" fill="currentColor"><path d="m300 230 13 57 57 13-57 13-13 57-13-57-57-13 57-13z"/><path class="compass-secondary" d="m254 254 46 34 46-34-34 46 34 46-46-34-46 34 34-46z"/><circle cx="300" cy="300" r="5"/></g>
             </svg><button id="compass-handle" type="button" aria-label="Drag to rotate pinned sites" title="Drag to rotate; all pins also work without dragging"></button><div id="pinned-primary"></div></div>
               </div>
-              <p id="pinned-empty" class="note" hidden>In All sites, open the ⋯ menu beside a site and choose Pin to Home.</p>
+              <p id="pinned-empty" class="note" hidden>In Sites, open the ⋯ menu beside a site and choose Pin to Home.</p>
               <p id="bookmark-warning" class="note" role="status" hidden>Pinned pages cannot be verified. Other sites and policy are unchanged. <button id="retry-bookmarks" type="button" class="text-button">Retry loading pins</button></p>
             </section>
 
           </div>
           <p id="bookmark-sync-warning" class="note" hidden><span id="bookmark-sync-warning-text"></span> <button id="open-bookmark-sync" class="text-button" type="button">Review bookmark sync</button></p><p id="home-layout-warning" class="note" role="status" hidden></p>
-          <p id="empty-destinations" class="note" hidden>No allowed sites yet. In All sites, choose Add site to prepare a change.</p>
+          <p id="empty-destinations" class="note" hidden>No allowed sites yet. In Sites, choose Add site to prepare a change.</p>
 
         </section>
         <div id="orbital-center"></div>
@@ -115,6 +115,7 @@
 
       <section id="access-section" hidden aria-labelledby="access-title">
   <header class="directory-intro"><h1 id="access-title" tabindex="-1">Greylist &amp; Journeys</h1></header>
+  <div id="access-announcement" role="status" aria-atomic="true" class="sr-only"></div>
   <div class="access-grid">
     <section id="temporary-section" class="access-box" aria-labelledby="temporary-title">
       <h2 id="temporary-title" tabindex="-1">Greylist <span id="temporary-count" class="access-count"></span></h2>
@@ -137,7 +138,7 @@
   </div>
 </section>
 
-      <section id="sites-section" hidden aria-label="Sites and access" data-view="browse">
+      <section id="sites-section" hidden aria-label="Sites" data-view="browse">
   <div id="sites-workspace">
     <section id="draft-problem" class="feedback" data-tone="error" role="alert" hidden>
   <h3 id="draft-problem-title"></h3>
@@ -155,7 +156,15 @@
 
     <div class="sites-layout" id="sites-browser">
       <section class="sites-directory">
-  <header class="directory-intro"><h1>Your sites</h1></header>
+  <header class="directory-intro">
+    <h1>Your sites</h1>
+    <div id="directory-status" class="directory-status"><p id="sites-status" class="note" role="status"></p><button id="resume-destination-editor" class="text-button" type="button" hidden>Resume edit</button>
+  <button id="review-destination-draft" class="text-button" type="button" aria-controls="draft-review-workspace" hidden></button>
+  <span id="sites-pending" hidden><button id="sites-review-pending" class="text-button" type="button">View Vault change</button></span>
+  <button id="sites-recovery" type="button" class="text-button" hidden>Troubleshooting</button>
+</div>
+
+  </header>
   <div class="sites-toolbar">
     <label class="sr-only" for="sites-search">Search your sites</label>
     <div class="sites-search-anchor">
@@ -171,16 +180,11 @@
     </select>
     <button id="add-site" type="button">Add site</button>
   </div>
-  <div id="directory-status" class="directory-status"><p id="sites-status" class="note" role="status"></p><button id="resume-destination-editor" class="text-button" type="button" hidden>Resume edit</button>
-  <button id="review-destination-draft" class="text-button" type="button" aria-controls="draft-review-workspace" hidden></button>
-  <span id="sites-pending" hidden><button id="sites-review-pending" class="text-button" type="button">View Vault change</button></span></div><button id="sites-recovery" class="text-button" hidden>Troubleshooting</button>
-
-  <div class="directory-navigation" role="group" aria-label="Browse sites">
-    <button id="sites-categories-back" type="button">Categories</button>
-    <button id="sites-show-all" type="button">All sites</button>
-  </div>
-  <div class="section-heading directory-breadcrumb">
-    <h2 id="sites-directory-title" tabindex="-1">Categories</h2>
+  <div class="section-heading directory-views">
+    <div class="directory-navigation" role="group" aria-label="Browse sites">
+      <button id="sites-categories-back" type="button">Categories</button>
+      <button id="sites-show-all" type="button">All sites</button>
+    </div>
     <label id="sites-category-order-label">
       <span class="sr-only">Category order</span>
       <select id="sites-category-order">
@@ -190,6 +194,7 @@
       </select>
     </label>
   </div>
+  <h2 id="sites-directory-title" class="sr-only" tabindex="-1">Categories</h2>
   <p id="category-order-error" class="note inline-feedback" data-tone="uncertain" role="status" hidden><span id="category-order-message"></span> <button id="retry-category-order" type="button" class="text-button">Retry</button><button id="reload-category-order" type="button" class="text-button" hidden>Load saved order</button></p>
   <p id="home-layout-status" class="note inline-feedback" role="status"></p>
   <div class="actions">
@@ -202,7 +207,7 @@
     <button id="load-saved-category-icons" type="button" class="secondary size-small" hidden>Load saved icons</button>
   </div>
   <nav id="sites-categories" class="directory-categories" aria-label="Site categories"></nav>
-  <div id="sites-list" class="sites-list" tabindex="0" aria-label="Site results"></div>
+  <div id="sites-list" class="sites-list" role="region" tabindex="0" aria-labelledby="sites-directory-title"></div>
   <p id="sites-empty" class="empty-state" role="status" hidden></p>
 </section>
 

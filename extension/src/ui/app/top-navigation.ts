@@ -1,4 +1,5 @@
 import { setAttribute, setProperty, within } from '../dom.js';
+import { uiText } from '../ui-text.js';
 
 const sections = ['home', 'sites', 'access', 'settings'] as const;
 type Section = typeof sections[number];
@@ -16,7 +17,9 @@ export function initializeTopNavigation(root: HTMLElement, navigate: (section: S
     const sitesPending = hasProposal && !timingPending;
     setProperty(element('settings-nav-status'), 'hidden', !timingPending);
     setProperty(element('sites-nav-status'), 'hidden', !sitesPending);
-    setAttribute(element('show-sites'), 'aria-label', sitesPending ? 'All sites, pending change' : 'All sites');
+    const sitesLabel = sitesPending ? `${uiText.sites}, pending change` : uiText.sites;
+    setAttribute(element('show-sites'), 'aria-label', sitesLabel);
+    setProperty(element('show-sites'), 'title', sitesLabel);
     const label = timingPending ? 'Settings, pending change' : 'Settings';
     setAttribute(element('show-settings'), 'aria-label', label);
     setProperty(element('show-settings'), 'title', label);

@@ -43,9 +43,10 @@ packages/core/src/             policy, validation and commit rules
 
 Files with matching stems usually work together. `.html` describes static
 structure, `.css` lays it out and `.ts` attaches events or builds repeated
-items. [Assembly and dependencies](ui-architecture.md) explains why Inspector
-reports `style.css` or `foundation.css` for several different source files.
-Edit source and rebuild tracked output.
+items. The [development build](ui-architecture.md) maps both combined stylesheets
+back to source. Click a file and line in **Rules** to open the original in
+Firefox Style Editor. Save changes in the matching repository file, rebuild
+and reload the temporary add-on. Release styles omit the maps.
 
 ## Trace Add site from click to confirmation
 
@@ -55,11 +56,14 @@ Edit source and rebuild tracked output.
    Search for other consumers before changing a shared key. The dialog's
    **Add to changes** is separate literal copy in
    [site-editor.html](../extension/src/ui/pages/sites/site-editor.html).
-2. **Find the look.** There is no variant class here. The default `button`
-   in [controls.css](../extension/src/ui/components/controls.css) uses
-   `--accent`, `--on-accent` and `--accent-hover`. Its position beside the
-   filter belongs to `.sites-toolbar` in
-   [site-directory.css](../extension/src/ui/pages/sites/site-directory.css).
+2. **Follow the rule.** Inspect **Add site** (`#add-site`). The `button` link
+   opens [controls.css](../extension/src/ui/components/controls.css#L11).
+   The pressed border fix moved the base border into the adjacent
+   `:where(button)` rule. The later `:where(button:enabled:active)` now wins
+   with `--on-accent`. Hold the button and check **Computed**. For spacing,
+   select its parent `.sites-toolbar`. The link opens
+   [site-directory.css](../extension/src/ui/pages/sites/site-directory.css#L10),
+   where `margin: var(--space-3) 0` tightens the row on Sites alone.
 3. **Find the action.** [sites-page.ts](../extension/src/ui/pages/sites/sites-page.ts)
    binds the click once inside `initializeSites`. It calls `editor.begin()`.
    [createSiteEditor](../extension/src/ui/pages/sites/site-editor.ts) owns
@@ -122,6 +126,6 @@ For real browser behavior use a disposable profile. At `about:debugging#/runtime
 choose **Load Temporary Add-on**, select `extension/dist/manifest.json` and open
 a new tab. Rebuild, reload the add-on and reopen the page after source changes.
 Check the edited route, toolbar, 200% zoom and an adjacent route. The
-[native matrix](evidence/ui-overhaul/README.md) includes repeatable commands
+[Firefox comparison](evidence/ui-clarity/README.md) includes repeatable commands
 and matched images. Use the [verification tiers](development.md#verification-tiers)
 for changes spanning features. Keep the everyday profile and retained builds intact.

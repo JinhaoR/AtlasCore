@@ -11,6 +11,7 @@ import { openDraftRepository } from '../dist/lib/ui/destinations/draft-storage.j
 import { destinationPreferencesKey } from '../dist/lib/ui/destinations/destination-metadata.js';
 import { updateDestinationPin } from '../dist/lib/ui/presentation/home-model.js';
 import { localStorage } from './memory.js';
+import { initializeAccessExample } from './access.js';
 import shell from '../dist/ui/index.html';
 
 const byId = id => document.getElementById(id);
@@ -44,6 +45,7 @@ byId('failure').addEventListener('change', event => { byId('retry-help').hidden 
 notice();
 
 async function examples() {
+  await initializeAccessExample(mount(byId('access'), '#access-section'));
   const destinations = [
     ['atlas.example', 'Atlas library', 'Reference'],
     ['observations.northern-observatory-data-archive.example', 'Northern Observatory • Long-term atmospheric observations and instrument calibrations', 'Research'],

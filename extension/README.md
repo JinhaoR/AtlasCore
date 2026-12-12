@@ -17,10 +17,10 @@ Load `extension/dist/manifest.json` through **Load Temporary Add-on** at
 `about:debugging#/runtime/this-firefox`, using an isolated development profile.
 Keep the entire output directory together. Rebuild before reloading changed code.
 The toolbar opens a read-only popup with shortcuts to the shared control page.
-Home contains search and pinned shortcuts. **All Sites** owns the category directory
+Home contains search and pinned shortcuts. **Sites** owns the category directory
 and editor. **Greylist & Journeys** holds temporary access and Journey controls.
-**Settings → Appearance** selects the theme. Site review and Vault stay in All
-Sites; timing changes use the same Vault view within Settings.
+**Settings → Appearance** selects the theme. Site review and Vault stay in Sites.
+Timing changes use the same Vault view within Settings.
 
 Fresh setup and upgrades follow the [curated policy contract](../docs/curated-expansion.md)
 and [curated subdomain migration](../docs/curated-subdomains.md). They preserve

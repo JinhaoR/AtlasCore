@@ -1,20 +1,35 @@
 """Measure Greylist-driven layout changes in a disposable native Firefox profile."""
 import time
 
+def paint_access(c, phases):
+    """Static geometry only. Use greylist-controls for actual requests and actions."""
+    c.script('''const phases=arguments[0];
+      document.querySelector('#temporary-section').hidden=!phases.length;
+      document.querySelector('#temporary-empty').hidden=true;
+      document.querySelector('#temporary-unavailable').hidden=true;
+      document.querySelector('#pending-access-list').innerHTML=phases.map((phase,i)=>{
+        const active=phase==='active', waiting=phase==='waiting';
+        const label=active?'Access expires in':waiting?'Confirmation available in':'Confirm within';
+        const action=waiting?'':active?'<button class="secondary size-small">Open site</button>':'<button class="size-small">Allow access</button>';
+        return `<li class="temporary-row"><span class="temporary-copy"><strong class="temporary-name">Research ${i+1}</strong>
+          <span class="temporary-scope">example.localhost</span>
+          <span class="access-status" data-phase="${phase}">${label} <span class="access-countdown">0:30</span></span></span>
+          <span class="temporary-actions">${action}<button class="destructive size-small">${active?'End access':'Cancel request'}</button></span></li>`;
+      }).join('');''', phases)
+
+
 def verify(c,h,shot,baseline=False):
     def js(code,*args):return c.script(code,*args)
     # This is a paint/geometry fixture, not an access-state fixture. Keep the
     # existing refresh owner from replacing synthetic rows during screenshots.
     js('Object.defineProperty(document,"hidden",{configurable:true,value:true});document.dispatchEvent(new Event("visibilitychange"));')
     def geometry():return js('''const box=s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.x,r.y,r.width,r.height];};
-      const rows=document.querySelector('#temporary-section .access-rows');
+      const rows=document.querySelector('#pending-access-list');
       return {logo:box('.home-intro'),search:box('#search-form'),compass:box('.compass-composition'),
         access:box('#temporary-section'),rowHeight:rows.clientHeight,rowScroll:rows.scrollHeight,viewport:[innerWidth,innerHeight],
         overflow:document.documentElement.scrollWidth>innerWidth+1};''')
     def paint(count,tone='waiting'):
-        js('''const [count,tone]=arguments;document.querySelector('#temporary-section').hidden=count===0;
-          document.querySelector('#temporary-empty').hidden=true;document.querySelector('#temporary-unavailable').hidden=true;
-          document.querySelector('#pending-access-list').innerHTML=Array.from({length:count},(_,i)=>`<li class="temporary-row"><div class="temporary-copy"><strong class="temporary-name">Research ${i+1}</strong><span class="temporary-scope">sample.localhost</span></div><div class="temporary-actions"><button class="access-cancel">Cancel</button><button class="access-signal" data-tone="${tone}">${tone} &middot; 12:30</button></div></li>`).join('');''',count,tone)
+        paint_access(c,[tone]*count)
     results={}
     assert js('return !document.querySelector("#workspace #temporary-section") && !!document.querySelector("#access-section #temporary-section");')
     for theme in ['celestial','parchment']:

@@ -1,4 +1,10 @@
 .sites-directory, .sites-layout { min-width: 0; }
+.sites-directory .directory-intro {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
 .sites-directory .directory-intro h1 { margin: 0; }
 
 .sites-toolbar {
@@ -6,14 +12,15 @@
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
-  margin: var(--space-5) 0 var(--space-1);
+  margin: var(--space-3) 0;
 }
 .sites-toolbar input, .sites-toolbar select { margin: 0; }
 .sites-toolbar select { flex: 0 1 9rem; }
 .sites-search-anchor { position: relative; flex: 1 1 16rem; min-width: 0; }
 
-.directory-breadcrumb { margin: var(--space-4) 0 var(--space-2); }
-.directory-breadcrumb label, .directory-breadcrumb select { margin: 0; }
+.directory-views { margin-bottom: var(--space-2); }
+.directory-views label, .directory-views select { margin: 0; }
+#sites-directory-title:not(.sr-only) { margin-block: var(--space-2); }
 
 .directory-navigation {
   display: flex;
@@ -21,7 +28,6 @@
   align-items: center;
   width: fit-content;
   max-width: 100%;
-  margin-top: var(--space-3);
   gap: var(--space-2);
   border-block-end: var(--border-width) solid var(--border);
 }

@@ -79,7 +79,8 @@ archive/hash checks or required native release tests.
 
 For UI work, follow the build with `npm --prefix extension run preview:ui`.
 The [gallery](../extension/preview/README.md) uses local fixtures. Use the
-[native matrix](evidence/ui-overhaul/README.md) for real Firefox measurements.
+[Sites and Access results](evidence/ui-clarity/README.md) and the earlier
+[native matrix](evidence/ui-overhaul/README.md) for Firefox measurements.
 
 ## Native work and measurement
 

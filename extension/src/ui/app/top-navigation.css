@@ -66,8 +66,11 @@ body[data-section="home"] .sidebar-heading { display: none; }
 }
 @media (max-width: 800px) {
   .sidebar { padding-inline: 20px; }
-  .sidebar-nav { width: 100%; justify-content: space-between; gap: var(--space-2); }
+  .sidebar-nav { gap: var(--space-2); }
   .sidebar-nav .icon { width: 17px; height: 17px; }
+}
+@media (max-width: 660px) {
+  .sidebar-nav { width: 100%; justify-content: space-between; }
 }
 @media (max-width: 560px) {
   .sidebar-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1); }

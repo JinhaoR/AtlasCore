@@ -1,6 +1,7 @@
 """Visual prototypes in disposable Firefox; no theme-specific application code."""
 import math,time
 from firefox_themes import capture
+from firefox_greylist_layout import paint_access
 
 def verify_compass_feedback(c,h,shot,theme):
     """Real pointer/key input and frame samples; no changes to production code."""
@@ -34,6 +35,15 @@ def verify_compass_feedback(c,h,shot,theme):
             assert len(frames)>4 and {f['hover'] for f in frames}=={True,False},frames
             assert len(faces)==1 and frames[0]['image'].startswith('radial-gradient(') and frames[0]['opacity']=='1',faces
             assert sampled['samePin'] and sampled['sameIcon'],sampled
+            pointer([move(x,y),{'type':'pause','duration':250},{'type':'pointerDown','button':0}])
+            try:
+                pressed=js('''const pin=window.__feedbackPin, s=getComputedStyle(pin);
+                  const probe=document.createElement('span'); probe.style.color='var(--accent)';pin.append(probe);
+                  const accent=getComputedStyle(probe).color;probe.remove();
+                  return {active:pin.matches(':active'),border:s.borderColor,accent,face:[s.backgroundImage,s.backgroundColor,s.opacity]};''')
+                assert pressed['active'] and pressed['border']==pressed['accent'] and tuple(pressed['face']) in faces,pressed
+            finally:
+                pointer([move(30,80),{'type':'pointerUp','button':0}])
             result['hover'].append({'reducedMotion':reduced,'frames':len(frames),'faces':[list(f) for f in faces],**sampled})
             cx,cy=js('const r=document.querySelector("#compass-handle").getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2];')
             for _ in range(2):
@@ -138,9 +148,7 @@ def verify(c,h,shot):
         # Pause the existing visible-page refresh while synthetic DOM samples are
         # photographed; otherwise an unrelated authoritative read can erase them.
         js('Object.defineProperty(document,"hidden",{configurable:true,value:true});document.dispatchEvent(new Event("visibilitychange"));')
-        js('''const s=document.querySelector('#temporary-section');s.hidden=false;
-          document.querySelector('#temporary-empty').hidden=true;document.querySelector('#temporary-unavailable').hidden=true;
-          document.querySelector('#pending-access-list').innerHTML=['waiting','active'].map((tone,i)=>`<li class="temporary-row"><div class="temporary-copy"><strong class="temporary-name">${i?'Reference library':'Research forum'}</strong><span class="temporary-scope">example.localhost</span></div><div class="temporary-actions"><button class="access-cancel">Cancel</button><button class="access-signal" data-tone="${tone}">${i?'Active':'Waiting'} &middot; 12:30</button></div></li>`).join('');''')
+        paint_access(c,['waiting','active'])
         assert js('return document.querySelector("#temporary-section").getBoundingClientRect().height>0;')
         shot(theme+'-greylist')
         c.call('WebDriver:SetWindowRect',width=540,height=900);time.sleep(.3)

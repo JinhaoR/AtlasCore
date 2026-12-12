@@ -2,6 +2,7 @@ import { evaluateMany } from '@atlas/core';
 import { within, setProperty, setAttribute, reconcileChildren } from '../../dom.js';
 import { destinationId } from '../../presentation/home-model.js';
 import { policyDestinationIndex } from '../../destinations/destinations.js';
+import { uiText } from '../../ui-text.js';
 import { categoryKey } from '../../destinations/categories.js';
 import { orderCategories } from '../../presentation/category-order.js';
 import { readDestinationUsage, usagePreferencesKey } from '../../destinations/destination-usage.js';
@@ -91,7 +92,10 @@ export function createSiteDirectory(root, options, workflow, view, actions, page
             if (matches.length)
                 button(`View all ${matches.length} results`, () => {
                     chooseDirectory('all');
-                    queueMicrotask(() => element('sites-directory-title').focus());
+                    queueMicrotask(() => {
+                        if (directory === 'all' && !root.hidden)
+                            element('sites-list').focus();
+                    });
                 });
             else if (!matchingCategories.length) {
                 const message = document.createElement('p');
@@ -125,7 +129,12 @@ export function createSiteDirectory(root, options, workflow, view, actions, page
         setProperty(element('sites-list'), 'hidden', directory === null);
         setAttribute(element('sites-categories-back'), 'aria-pressed', String(directory !== 'all'));
         setAttribute(element('sites-show-all'), 'aria-pressed', String(directory === 'all'));
-        text('sites-directory-title', directory?.startsWith('category:') ? categories.find(c => c.key === directory.slice(9))?.label ?? 'Category' : directory === 'all' ? 'All sites' : 'Categories');
+        // The view buttons already name the two roots. A category needs its own visible title.
+        const category = directory?.startsWith('category:') ? directory.slice(9) : null;
+        setProperty(element('sites-directory-title'), 'className', category ? '' : 'sr-only');
+        text('sites-directory-title', category
+            ? (filter === 'ALL' ? categories : directoryCategories(all)).find(c => c.key === category)?.label ?? 'Category'
+            : directory === 'all' ? uiText.allSites : uiText.categories);
         const phase = collectionPresentation(controller, all.length, options.attempted?.() === true || controller != null, display != null);
         const emptyMessage = phase.message || (phase.phase === 'EMPTY'
             ? 'No saved sites yet. Choose Add site to prepare your first change.'

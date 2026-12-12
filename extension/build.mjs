@@ -1,6 +1,6 @@
 import { build } from 'esbuild';
 import { mkdir, copyFile, cp, readFile, writeFile, rm, realpath, lstat } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { uiText } from './dist/lib/ui/ui-text.js';
 import { themeIds } from './dist/lib/ui/theme/theme.js';
 import { orbitalSources } from './scripts/oppenheimer-sources.mjs';
@@ -22,10 +22,46 @@ await build({
 await copyFile('manifest.json', `${outdir}/manifest.json`);
 await copyFile('THIRD-PARTY-NOTICES.txt', `${outdir}/THIRD-PARTY-NOTICES.txt`);
 for (const name of ['atlas.svg', 'site.svg']) await copyFile(`src/ui/assets/${name}`, `${outdir}/ui/${name}`);
+// Source map v3 encodes signed deltas in base64, five bits per digit.
+function vlq(delta) {
+  let value = 2 * Math.abs(delta) + Number(delta < 0), encoded = '';
+  do {
+    const digit = (value & 31) | (value >= 32 ? 32 : 0);
+    encoded += 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'[digit];
+    value >>>= 5;
+  } while (value);
+  return encoded;
+}
+
+// Keep the CSS verbatim, including order, whitespace and asset URLs. Each
+// source starts on a new line. Inside a line both columns advance together.
+async function writeStyles(file, paths) {
+  const output = `${outdir}/ui/${file}`;
+  const sourcesContent = await Promise.all(paths.map(path => readFile(path, 'utf8')));
+  let css = sourcesContent.join('\n');
+  if (!release.length) {
+    const lines = [];
+    let lastSource = 0, lastLine = 0, lastColumn = 0;
+    for (const [source, text] of sourcesContent.entries()) {
+      for (const [line, content] of text.split(/\r\n?|\n/).entries()) {
+        const start = [0, source - lastSource, line - lastLine, -lastColumn].map(vlq).join('');
+        lines.push(start + ',CAAC'.repeat(content.length)); // +1 generated and original UTF-16 column
+        lastSource = source;
+        lastLine = line;
+        lastColumn = content.length;
+      }
+    }
+    const sources = paths.map(path => relative('..', path).replaceAll('\\', '/'));
+    await writeFile(`${output}.map`, JSON.stringify({
+      version: 3, file, sourceRoot: '../../../', sources, sourcesContent, names: [], mappings: lines.join(';'),
+    }));
+    css += `\n/*# sourceMappingURL=${file}.map */\n`;
+  }
+  await writeFile(output, css);
+}
+
 // Both entry points load the same tokens, patterns and native controls before feature styles.
-const foundation = await Promise.all(['foundation', 'controls'].map(name =>
-  readFile(`src/ui/components/${name}.css`, 'utf8')));
-await writeFile(`${outdir}/ui/foundation.css`, foundation.join('\n'));
+await writeStyles('foundation.css', ['src/ui/components/foundation.css', 'src/ui/components/controls.css']);
 for (const name of ['popup.html', 'popup.css']) await copyFile(`src/ui/pages/popup/${name}`, `${outdir}/ui/${name}`);
 // Source ownership is independent of Firefox's stable runtime asset URLs.
 // Remove only this generated subtree so retired artwork cannot survive rebuilds.
@@ -76,8 +112,6 @@ const styles = [
   'pages/settings/panels/waiting-times', 'pages/settings/panels/diagnostics',
   'components/icon-picker/icon-picker', 'components/action-menu/action-menu',
 ];
-const css = await Promise.all(styles.map(name => readFile(resolve(uiRoot, `${name}.css`), 'utf8')));
-css.push(await readFile('../themes/Oppenheimer/home.css','utf8'));
-await writeFile(`${outdir}/ui/style.css`, css.join('\n'));
+await writeStyles('style.css', [...styles.map(name => `src/ui/${name}.css`), '../themes/Oppenheimer/home.css']);
 await cp('data', `${outdir}/data`, { recursive: true });
 await verifyDistribution(outdir);

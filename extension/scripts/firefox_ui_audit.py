@@ -19,6 +19,20 @@ def check_ui_audit(result):
             assert state['underline'] == 'none', (name, state)
     for name, capture in result['captures'].items():
         assert capture['overflow'] <= 1 and not capture['clipped'], (name, capture)
+        if 'directory' in capture:
+            directory = capture['directory']
+            assert directory['labels'] == ['Sites', 'Categories', 'All sites'], (name, directory)
+            assert directory['completeTiles'] > 0 and directory['sortClear'], (name, directory)
+        if 'access' in capture:
+            row = capture['access']
+            assert row['separate'] and row['clear'], (name, row)
+            assert (row['label'], row['actions']) == {
+                'waiting': ('Confirmation available in', ['Cancel request']),
+                'ready': ('Confirm within', ['Allow access', 'Cancel request']),
+                'active': ('Access expires in', ['End access', 'Open site']),
+            }[row['phase']], (name, row)
+            if name in ('waiting', 'active-access'):
+                assert capture['focus'] == 'temporary-title' and capture['focusInView'], (name, capture)
         if name.endswith('-menu') or name in ('reflow-appearance', 'reflow-settings', 'reflow-vault', 'reflow-invalid'):
             assert capture['focusInView'], (name, capture)
 
@@ -116,6 +130,53 @@ def run_ui_audit(client, wait_for, run, ui_url):
         js("""const e = document.querySelector(arguments[0]); e.focus(); e.value = arguments[1];
             e.dispatchEvent(new Event('input',{bubbles:true}));""", selector, value)
 
+    def select_theme(theme):
+        js("""const e = document.getElementById('atlas-theme'); e.value = arguments[0];
+              e.dispatchEvent(new Event('change', {bubbles:true}));""", theme)
+        wait(f'document.documentElement.dataset.theme === "{theme}"')
+
+    def initial_view(name):
+        js("scrollTo(0,0); document.querySelector('main').scrollTop = 0")
+        capture(name)
+        assert js("return !scrollY && !document.querySelector('main').scrollTop")
+
+    def access_view(name, phase, *, initial=False):
+        if initial:
+            initial_view(name)
+        else:
+            capture(name)
+        captures[name]['access'] = js("""
+            const row = document.querySelector('#pending-access-list li');
+            const status = row.querySelector('.access-status'), timer = row.querySelector('.access-countdown');
+            const buttons = [...row.querySelectorAll('button')].filter(e => e.checkVisibility());
+            const boxes = [status, ...buttons].filter(Boolean).map(e => e.getBoundingClientRect());
+            return {phase: arguments[0], label: status?.firstElementChild.innerText.trim(),
+                actions: buttons.map(b => b.innerText.trim()).sort(),
+                separate: status?.dataset.phase === arguments[0] && status.contains(timer) && timer.checkVisibility() &&
+                    !timer.closest('button, [role=status], [aria-live=polite], [aria-live=assertive]') && !!timer.innerText.trim(),
+                clear: boxes.every((a, i) => boxes.slice(i+1).every(b =>
+                    a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom))};
+        """, phase)
+
+    def categories(name):
+        js("document.getElementById('sites-categories').scrollTop = 0")
+        initial_view(name)
+        dimensions = js("""
+            const tiles = [...document.querySelectorAll('#sites-categories .category-shortcut')]
+                .map(e => e.getBoundingClientRect());
+            const sort = document.getElementById('sites-category-order').getBoundingClientRect();
+            const views = ['#show-sites', '#sites-categories-back', '#sites-show-all'].map(s => document.querySelector(s));
+            const limit = Math.min(innerHeight, document.getElementById('sites-categories').getBoundingClientRect().bottom);
+            return {labels: views.map(b => b.innerText.trim()), firstTop: Math.round(tiles[0].top),
+                firstHeight: Math.round(tiles[0].height), completeTiles: tiles.filter(r => r.top >= 0 && r.bottom <= limit).length,
+                sortClear: sort.height >= 24 && sort.bottom <= tiles[0].top && views.slice(1).every(b => {
+                    const r = b.getBoundingClientRect();
+                    return r.height >= 24 && (r.right <= sort.left || r.bottom <= sort.top || r.top >= sort.bottom);
+                })};
+        """)
+        captures[name]['directory'] = dimensions
+        print(name, dimensions, flush=True)
+
     def suggestions():
         # Home is a combobox. Sites offers actual result and menu buttons.
         checks = {}
@@ -174,6 +235,14 @@ def run_ui_audit(client, wait_for, run, ui_url):
         settle()
         checks['categoryPickerReturn'] = js("""return document.activeElement.matches('#sites-search-results .directory-more')
             && document.activeElement.checkVisibility() && !document.querySelector('.category-icon-picker:popover-open')""")
+        field('#sites-search', 'chatgpt')
+        key(UP)
+        key(ENTER)
+        settle()
+        checks['allResultsFocus'] = js("""const list=document.querySelector('#sites-list');
+            return document.activeElement===list && list.checkVisibility() &&
+                list.matches(':focus-visible') && getComputedStyle(list).outlineStyle==='solid' &&
+                document.getElementById(list.getAttribute('aria-labelledby')).textContent==='All sites'""")
         field('#sites-search', '')
         js("document.querySelector('.skip-link').focus()")
         key(ENTER)
@@ -185,17 +254,31 @@ def run_ui_audit(client, wait_for, run, ui_url):
 
     def greylist():
         control = client.call('WebDriver:GetWindowHandle')
-        tab = client.message({'kind': 'OPEN_DESTINATION', 'url': 'http://reading-room.localhost/'})['tabId']
-        client.call('WebDriver:SwitchToWindow', handle=control)
-        client.call('WebDriver:Navigate', url=f'{ui_url}?view=access&tab={tab}')
-        signal = '#pending-access-list .access-signal'
-        wait("document.querySelector('#pending-access-list .access-signal:enabled')")
-        hover(signal)
-        inspect('request-hover', signal)
-        capture('request')
-        click(signal)
-        wait("document.querySelector('.access-signal[data-tone=waiting]:disabled')")
-        capture('waiting')
+        # A retained development runtime may still combine the timer and button.
+        legacy = not js("return !!document.getElementById('access-announcement')")
+        request = '.access-signal' if legacy else '[data-action=request-access]'
+        cancel = '.access-cancel' if legacy else '[data-action=cancel-request]'
+        allow = '.access-signal[data-tone=ready]' if legacy else '[data-action=allow-access]'
+        waiting = '.access-signal[data-tone=waiting]:disabled' if legacy else '.access-status[data-phase=waiting]'
+
+        def start(host, *, inspect_request=False):
+            tab = client.message({'kind': 'OPEN_DESTINATION', 'url': f'http://{host}.localhost/'})['tabId']
+            client.call('WebDriver:SwitchToWindow', handle=control)
+            client.call('WebDriver:Navigate', url=f'{ui_url}?view=access&tab={tab}')
+            wait(f"document.querySelector('{request}:enabled')")
+            if inspect_request:
+                hover(request)
+                inspect('request-hover', request)
+                capture('request')
+            js("document.querySelector(arguments[0]).focus()", request)
+            key(ENTER)
+            wait(f"document.querySelector('{waiting}') && document.querySelector('{cancel}:enabled')")
+
+        def access_state():
+            return client.message({'kind': 'GET_VIEW'})['view']['controller']['snapshot']['accessState']
+
+        start('reading-room', inspect_request=True)
+        access_view('waiting', 'waiting')
         # Fail one UI reply before dispatch. The real request must remain cancellable.
         js("""const send = browser.runtime.sendMessage;
             browser.runtime.sendMessage = function(command, ...args) {
@@ -203,18 +286,65 @@ def run_ui_audit(client, wait_for, run, ui_url):
                 browser.runtime.sendMessage = send;
                 return Promise.resolve({result:{type:'BLOCKED',reason:'WRITE_FAILED'}});
             };""")
-        wait("document.querySelector('.access-cancel:enabled')")
-        click('.access-cancel')
-        wait("document.querySelector('#feedback:not([hidden])') && document.querySelector('.access-cancel:enabled')")
+        js("document.querySelector(arguments[0]).focus()", cancel)
+        key(ENTER)
+        wait(f"document.querySelector('#feedback:not([hidden])') && document.querySelector('{cancel}:enabled')")
+        if not legacy:
+            assert js("return document.activeElement.matches(arguments[0])", cancel)
         capture('failed-cancel')
         resize(640, 2)
-        wait("document.querySelector('.access-signal[data-tone=ready]:enabled')")
-        assert not client.message({'kind': 'GET_VIEW'})['view']['controller']['snapshot']['accessState']['grants']
-        js("document.querySelector('.access-signal').scrollIntoView({block:'center'})")
-        capture('reflow-ready')
-        click('.access-cancel')
+        wait(f"document.querySelector('{allow}:enabled:not([hidden])')")
+        assert not access_state()['grants']
+        js("document.querySelector(arguments[0]).scrollIntoView({block:'center'})", allow)
+        access_view('reflow-ready', 'ready')
+        click(cancel)
         wait("!document.querySelector('#pending-access-list li')")
-        assert not client.message({'kind': 'GET_VIEW'})['view']['controller']['snapshot']['accessState']['pendingRequests']
+        assert not access_state()['pendingRequests']
+        resize(1440)
+
+        # A clean request lets us compare the initial layout, without a failure
+        # notice or the deliberate scroll used in the reflow test above.
+        start('reading')
+        js("window.auditCancel = document.querySelector(arguments[0]); auditCancel.focus()", cancel)
+        if not legacy:
+            js("""window.auditLive = document.querySelector('#access-announcement[role=status][aria-atomic=true]');
+                window.auditTick = document.querySelector('.access-countdown').textContent;
+                window.auditChanges = [];
+                window.auditObserver = new MutationObserver(() => auditChanges.push(auditLive.textContent));
+                auditObserver.observe(auditLive, {childList:true, characterData:true, subtree:true});""")
+            wait("document.querySelector('.access-countdown').textContent !== auditTick")
+            assert js("return !auditChanges.length && !document.querySelector('[data-action=allow-access]:enabled:not([hidden])')")
+        wait(f"document.querySelector('{allow}:enabled:not([hidden])')")
+        assert not access_state()['grants']
+        if not legacy:
+            assert js("""return document.activeElement === auditCancel && auditChanges.length === 1 &&
+                auditChanges[0].endsWith('Ready to confirm access.')""")
+        for theme in themes:
+            select_theme(theme)
+            access_view(theme + '-ready', 'ready', initial=True)
+            resize(1402, 2)
+            access_view(theme + '-ready-701', 'ready', initial=True)
+            resize(1440)
+        if not legacy:
+            assert js("return auditChanges.length === 1 && document.activeElement === auditCancel")
+            inspect('cancel-focus', cancel)
+        js("document.querySelector(arguments[0]).focus()", allow)
+        key(ENTER)
+        wait("document.querySelector('.access-signal[data-tone=active]:enabled')" if legacy else
+             "document.querySelector('[data-action=open-site]:enabled') && document.querySelector('.access-status[data-phase=active]')")
+        assert len(access_state()['grants']) == 1
+        access_view('active-access', 'active')
+        resize(640, 2)
+        end = '.access-cancel' if legacy else '[data-action=end-access]'
+        js("document.querySelector(arguments[0]).focus()", end)
+        access_view('reflow-active', 'active')
+        key(ENTER)
+        wait("!document.querySelector('#pending-access-list li')")
+        assert not access_state()['grants']
+        if not legacy:
+            assert js("""auditObserver.disconnect();
+                return document.activeElement.id === 'temporary-title' && auditChanges.length === 3 &&
+                    auditChanges[1].endsWith('Access active.') && auditChanges[2].endsWith('Access ended.')""")
         resize(1440)
 
     resize(1440)
@@ -226,9 +356,7 @@ def run_ui_audit(client, wait_for, run, ui_url):
     for theme in themes:
         click('#show-settings')
         click('[data-settings-panel=appearance-settings]')
-        js("""const e = document.getElementById('atlas-theme'); e.value = arguments[0];
-              e.dispatchEvent(new Event('change', {bubbles:true}));""", theme)
-        wait(f'document.documentElement.dataset.theme === "{theme}"')
+        select_theme(theme)
         capture(theme + '-appearance')
         click('#show-home')
         capture(theme + '-home')
@@ -239,7 +367,10 @@ def run_ui_audit(client, wait_for, run, ui_url):
         hover('#add-site')
         inspect(theme + '-primary-hover', '#add-site')
         inspect(theme + '-more-rest', '#sites-categories .directory-more')
-        capture(theme + '-categories')
+        categories(theme + '-categories')
+        resize(1402, 2)
+        categories(theme + '-categories-701')
+        resize(1440)
         click('#sites-show-all')
         hover('.site-row')
         inspect(theme + '-row-hover', '.site-row strong')

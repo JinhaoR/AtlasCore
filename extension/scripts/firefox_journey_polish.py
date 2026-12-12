@@ -271,7 +271,32 @@ def _run_journey_polish(client, ui_handle, ui_url, port, wait_for, hits, run, ro
     # navigates root '/', never the old provider request or the cancelled chain.
     transit = begin_login(handle, reached, 'live Journey before explicit cancellation')
     view()
-    cancelled = client.message({'kind': 'CANCEL_JOURNEY', 'tabId': tab_id})
+    if client.script('return !!document.getElementById("show-access");'):
+        client.script('document.getElementById("show-access").click();')
+        legacy = client.script('return !document.getElementById("access-announcement");')
+        end = '#other-journeys ' + ('.access-signal[data-tone=active]' if legacy else '[data-action=end-journey]')
+        wait_for(lambda: client.script('return !!document.querySelector(arguments[0]+":enabled")?.checkVisibility();', end),
+                 'End Journey available')
+        if not legacy:
+            assert client.script('''const end=document.querySelector(arguments[0]);
+                const row=end.closest('li'), status=row.querySelector('.access-status[data-phase=journey]');
+                return end.textContent==='End Journey' && end.matches('.destructive') &&
+                    row.querySelector('.temporary-scope').textContent==='Tab '+arguments[1] &&
+                    status?.textContent.startsWith('Journey expires in ') && !status.closest('button');''', end, tab_id)
+        (run / 'journey-active.png').write_bytes(base64.b64decode(client.call('WebDriver:TakeScreenshot')))
+        # Observe the real reply to the action so the commit assertion still covers the adapter.
+        cancelled = client.script('''const [selector,done]=arguments, send=browser.runtime.sendMessage;
+            browser.runtime.sendMessage=function(command,...args){
+                const result=send.call(this,command,...args);
+                if(command.kind==='CANCEL_JOURNEY'){
+                    browser.runtime.sendMessage=send;
+                    result.then(done, () => done({}));
+                }
+                return result;
+            };
+            document.querySelector(selector).click();''', end, asynchronous=True)
+    else:
+        cancelled = client.message({'kind': 'CANCEL_JOURNEY', 'tabId': tab_id})
     assert cancelled.get('result', {}).get('type') == 'COMMITTED', cancelled
     removed = wait_for(lambda: (current if (current := context(tab_id)) and current['effect'] == 'REMOVED'
         and current['journey']['endReason'] == 'CANCELLED' else None), 'cancelled intermediate removed')
@@ -281,7 +306,8 @@ def _run_journey_polish(client, ui_handle, ui_url, port, wait_for, hits, run, ro
     # Current Atlas puts the retry in the affected tab's Journeys list.
     # Older release fixtures expose the same action as a dedicated button.
     wait_for(lambda: client.script('''
-        const action = document.querySelector('#restart-journey') ??
+        const action = document.querySelector('#other-journeys [data-action=restart-journey]') ??
+            document.querySelector('#restart-journey') ??
             [...document.querySelectorAll('#other-journeys .access-signal')].find(b => b.textContent === 'Start again');
         if (!action?.checkVisibility() || action.disabled) return false;
         action.click(); return true;

@@ -192,7 +192,7 @@ function render() {
     renderQueued = false;
     const focused = document.activeElement;
     const title = page === 'vault' ? 'Vault' : section === 'settings' ? 'Settings'
-        : section === 'sites' ? 'All sites' : section === 'access' ? 'Greylist & Journeys' : 'Home';
+        : section === 'sites' ? 'Sites' : section === 'access' ? 'Greylist & Journeys' : 'Home';
     setProperty(document, 'title', `${title} · Atlas`);
     setProperty(document.body.dataset, 'section', section);
     setProperty(document.body.dataset, 'page', page);

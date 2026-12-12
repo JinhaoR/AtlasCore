@@ -11,7 +11,7 @@ Manifest V2. Sources start at [extension/src](../extension/src). Runtime paths s
 
 | Firefox surface | Entry → runtime file | Responsibility |
 | --- | --- | --- |
-| New tab, homepage, options in a tab and control-page shortcuts | `ui/app/shell.html` → `ui/index.html`, `ui/main.ts` → `ui/main.js` | One document for Home, All sites, Greylist & Journeys, Settings and Vault. `ui/startup.ts` selects the initial route. `ui/app/setup.*` is conditional on UNINITIALIZED. Fresh curated profiles already have policy. |
+| New tab, homepage, options in a tab and control-page shortcuts | `ui/app/shell.html` → `ui/index.html`, `ui/main.ts` → `ui/main.js` | One document for Home, Sites, Greylist & Journeys, Settings and Vault. `ui/startup.ts` selects the initial route. `ui/app/setup.*` is conditional on UNINITIALIZED. Fresh curated profiles already have policy. |
 | Toolbar | `ui/pages/popup/popup.{html,css,ts}` → `ui/popup.*` | Read current status, then open a known destination in the control page. No editor or policy writes. Firefox measures its initial width from content. |
 | Top-level HTTP(S) document | `content/journey-indicator.ts` → `journey-indicator.js` | Passive, expiring label and clock. No interactive authority. |
 | Persistent background | `background/main.ts` → `background.js` | Browser listeners, trusted message dispatch, controller, storage and effects. |
@@ -69,8 +69,13 @@ load in this order.
    their final states. Oppenheimer's scoped Home composition comes last with
    its own local player. The toolbar loads only `popup.css` at this step.
 
-Within these author styles, specificity precedes source order. Keep the
-default button fill in `:where()` so a specialized face can replace it.
+For development, `writeStyles` also writes `foundation.css.map` and
+`style.css.map` with the original source text. The gallery adjusts their
+relative root. Release CSS has no map references. See the
+[Inspector walkthrough](ui-editing.md#trace-add-site-from-click-to-confirmation).
+
+Within these author styles, specificity precedes source order. Keep default
+button borders and fills in `:where()` alongside hover and pressed paint.
 A page should change its own layout without redefining all buttons.
 Use the Inspector's matched rules to remove a conflicting declaration at its
 owner. Shared `!important` rules preserve hidden content and reduced motion

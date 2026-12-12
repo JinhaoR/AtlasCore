@@ -94,7 +94,7 @@ export function initializeVault(root, current, send, changed, back) {
             : 'Your saved changes are unavailable. Open Troubleshooting in Settings before continuing.');
         setProperty(element('vault-panel'), 'hidden', proposal == null);
         const vaultReturn = element('return-to-sites'), vaultActions = element(proposal ? 'vault-protection-actions' : 'vault-empty-actions');
-        text('return-to-sites', vaultSection === 'settings' ? 'Back to Settings' : 'Back to All Sites');
+        text('return-to-sites', vaultSection === 'settings' ? 'Back to Settings' : 'Back to Sites');
         if (vaultReturn.parentElement !== vaultActions) {
             // Keep visual order and keyboard order identical as the action moves.
             if (proposal)

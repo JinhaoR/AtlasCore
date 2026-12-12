@@ -53,29 +53,30 @@ def verify(c,h,shot,reload):
     tab=c.message({'kind':'OPEN_DESTINATION','url':'http://grey.localhost/'})['tabId']
     c.call('WebDriver:SwitchToWindow',handle=ui)
     c.call('WebDriver:Navigate',url=h.UI_URL+f'?view=access&tab={tab}')
-    h.wait_for(lambda:js('return [...document.querySelectorAll(".access-signal")].some(b=>b.textContent==="Request access"&&!b.disabled);'),'access request')
-    # Since 0.3.1, Greylist and Journeys have their own page beside All Sites.
+    h.wait_for(lambda:js('return document.querySelector("[data-action=request-access]:enabled")?.textContent==="Request access";'),'access request')
+    # Since 0.3.1, Greylist and Journeys have their own page beside Sites.
     assert js('return document.body.dataset.page==="access"&&!document.getElementById("access-section").hidden&&document.getElementById("workspace").hidden;')
-    click('.access-signal');h.wait_for(lambda:len(view()['controller']['snapshot']['accessState']['pendingRequests'])==1,'started')
+    click('[data-action=request-access]');h.wait_for(lambda:len(view()['controller']['snapshot']['accessState']['pendingRequests'])==1,'started')
     first=view()['controller']['snapshot']['accessState']['pendingRequests'][0]
     assert not view()['controller']['snapshot']['accessState']['grants']
-    shot('greylist-waiting');click('.access-cancel')
+    h.wait_for(lambda:js('return !!document.querySelector("[data-action=cancel-request]:enabled");'),'cancel available')
+    shot('greylist-waiting');click('[data-action=cancel-request]')
     h.wait_for(lambda:not view()['controller']['snapshot']['accessState']['pendingRequests'],'cancel')
     h.wait_for(lambda:js('return !document.querySelector("#pending-access-list li");'),'cancelled row removed')
     c.call('WebDriver:Navigate',url=h.UI_URL+f'?view=access&tab={tab}')
-    h.wait_for(lambda:js('return document.querySelector(".access-signal")?.textContent==="Request access";'),'new explicit request')
-    click('.access-signal');h.wait_for(lambda:len(view()['controller']['snapshot']['accessState']['pendingRequests'])==1,'second request')
+    h.wait_for(lambda:js('return document.querySelector("[data-action=request-access]:enabled")?.textContent==="Request access";'),'new explicit request')
+    click('[data-action=request-access]');h.wait_for(lambda:len(view()['controller']['snapshot']['accessState']['pendingRequests'])==1,'second request')
     request=view()['controller']['snapshot']['accessState']['pendingRequests'][0]
-    h.wait_for(lambda:js('return document.querySelector(".access-signal")?.textContent.startsWith("Allow");'),'ready without permission',40)
+    h.wait_for(lambda:js('return document.querySelector("[data-action=allow-access]:enabled")?.textContent==="Allow access";'),'ready without permission',40)
     assert not view()['controller']['snapshot']['accessState']['grants']
-    shot('greylist-ready');click('.access-signal')
+    shot('greylist-ready');click('[data-action=allow-access]')
     h.wait_for(lambda:len(view()['controller']['snapshot']['accessState']['grants'])==1,'explicit confirmation')
     grant=view()['controller']['snapshot']['accessState']['grants'][0]
     assert grant['requestId']==request['id'] and not view()['controller']['snapshot']['accessState']['pendingRequests']
-    h.wait_for(lambda:js('return !!document.querySelector(".access-signal[data-tone=active]");'),'active')
-    shot('greylist-active');click('.access-cancel')
+    h.wait_for(lambda:js('return !!document.querySelector(".access-status[data-phase=active]") && !!document.querySelector("[data-action=end-access]:enabled");'),'active')
+    shot('greylist-active');click('[data-action=end-access]')
     h.wait_for(lambda:not view()['controller']['snapshot']['accessState']['grants'],'termination')
-    # Category browsing now lives in All Sites, leaving Home for the compass.
+    # Category browsing now lives in Sites, leaving Home for the compass.
     click('#show-sites');click('#sites-categories-back')
     h.wait_for(lambda:js('return !!document.querySelector("#sites-categories button");'),'site categories')
     click('#sites-categories button')

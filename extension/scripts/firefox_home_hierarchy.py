@@ -112,7 +112,7 @@ def verify(c,h,shot,baseline=False,pins=None):
         c.message({'kind':'START_ACCESS','tabId':tab,'scopeId':prepared['id']})
     h.wait_for(lambda:js('return document.querySelectorAll("#pending-access-list li").length===2;'),'multiple request rows')
     shot('multiple-greylist')
-    js('document.querySelector("#pending-access-list li:last-child .access-cancel").focus();')
+    js('document.querySelector("#pending-access-list li:last-child :is([data-action=cancel-request], .access-cancel)").focus();')
     assert js('return document.querySelector(".home-access-rows").scrollTop>0;')
     shot('multiple-greylist-scrolled')
     return {'pinHits':hits,'pointerSingleLaunch':True,'pointerFolderLaunch':True,'keyboardChooser':True,'rotation':True,'dimensions':dimensions,'capacities':capacities,'categoryStress':stress,'categoryGeometryStable':True,'multipleGreylistScrollable':True,'controls':controls}
