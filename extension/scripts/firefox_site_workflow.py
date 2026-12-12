@@ -30,7 +30,7 @@ def check_control_states(client):
             ('.destructive', '--error', None), ('.bookmark-open', '--ink', '--hover'),
             ('.access-signal', '--ink', '--hover'), ('.directory-result', '--ink', None),
         ]
-        for palette in ('parchment', 'celestial'):
+        for palette in client.script("return [...document.querySelector('#atlas-theme').options].map(o=>o.value);"):
             client.script('document.documentElement.dataset.theme=arguments[0];', palette)
             for selector, ink, surface in cases:
                 target = selector if selector.startswith((picker, '#')) else '#control-state-sample ' + selector
@@ -168,7 +168,9 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
     foundation = c.script("return !!document.querySelector('link[href*=foundation]');")
     if foundation:
         wait('return document.activeElement.id === "site-hostname";', 'website receives initial focus')
-        assert c.script("return [...document.querySelectorAll('#atlas-theme option')].map(o=>o.value).sort().join() === 'celestial,parchment';")
+        version = tuple(map(int, c.script("return browser.runtime.getManifest().version;").split('.')))
+        expected = ['celestial', 'oppenheimer', 'parchment'] if version >= (0, 3, 6) else ['celestial', 'parchment']
+        assert c.script("return [...document.querySelector('#atlas-theme').options].map(o=>o.value).sort();") == expected
         for field in ['site-hostname', 'site-name', 'site-category', 'site-pin', 'site-access']:
             assert c.script("return document.getElementById(arguments[0]).checkVisibility();", field), field
         assert not c.script("return document.getElementById('site-extra').closest('details').open;")

@@ -16,6 +16,9 @@ export function initializeHomePins(root, chooser, editorDialog, options) {
     const nodes = new Map();
     const primary = el('pinned-primary');
     const handle = el('compass-handle');
+    // The scrollable grid exposes every saved pin. Only a compass ring needs a More button.
+    const capacity = () => document.documentElement.dataset.theme === 'oppenheimer' ? Infinity : compassCapacity;
+    let visibleSlots = capacity();
     let session = null, editor = null;
     let entries = [], pins = [], active = [];
     let available = false, pinEnabled = false, opening = null, failed = false, disposed = false;
@@ -144,7 +147,7 @@ export function initializeHomePins(root, chooser, editorDialog, options) {
         const all = [...ordinary, ...folderEntries];
         const order = sync?.toolbarOrder ?? [];
         active = [...order.flatMap(id => all.filter(e => destinationId(e) === id)), ...all.filter(e => !order.includes(destinationId(e)))];
-        const extra = active.length > compassCapacity ? active.slice(compassCapacity - 1).map(destinationId) : [];
+        const extra = active.length > visibleSlots ? active.slice(visibleSlots - 1).map(destinationId) : [];
         const shown = [...active, ...(extra.length ? [{ id: 'overflow', label: uiText.moreBookmarks, hostname: '', hostnames: [], category: '' }] : [])];
         const enabled = available && !!session?.saved && session.failure !== 'UNAVAILABLE' && !failed;
         const buttons = shown.map(entry => {
@@ -227,7 +230,7 @@ export function initializeHomePins(root, chooser, editorDialog, options) {
             return pin.node;
         });
         const focused = document.activeElement;
-        reconcileChildren(primary, extra.length ? [...buttons.slice(0, compassCapacity - 1), buttons.at(-1)] : buttons);
+        reconcileChildren(primary, extra.length ? [...buttons.slice(0, visibleSlots - 1), buttons.at(-1)] : buttons);
         for (const [id] of nodes)
             if (!shown.some(e => destinationId(e) === id))
                 nodes.delete(id);
@@ -235,7 +238,7 @@ export function initializeHomePins(root, chooser, editorDialog, options) {
             focused.focus({ preventScroll: true });
         // Unknown membership is not a verified empty group. Keep the decorative
         // shell until the first collection arrives instead of hiding/showing it.
-        setProperty(el('pinned-section').dataset, 'count', entries.length === 0 && !available ? 'loading' : String(Math.min(active.length, compassCapacity)));
+        setProperty(el('pinned-section').dataset, 'count', entries.length === 0 && !available ? 'loading' : String(Math.min(active.length, visibleSlots)));
         setProperty(el('pinned-empty'), 'hidden', active.length > 0 || !available);
         setProperty(handle, 'disabled', !enabled || active.length < 2);
         options.setBookmarkEditorAvailable(!!session?.saved && !failed && session.failure !== 'UNAVAILABLE'
@@ -249,8 +252,10 @@ export function initializeHomePins(root, chooser, editorDialog, options) {
             else
                 renderChooser();
         }
-        arrangePins();
-        placePins();
+        if (Number.isFinite(visibleSlots)) {
+            arrangePins();
+            placePins();
+        }
         editor?.render(entries, pins, pinEnabled);
     }
     function placePins() {
@@ -382,6 +387,15 @@ export function initializeHomePins(root, chooser, editorDialog, options) {
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('blur', endGesture);
     window.addEventListener('beforeunload', onUnload);
+    const themeChange = new MutationObserver(() => {
+        if (visibleSlots === capacity())
+            return;
+        visibleSlots = capacity();
+        closeChooser();
+        endGesture();
+        render();
+    });
+    themeChange.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     void load();
     return {
         render(next, order, enabled, editable) {
@@ -398,6 +412,7 @@ export function initializeHomePins(root, chooser, editorDialog, options) {
         leave() { closeChooser(); endGesture(); },
         dispose() {
             disposed = true;
+            themeChange.disconnect();
             closeChooser();
             endGesture();
             session?.repository.close();

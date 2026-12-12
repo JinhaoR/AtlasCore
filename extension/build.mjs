@@ -3,6 +3,7 @@ import { mkdir, copyFile, cp, readFile, writeFile, rm, realpath, lstat } from 'n
 import { dirname, resolve } from 'node:path';
 import { uiText } from './dist/lib/ui/ui-text.js';
 import { themeIds } from './dist/lib/ui/theme/theme.js';
+import { orbitalSources } from './scripts/oppenheimer-sources.mjs';
 import { verifyBundledFeed, verifyDistribution } from './scripts/verify-bundle.mjs';
 
 const release = process.argv.slice(2);
@@ -35,9 +36,14 @@ await copyFile('../themes/ARTWORK.md', `${themeOutput}/ARTWORK.md`);
 await copyFile('../themes/shared/fonts.css', `${outdir}/ui/fonts.css`);
 await cp('../themes/shared/fonts', `${outdir}/ui/fonts`, { recursive: true });
 for (const id of themeIds) {
-  await copyFile(`../themes/${id}/theme.css`, `${themeOutput}/${id}.css`);
-  await cp(`../themes/${id}/assets`, `${themeOutput}/${id}`, { recursive: true });
+  const folder=id==='oppenheimer' ? 'Oppenheimer' : id;
+  await copyFile(`../themes/${folder}/theme.css`, `${themeOutput}/${id}.css`);
+  await cp(`../themes/${folder}/assets`, `${themeOutput}/${id}`, { recursive: true });
 }
+const orbitalCode=await Promise.all(orbitalSources.map(path=>readFile(resolve('..',path),'utf8')));
+await build({stdin:{contents:["import {savePresentation} from './src/ui/presentation/presentation-storage.ts';",...orbitalCode].join('\n'),
+  resolveDir:resolve('.'),sourcefile:'oppenheimer-home.js'},outfile:`${themeOutput}/oppenheimer/home.js`,
+  bundle:true,platform:'browser',format:'iife',target:'firefox140'});
 // The static shell is complete before Firefox starts. Feature markup and CSS
 // live beside their TypeScript; no runtime includes or stylesheet requests.
 async function assembleHtml(file, parents = []) {
@@ -68,6 +74,7 @@ const styles = [
   'components/icon-picker/icon-picker', 'components/action-menu/action-menu',
 ];
 const css = await Promise.all(styles.map(name => readFile(resolve(uiRoot, `${name}.css`), 'utf8')));
+css.push(await readFile('../themes/Oppenheimer/home.css','utf8'));
 await writeFile(`${outdir}/ui/style.css`, css.join('\n'));
 await cp('data', `${outdir}/data`, { recursive: true });
 await verifyDistribution(outdir);

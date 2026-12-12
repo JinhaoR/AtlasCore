@@ -14,7 +14,7 @@ function fixture() {
 }
 test('only bundled theme IDs are accepted; invalid or unavailable saved data safely uses default',()=>{
   for(const v of [null,undefined,{},'https://x','url(x)','<style>','unknown'])assert.equal(themeId(v),'celestial');
-  assert.deepEqual(themeIds, ['parchment', 'celestial']);
+  assert.deepEqual(themeIds, ['parchment', 'celestial', 'oppenheimer']);
   assert.equal(themeId('light-test'),'parchment');
   assert.equal(themeId('default'),'celestial');
   for (const [legacy,expected] of [['default','celestial'],['light-test','parchment']]) {
@@ -76,8 +76,8 @@ test('bundled themes contain only visual variables; application styles contain n
   }
 });
 
-test('both design prototypes use the same acknowledged preference and restart path',()=>{
- for(const id of ['celestial','parchment']){
+test('all bundled themes use the same acknowledged preference and restart path',()=>{
+ for(const id of themeIds){
   const f=fixture();const dispose=initializeTheme(f.doc,f.win);f.choose(id);
   assert.equal(f.doc.documentElement.dataset.theme,id);assert.equal(f.storage.getItem(themeKey),id);dispose();
   initializeTheme(f.doc,f.win);assert.equal(f.select.value,id);

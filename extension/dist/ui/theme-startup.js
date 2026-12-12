@@ -54,9 +54,10 @@
   };
 
   // src/ui/theme/theme.ts
-  var themeIds = ["parchment", "celestial"];
+  var themeIds = ["parchment", "celestial", "oppenheimer"];
   var themeKey = "atlas-theme-v1";
   function themeId(value) {
+    if (value === "oppenheimer") return value;
     return value === "parchment" || value === "light-test" ? "parchment" : "celestial";
   }
   function readTheme(storage) {

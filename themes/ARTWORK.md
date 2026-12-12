@@ -1,5 +1,11 @@
 # Compass artwork and fonts
 
+## Oppenheimer
+
+The orbital field is original Atlas procedural artwork. `Oppenheimer/assets/still.webp`
+is the Polar doublet from the same particle study, cropped to its canvas for the
+static Home fallback.
+
 ## Parchment
 
 `parchment/assets/rose.svg` is Atlas's dry-brush adaptation of the compass on

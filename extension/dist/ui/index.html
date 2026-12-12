@@ -9,9 +9,10 @@
   <link rel="preload" href="fonts/cormorant-garamond-italic-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/source-sans-3-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
   <script src="theme-startup.js"></script>
-  <link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="foundation.css"><link rel="stylesheet" href="themes/celestial.css"><link rel="stylesheet" href="themes/parchment.css">
+  <link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="foundation.css"><link rel="stylesheet" href="themes/celestial.css"><link rel="stylesheet" href="themes/parchment.css"><link rel="stylesheet" href="themes/oppenheimer.css">
   <link rel="stylesheet" href="style.css">
   <script src="main.js" defer></script>
+  <script src="themes/oppenheimer/home.js" defer></script>
   <link rel="preload" href="startup.js" as="script">
 </head>
 <body data-section="home" data-mode="control" data-page="home">
@@ -113,7 +114,7 @@
           <p id="empty-destinations" class="note" hidden>Your verified site list is empty. Add sites through Sites &amp; Access and Vault.</p>
 
         </section>
-
+        <div id="orbital-center"></div>
       </div>
 
             <section id="access-section" hidden aria-labelledby="access-title">
@@ -353,8 +354,15 @@
 
         <details id="appearance-settings" class="settings-card">
           <summary><h2>Appearance</h2></summary>
-          <div class="theme-setting"><label for="atlas-theme">Theme</label><select id="atlas-theme"><option value="celestial">Celestial</option><option value="parchment">Parchment</option></select></div>
+          <div class="theme-setting"><label for="atlas-theme">Theme</label><select id="atlas-theme"><option value="celestial">Celestial</option><option value="parchment">Parchment</option><option value="oppenheimer">Oppenheimer</option></select></div>
           <p id="theme-save-status" class="note inline-feedback" role="status"></p><button id="theme-retry" type="button" class="secondary compact" hidden>Retry appearance save</button>
+          <form id="orbital-settings" aria-label="Orbital appearance">
+            <label>Particles<select name="count"></select></label>
+            <label>Hold time (seconds)<input name="hold" type="number" step="any" required></label>
+            <label>Morph time (seconds)<input name="morph" type="number" step="any" required></label>
+            <div class="orbital-colours"><label>Cool<input name="cool" type="color"></label><label>Warm<input name="amber" type="color"></label><label>Highlight<input name="highlight" type="color"></label></div>
+            <button type="submit" class="secondary compact">Save orbital settings</button><p class="note" role="status"></p>
+          </form>
         </details>
 
         <details id="home-settings" class="settings-card">

@@ -1,5 +1,11 @@
-const HOLD_SECONDS = 4;
-const MORPH_SECONDS = 1;
+const HOLD_SECONDS = 5;
+const MORPH_SECONDS = 2;
+const particleCounts = [25000,50000,100000];
+const orbitalPalette = {
+  coolShadow:[.15,.16,.33], cool:[.47,.67,.82], amberShadow:[.44,.16,.09],
+  amber:[1,.51,.19], gold:[1,.82,.54], highlight:[1,.94,.83]
+};
+const orbitalDefaults = {count:50000,hold:HOLD_SECONDS,morph:MORPH_SECONDS};
 
 const orbitals = [
   ['Polar doublet',1,0], ['Spindle',2,0], ['Four petals',2,1],
@@ -9,10 +15,10 @@ const defaultView = [.34,.52];
 const beatSeconds = HOLD_SECONDS+MORPH_SECONDS;
 const cycleSeconds = orbitals.length*beatSeconds;
 
-function orbitalBeat(seconds) {
-  const beat=Math.floor((seconds+1e-9)/beatSeconds);
-  const fraction=Math.max(0, Math.min(1,(seconds-beat*beatSeconds-HOLD_SECONDS)/MORPH_SECONDS));
-  return {index:beat%orbitals.length, blend:fraction*fraction*(3-2*fraction), end:(beat+1)*beatSeconds};
+function orbitalBeat(seconds,hold=HOLD_SECONDS,morph=MORPH_SECONDS) {
+  const length=hold+morph, beat=Math.floor((seconds+1e-9)/length);
+  const fraction=Math.max(0, Math.min(1,(seconds-beat*length-hold)/morph));
+  return {index:beat%orbitals.length, blend:fraction*fraction*(3-2*fraction), end:(beat+1)*length};
 }
 
 // For redistribution, tabulate the mass above each polar angle, then above

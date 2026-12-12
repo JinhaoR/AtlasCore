@@ -2,6 +2,13 @@
 
 ## Firefox screenshots
 
+[Oppenheimer Home in Firefox](home-oppenheimer.png) shows six saved pins beside
+the live orbital. The [overflow example](home-oppenheimer-overflow.png) shows
+keyboard focus on the seventh of nine pins. The [short laptop view](home-oppenheimer-laptop.png)
+keeps both columns visible. The [narrow view](home-oppenheimer-narrow.png)
+shows six pins above the orbital. These use an offline test profile with locally
+cached Atlas glyphs for site icons.
+
 | Screen | Parchment | Celestial |
 | --- | --- | --- |
 | All Sites, highlighted row | [![Parchment site row](all-sites-parchment-hover.png)](all-sites-parchment-hover.png) | [![Celestial site row](all-sites-celestial-hover.png)](all-sites-celestial-hover.png) |

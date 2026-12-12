@@ -81,7 +81,15 @@ test('0.3.5 requires the Parchment artwork and keeps 0.3.4 frozen', () => {
   assert.deepEqual(runtimeFilesFor('0.3.5'), [...old, ...newArt].sort());
   for (const name of newArt) {
     assert.throws(() => checkRuntimeFiles([...old, name], { version: '0.3.4' }), /UNEXPECTED_RUNTIME_FILES/);
-    assert.throws(() => checkRuntimeFiles(runtimeFiles.filter(f => f !== name), { version: '0.3.5' }), /UNEXPECTED_RUNTIME_FILES/);
+    assert.throws(() => checkRuntimeFiles(runtimeFilesFor('0.3.5').filter(f => f !== name), { version: '0.3.5' }), /UNEXPECTED_RUNTIME_FILES/);
+  }
+});
+
+test('0.3.6 adds only the Oppenheimer palette, Home renderer and static orbital', () => {
+  const files = ['ui/themes/oppenheimer.css', 'ui/themes/oppenheimer/home.js', 'ui/themes/oppenheimer/still.webp'];
+  assert.deepEqual(runtimeFilesFor('0.3.6'), [...runtimeFilesFor('0.3.5'), ...files].sort());
+  for (const name of files) {
+    assert.throws(() => checkRuntimeFiles(runtimeFilesFor('0.3.6').filter(f => f !== name), { version: '0.3.6' }), /UNEXPECTED_RUNTIME_FILES/);
   }
 });
 

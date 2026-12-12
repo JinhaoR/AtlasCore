@@ -1,0 +1,109 @@
+#orbital-center, #orbital-settings { display: none; }
+:root[data-theme="oppenheimer"] #orbital-settings { display: block; }
+#orbital-settings { max-width: var(--settings-field-width); margin-block: var(--space-5); }
+#orbital-settings .orbital-colours { display: flex; gap: var(--space-3); }
+#orbital-settings input[type=color] { padding: var(--space-1); }
+
+/* Split Field. DOM and tab order are navigation, search, shared pins, then camera. */
+:root[data-theme="oppenheimer"] body[data-section="home"][data-mode="control"] {
+  --pin-row: clamp(5rem, 11dvh, 7rem);
+  --page-gutter: clamp(20px, 4.5vw, 72px);
+  background-attachment: scroll;
+
+  .app-shell { display: flex; flex-direction: column; }
+  .sidebar { width: 100%; padding-inline: var(--page-gutter); }
+  .sidebar-heading, .home-intro img, #compass-handle, #pin-compass { display: none; }
+  main {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    max-width: 1586px;
+    padding: var(--space-5) var(--page-gutter);
+    overflow: visible;
+  }
+  #workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 41fr) minmax(0, 59fr);
+    align-items: center;
+    gap: clamp(24px, 3vw, 52px);
+    width: 100%;
+    flex: none;
+    margin: 0;
+  }
+  #destinations { display: block; width: 100%; margin: 0; padding-block-end: 8dvh; }
+  .destination-state-slot { min-height: 0; }
+  .destination-state-slot:has(.pending-notice:not([hidden])) { margin-bottom: var(--space-4); }
+  #destinations .home-intro { justify-content: start; margin: 0 0 var(--space-5); }
+  #destinations .home-intro h1 {
+    margin: 0; font-size: clamp(44px, 4.6vw, 72px); letter-spacing: .28em;
+  }
+  #destinations #search-form { margin: 0 0 var(--space-5); }
+  .search-field { border-radius: 2rem; background: var(--orbital-search-surface); }
+  #destinations #destination-search { font-size: 1.125rem; padding-block: var(--space-3); }
+  .home-launchers { display: block; padding: 0; }
+  .home-launchers::before, .compass-composition::before { content: none; }
+  #pinned-section, #pinned-list { display: block; }
+  .compass-composition { width: 100%; height: auto; margin: 0; padding: 0; zoom: 1; }
+
+  #pinned-primary {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: var(--pin-row);
+    gap: 0;
+    max-height: calc(2 * var(--pin-row));
+    overflow: hidden auto;
+    transform: none;
+    pointer-events: auto;
+  }
+  #pinned-primary .compass-pin {
+    position: relative; inset: auto; transform: none;
+    display: grid; align-content: center; justify-items: center; gap: var(--space-2);
+    width: 100%; height: 100%; min-width: 0;
+    padding: var(--space-2); border: 0; border-radius: 0; box-shadow: none;
+    background: transparent; color: var(--ink);
+  }
+  #pinned-primary .compass-pin:hover:enabled,
+  #pinned-primary .compass-pin[aria-expanded="true"] { background: var(--orbital-pin-hover); }
+  #pinned-primary .compass-pin:focus-visible { outline-offset: -3px; }
+  .compass-pin::before, .compass-pin::after {
+    content: ""; position: absolute; pointer-events: none; background: var(--orbital-rule);
+  }
+  .compass-pin:not(:nth-child(3n + 1))::before { inset: var(--space-2) auto var(--space-2) 0; width: 1px; }
+  .compass-pin:nth-child(n + 4)::after { inset: 0 var(--space-2) auto; height: 1px; }
+  #pinned-primary .service-mark {
+    border: 0; background: transparent; width: 32px; height: 32px; color: var(--accent);
+  }
+  .compass-pin .site-icon { width: 30px; height: 30px; }
+  .site-icon[src="site.svg"] { filter: brightness(2.4); }
+  #pinned-primary .pin-label {
+    position: static; transform: none; visibility: visible;
+    width: auto; max-width: 100%; min-width: 0; padding: 0;
+    border: 0; background: transparent; text-align: center;
+    font: 400 clamp(1rem, 1.25vw, 1.2rem)/1.2 var(--font-body);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  #pinned-primary .pin-count { inset: var(--space-1) auto auto calc(50% + 12px); }
+  #orbital-center {
+    display: block; justify-self: center;
+    width: min(100%, max(20rem, calc(100dvh - 9rem)));
+    aspect-ratio: 1;
+    background: var(--orbital-still) center / contain no-repeat;
+  }
+  #orbital-center:has(canvas:not([hidden])) { background: none; }
+  #orbital-center canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  #orbital-center canvas:active { cursor: grabbing; }
+
+  @media (max-width: 760px) {
+    main { justify-content: flex-start; }
+    #destinations { padding-block-end: 0; }
+    #workspace { grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+    #orbital-center { width: min(100%, 34rem); }
+    #orbital-center canvas { touch-action: pan-y pinch-zoom; }
+  }
+  @media (max-width: 420px) {
+    --pin-row: 5rem;
+    #pinned-primary { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: calc(3 * var(--pin-row)); }
+    .compass-pin::before, .compass-pin::after { display: none; }
+  }
+}

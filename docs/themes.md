@@ -1,6 +1,6 @@
 # Bundled themes
 
-Themes are static visual values and assets. Core owns policy and authorization;
+Themes own their visual values and artwork. Oppenheimer also owns an interactive Home visual. Core owns policy and authorization;
 Firefox owns shared DOM, layout, components, interaction, navigation and theme
 preference application. The root [`themes/`](../themes/README.md) tree makes that
 ownership explicit without changing runtime paths or appearance.
@@ -13,6 +13,7 @@ ownership explicit without changing runtime paths or appearance.
 | `themes/shared/fonts.css`, `fonts/` | `ui/fonts.css`, `ui/fonts/` (including licences and source hashes) |
 | `themes/celestial/theme.css`, `assets/` | `ui/themes/celestial.css`, `ui/themes/celestial/` |
 | `themes/parchment/theme.css`, `assets/` | `ui/themes/parchment.css`, `ui/themes/parchment/` |
+| `themes/Oppenheimer/theme.css`, `assets/`, Home and particle-field sources | `ui/themes/oppenheimer.css`, `ui/themes/oppenheimer/{still.webp,home.js}`; Home rules join `ui/style.css` |
 | `themes/ARTWORK.md` | `ui/themes/ARTWORK.md` |
 
 `extension/build.mjs` uses the existing closed IDs in `ui/theme/theme.ts`. It replaces
@@ -29,7 +30,7 @@ across themes and retain their original bytes/licences.
 
 ## Contract
 
-The two theme stylesheets supply the palettes and artwork. The shared foundation supplies common values. Main roles:
+The theme stylesheets supply the palettes and artwork. The shared foundation supplies common values. Main roles:
 
 | Role | Properties |
 | --- | --- |
@@ -84,9 +85,9 @@ alter it. They are not alternate application layouts.
 
 ## Preference and failures
 
-Settings → Appearance offers Parchment and Celestial. A fresh profile uses Celestial.
+Settings → Appearance offers Parchment, Celestial and Oppenheimer. A fresh profile uses Celestial.
 On read, the retired light-test choice maps to Parchment and the retired default
-maps to Celestial. Reading a legacy choice never writes to the profile. Only
+maps to Celestial. Reading a legacy choice never writes to the profile. For theme selection, only
 `atlas-theme-v1` in extension-origin `localStorage` is written. The existing
 `savePresentation` helper acknowledges writes or reconciles a thrown write.
 Failed/uncertain saves retain the requested selection, keep the last acknowledged
@@ -98,8 +99,13 @@ changes the saved value. Unrelated records and authority are never written.
 Startup reads the preference once before visual content. Unknown/missing IDs use
 Celestial; an unavailable read uses Celestial and exposes the read failure in
 Appearance. Subsequent failed reads retain the last verified appearance. The
-module updates only the root attribute and its selector/feedback. No component
-re-render, navigation, icon fetch, data command or refresh loop is requested.
+module updates only the root attribute and its selector/feedback. Oppenheimer Home
+places the shared pins in a native scrolling grid beside the orbital. The compass
+themes retain their ring capacity and More button. The visible
+orbital uses the same WebGL player as the standalone study. Offscreen and
+background views pause. Reduced motion keeps a static view, with a bundled still
+available if WebGL is unavailable. Oppenheimer-specific settings use a separate
+local presentation preference, `atlas-oppenheimer-v1`.
 Listeners are removed on page hide. Theme selection survives a normal Firefox
 restart and is included in a closed-profile backup; portable policy export and
 Firefox bookmark sync do not carry it. Removing this key resets appearance only.

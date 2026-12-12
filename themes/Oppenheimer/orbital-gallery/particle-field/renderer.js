@@ -1,7 +1,7 @@
 // Additive point sprites accumulate light. The screen pass only compresses
 // that light for display and adds the dark background.
-function particleRenderer(canvas, loop=false) {
-  const gl = canvas.getContext('webgl2', {alpha:false, antialias:false, depth:false, powerPreference:'high-performance'});
+function particleRenderer(canvas, loop=false, {transparent=false, grainScale=1, exposure=1, bloom=.12}={}) {
+  const gl = canvas.getContext('webgl2', {alpha:transparent, antialias:false, depth:false, powerPreference:'high-performance'});
   if (!gl) throw new Error('This study needs WebGL 2.');
   if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('Floating-point color buffers are unavailable.');
   const {size, extent, forms, volume} = OrbitalFields;
@@ -43,7 +43,7 @@ function particleRenderer(canvas, loop=false) {
   // can coexist with a stationary distribution proportional to D.
   const advection = program(sampling + `
     layout(location=0) in vec3 position;
-    uniform float time, dt;
+    uniform float time, dt, morphSpeed;
     uniform highp sampler3D massA, massB;
     uniform float fromBlend,toBlend;
     out vec3 nextPosition;
@@ -84,7 +84,7 @@ function particleRenderer(canvas, loop=false) {
       // Sparse saddles can have very steep inverse cumulatives. Bound the
       // per-step travel there, with the same scaling when the duration changes.
       vec3 delta=dest-p;
-      return p+delta*min(1.,(3.2/${Number(MORPH_SECONDS).toFixed(8)})*dt/max(length(delta),1e-8));
+      return p+delta*min(1.,morphSpeed*dt/max(length(delta),1e-8));
     }
     vec3 velocity(vec3 p, vec3 phase, float speed, float direction) {
       vec4 f=localField(p);
@@ -121,6 +121,7 @@ function particleRenderer(canvas, loop=false) {
     layout(location=0) in vec3 position;
     uniform float energy, scale, zoom, time, redistribution;
     uniform vec2 camera;
+    uniform vec3 coolInk,amberInk,highlightInk;
     out vec3 emission;
     out float spriteWidth;
     void main() {
@@ -137,12 +138,12 @@ function particleRenderer(canvas, loop=false) {
       float id=individuality(uint(gl_VertexID)+57u);
       vec3 dir=p/max(.05,length(p));
       float warm=smoothstep(-.46,.52,.65*dir.x*dir.z+.30*p.x+.23*sin(4.*p.x-2.6*p.z+1.6*p.y+.6));
-      vec3 cool=mix(vec3(.15,.16,.33),vec3(.47,.67,.82),smoothstep(.07,.77,d));
-      vec3 amber=mix(vec3(.44,.16,.09),vec3(1.,.51,.19),smoothstep(.10,.71,d));
-      amber=mix(amber,vec3(1.,.82,.54),smoothstep(.61,.99,d));
+      vec3 cool=mix(vec3(${orbitalPalette.coolShadow}),coolInk,smoothstep(.07,.77,d));
+      vec3 amber=mix(vec3(${orbitalPalette.amberShadow}),amberInk,smoothstep(.10,.71,d));
+      amber=mix(amber,${transparent ? 'mix(amberInk,highlightInk,.50)' : `vec3(${orbitalPalette.gold})`},smoothstep(.61,.99,d));
       vec3 color=mix(cool,amber,warm);
       float focus=smoothstep(.57,.98,d)*(.35+.65*warm);
-      color=mix(color,vec3(1.,.94,.83),.38*focus);
+      color=mix(color,highlightInk,.38*focus);
       float reach=clamp(.65+.26*dir.z*dir.x+.14*sin(6.*p.z+2.2*p.y),.34,1.);
       reach+=.22*(1.-smoothstep(.22,.60,abs(dir.z)));
       emission=color*energy*(.15+1.22*pow(d,1.35))*(.54+1.02*id)*reach;
@@ -180,8 +181,12 @@ function particleRenderer(canvas, loop=false) {
       vec3 flux=textureLod(light,uv,0.).rgb;
       // Only accumulated particle light feeds this short optical halo.
       vec3 glow=textureLod(light,uv,3.8).rgb;
-      flux+=.12*glow*smoothstep(.045,.65,max(glow.r,max(glow.g,glow.b)));
-      pixel=vec4(vec3(.026,.024,.034)+.975*(1.-exp(-flux)),1.);
+      flux+=${bloom.toFixed(3)}*glow*smoothstep(.045,.65,max(glow.r,max(glow.g,glow.b)));
+      ${transparent ? `
+      // Soft highlight roll-off on Home. Premultiplied light leaves empty space transparent.
+      vec3 ink=flux/(flux+vec3(.85));
+      pixel=vec4(ink,max(ink.r,max(ink.g,ink.b)));
+      ` : 'pixel=vec4(vec3(.026,.024,.034)+.975*(1.-exp(-flux)),1.);'}
     }`);
 
   function densityAndGradient(values) {
@@ -242,20 +247,33 @@ function particleRenderer(canvas, loop=false) {
   const staticArray=loop ? null : vertexArray(positionBuffer(gl.STATIC_DRAW)), arrays=buffers.map(vertexArray);
   gl.bindVertexArray(null);
   gl.bindBuffer(gl.ARRAY_BUFFER,null);
-  let front=0, time=0;
+  let front=0, time=0, sequenceTime=0, hold=HOLD_SECONDS, morph=MORPH_SECONDS;
+  const morphSpeed=gl.getUniformLocation(advection,'morphSpeed');
+  function configure(settings) {
+    const beat=Math.floor(sequenceTime/(hold+morph)), local=sequenceTime-beat*(hold+morph);
+    sequenceTime=beat*(settings.hold+settings.morph)+(local<hold
+      ? local/hold*settings.hold : settings.hold+(local-hold)/morph*settings.morph);
+    hold=settings.hold; morph=settings.morph;
+    gl.useProgram(advection); gl.uniform1f(morphSpeed,3.2/morph);
+    gl.useProgram(points);
+    for (const key of ['cool','amber','highlight'])
+      gl.uniform3fv(gl.getUniformLocation(points,key+'Ink'),settings[key]??orbitalPalette[key]);
+  }
+  configure(orbitalDefaults);
   const elapsed=gl.getUniformLocation(advection,'time'), interval=gl.getUniformLocation(advection,'dt');
   const midBlend=gl.getUniformLocation(advection,'blend'), startBlend=gl.getUniformLocation(advection,'fromBlend');
   const endBlend=gl.getUniformLocation(advection,'toBlend');
   function advance(count,dt) {
     if (dt<=0) return;
-    const start=loop ? orbitalBeat(time) : {index:0,blend:0};
+    const start=loop ? orbitalBeat(sequenceTime,hold,morph) : {index:0,blend:0};
     // Split at handoffs so an integration step never spans two texture pairs.
-    const remaining=loop ? start.end-time : Infinity;
+    const remaining=loop ? start.end-sequenceTime : Infinity;
     if (loop && remaining>1e-8 && dt>remaining+1e-8) {
       advance(count,remaining); advance(count,dt-remaining); return;
     }
-    time=Math.abs(remaining-dt)<1e-8 ? start.end : time+dt;
-    const finish=loop ? orbitalBeat(time) : start;
+    time+=dt;
+    sequenceTime=Math.abs(remaining-dt)<1e-8 ? start.end : sequenceTime+dt;
+    const finish=loop ? orbitalBeat(sequenceTime,hold,morph) : start;
     const end=start.index===finish.index ? finish.blend : 1;
     bindPair(start.index);
     gl.useProgram(advection);
@@ -295,7 +313,7 @@ function particleRenderer(canvas, loop=false) {
   const drawTime=gl.getUniformLocation(points,'time'), redistribution=gl.getUniformLocation(points,'redistribution');
   const drawBlend=gl.getUniformLocation(points,'blend'), camera=gl.getUniformLocation(points,'camera');
   function draw(count,zoom=1,moving=false,evolution=0,view=defaultView) {
-    const state=loop ? orbitalBeat(time) : {index:0,blend:0};
+    const state=loop ? orbitalBeat(sequenceTime,hold,morph) : {index:0,blend:0};
     bindPair(state.index);
     gl.viewport(0,0,canvas.width,canvas.height);
     gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);
@@ -303,8 +321,8 @@ function particleRenderer(canvas, loop=false) {
     gl.useProgram(points);
     gl.uniform1f(drawBlend,state.blend);
     gl.uniform2f(camera,view[0],view[1]);
-    gl.uniform1f(energy,.89*50000/count);
-    gl.uniform1f(scale,canvas.width/520);
+    gl.uniform1f(energy,.89*exposure*50000/count);
+    gl.uniform1f(scale,grainScale*canvas.width/520);
     gl.uniform1f(zoomLocation,zoom);
     gl.uniform1f(drawTime,time);
     gl.uniform1f(redistribution,evolution);
@@ -326,5 +344,5 @@ function particleRenderer(canvas, loop=false) {
     gl.bindBuffer(gl.COPY_READ_BUFFER,null);
     return result;
   }
-  return {draw,advance,gl,snapshot,get seconds(){return time;}};
+  return {draw,advance,configure,gl,snapshot,get seconds(){return sequenceTime;}};
 }

@@ -2,9 +2,11 @@ import { renderInlineFeedback } from '../components/feedback.js';
 import { savePresentation } from '../presentation/presentation-storage.js';
 import { themeText } from '../ui-text.js';
 /** Closed, bundled presentation IDs. A value from storage can never become a URL or CSS. */
-export const themeIds = ['parchment', 'celestial'];
+export const themeIds = ['parchment', 'celestial', 'oppenheimer'];
 export const themeKey = 'atlas-theme-v1';
 export function themeId(value) {
+    if (value === 'oppenheimer')
+        return value;
     return value === 'parchment' || value === 'light-test' ? 'parchment' : 'celestial';
 }
 export function readTheme(storage) {

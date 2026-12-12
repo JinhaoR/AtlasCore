@@ -3,11 +3,12 @@ import { savePresentation, type PresentationSaveResult } from '../presentation/p
 import { themeText } from '../ui-text.js';
 
 /** Closed, bundled presentation IDs. A value from storage can never become a URL or CSS. */
-export const themeIds = ['parchment', 'celestial'] as const;
+export const themeIds = ['parchment', 'celestial', 'oppenheimer'] as const;
 export type ThemeId = typeof themeIds[number];
 export const themeKey = 'atlas-theme-v1';
 type ThemeStorage = Pick<Storage, 'getItem' | 'setItem'>;
 export function themeId(value: unknown): ThemeId {
+  if (value === 'oppenheimer') return value;
   return value === 'parchment' || value === 'light-test' ? 'parchment' : 'celestial';
 }
 export function readTheme(storage: () => ThemeStorage): { theme: ThemeId; available: boolean } {

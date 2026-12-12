@@ -4,7 +4,18 @@ This is the single release-history file. Feature contracts describe the current
 rules; these notes explain how we got here. Core's package version remains 0.1.0.
 The Firefox identity is always `atlas-development@atlas.invalid`.
 
-## 0.3.5 — signing candidate
+## 0.4.0 — signing candidate
+
+- Packages the Oppenheimer release described under 0.3.6 with a new Firefox
+  version number. The same extension ID preserves the upgrade path.
+
+## 0.3.6
+
+- Oppenheimer adds a dark Home with six morphing orbital forms. Drag to turn
+  the field. Appearance lets you choose its particle count, timing and colours.
+  Reduced motion shows a stationary orbital.
+
+## 0.3.5
 
 - Parchment Home uses the saturated dry-brush compass, stationary bearings and
   survey frame on the original paper texture. Other Parchment pages share the

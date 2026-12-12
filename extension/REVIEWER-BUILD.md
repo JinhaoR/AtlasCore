@@ -43,7 +43,10 @@ self-referential source-archive hash.
 
 ## Current source and compatibility
 
-Version 0.3.5 bundles the shared Firefox controls and both themes. Parchment's
+Version 0.4.0 carries the same runtime as 0.3.6 apart from the manifest version.
+It includes Celestial, Parchment and Oppenheimer. The latter bundles
+the local particle-field sources listed in `extension/scripts/oppenheimer-sources.mjs`
+into one Home script. Its static fallback is included in the reviewer source. Parchment's
 paper, survey border, bearings and painted compass are static local assets. The
 release receipt lists every packaged runtime file and its hash. To reproduce a
 different version, use the reviewer source supplied with that release.

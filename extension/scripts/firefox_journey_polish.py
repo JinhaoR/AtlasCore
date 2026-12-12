@@ -278,9 +278,14 @@ def _run_journey_polish(client, ui_handle, ui_url, port, wait_for, hits, run, ro
     assert removed['latest']['decision']['outcome'] == 'GREYLIST', removed
     record('explicit cancellation removes identity permission', removed)
     client.call('WebDriver:SwitchToWindow', handle=handle)
-    wait_for(lambda: client.script('return document.getElementById("restart-journey")?.hidden === false '
-        '&& !document.getElementById("restart-journey").disabled;'), 'cancelled Journey root retry action')
-    client.script('document.getElementById("restart-journey").click();')
+    # Current Atlas puts the retry in the affected tab's Journeys list.
+    # Older release fixtures expose the same action as a dedicated button.
+    wait_for(lambda: client.script('''
+        const action = document.querySelector('#restart-journey') ??
+            [...document.querySelectorAll('#other-journeys .access-signal')].find(b => b.textContent === 'Start again');
+        if (!action?.checkVisibility() || action.disabled) return false;
+        action.click(); return true;
+    '''), 'cancelled Journey root retry action')
     restarted = root_arrived(tab_id, previous_id=transit['journey']['id'])
     terms(restarted['journey'])
     assert restarted['journey']['hopCount'] == 0, restarted

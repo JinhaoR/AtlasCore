@@ -58,7 +58,7 @@ Paths below are relative to `extension/src/ui/`. Within an owner folder, names w
 | Toolbar popup | [pages/popup/popup.html](../extension/src/ui/pages/popup/popup.html) and [TypeScript](../extension/src/ui/pages/popup/popup.ts) read status and delegates navigation | `pages/popup/popup.css`, foundation | `extension/tests/toolbar.test.mjs`, native toolbar |
 | Journey indicator on a website | [content/journey-indicator.ts](../extension/src/content/journey-indicator.ts) owns the passive indicator, its shadow DOM and its isolated styling | Inline in that same content script | Journey display tests |
 
-## Nine common edits
+## Common edits
 
 | Change | Edit here |
 | --- | --- |
@@ -69,6 +69,7 @@ Paths below are relative to `extension/src/ui/`. Within an owner folder, names w
 | Contextual menu spacing | Panel padding and item spacing in [action-menu.css](../extension/src/ui/components/action-menu/action-menu.css). |
 | Parchment background | [Parchment theme.css](../themes/parchment/theme.css) and `themes/parchment/assets/`. The [background guide](../themes/README.md) specifies `workspace.webp` and `home.webp`. |
 | Celestial background | [Celestial theme.css](../themes/celestial/theme.css) and `themes/celestial/assets/`, using the same two export names. |
+| Oppenheimer orbital and background | [Home composition](../themes/Oppenheimer/home.css) places the shared shortcut grid beside the camera on desktop and above it on narrow screens. [Home behavior](../themes/Oppenheimer/home.js) frames and mounts the player. [Appearance](../themes/Oppenheimer/appearance.js) saves its settings, and [theme.css](../themes/Oppenheimer/theme.css) owns the navy background and edge tracks. |
 | Vault waiting state | [vault.ts](../extension/src/ui/pages/vault/vault.ts) chooses the visible status. [vault.html](../extension/src/ui/pages/vault/vault.html) and [vault.css](../extension/src/ui/pages/vault/vault.css) own its structure and appearance. |
 | Settings section heading type | The `.settings-card > summary, #settings #vault-heading` rule in [settings.css](../extension/src/ui/pages/settings/settings.css). |
 

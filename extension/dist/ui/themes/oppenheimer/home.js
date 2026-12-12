@@ -1,0 +1,749 @@
+(() => {
+  // src/ui/presentation/presentation-storage.ts
+  function savePresentation(source, key, value) {
+    let storage;
+    try {
+      storage = typeof source === "function" ? source() : source;
+    } catch {
+      return "UNCERTAIN";
+    }
+    let before;
+    try {
+      before = storage.getItem(key);
+    } catch {
+    }
+    try {
+      storage.setItem(key, value);
+      return "SAVED";
+    } catch {
+      try {
+        const after = storage.getItem(key);
+        if (after === value) return "SAVED";
+        return before !== void 0 && after === before ? "FAILED" : "UNCERTAIN";
+      } catch {
+        return "UNCERTAIN";
+      }
+    }
+  }
+
+  // oppenheimer-home.js
+  globalThis.OrbitalFields = /* @__PURE__ */ (() => {
+    const forms = [[0, 0], [1, 0], [1, 1], [2, 0], [2, 1], [2, 2], [3, 0], [3, 1], [3, 2], [3, 3]];
+    const bands = [
+      [[0, 0.105, 1.3], [0.245, 0.055, 0.83], [0.51, 0.075, 0.65], [0.83, 0.085, 0.49]],
+      [[0.16, 0.085, 1.08], [0.44, 0.102, 0.94], [0.79, 0.15, 0.83]],
+      [[0.25, 0.126, 1.04], [0.73, 0.19, 0.98]],
+      [[0.59, 0.32, 1.12]]
+    ];
+    function angular(l, m, c, s, cosPhi) {
+      let a;
+      if (l === 0) return 1;
+      if (l === 1) a = m === 0 ? c : s;
+      if (l === 2) a = [0.5 * (3 * c * c - 1), 2 * s * c, s * s][m];
+      if (l === 3) a = [
+        0.5 * c * (5 * c * c - 3),
+        s * (5 * c * c - 1) / 1.377,
+        2.598 * c * s * s,
+        s * s * s
+      ][m];
+      if (m === 1) a *= cosPhi;
+      if (l === 2 && m === 2) a *= 0.48 + 0.52 * (2 * cosPhi * cosPhi - 1) ** 2;
+      return Math.min(1, Math.abs(a));
+    }
+    const size = 96, extent = 1.24;
+    function volume(index) {
+      const [l, m] = forms[index], data = new Uint8Array(size ** 3);
+      const ridges = l === 3 && m >= 2 ? [[0.69, 0.184, 1.03]] : bands[l];
+      for (let k = 0, i = 0; k < size; k++) for (let j = 0; j < size; j++) for (let h = 0; h < size; h++, i++) {
+        const x = ((h + 0.5) / size * 2 - 1) * extent, y = ((j + 0.5) / size * 2 - 1) * extent, z = ((k + 0.5) / size * 2 - 1) * extent;
+        const xy = Math.hypot(x, y), r = Math.hypot(xy, z);
+        if (r > 1.19) continue;
+        let a = angular(l, m, z / r, xy / r, x / xy);
+        if (l === 3 && m === 3) a = a ** 2.5;
+        const reach = 0.45 + 0.55 * Math.sqrt(a);
+        let sum = 0;
+        for (const [at, width, peak] of ridges) {
+          const q = (r / reach - at) / width;
+          if (Math.abs(q) < 3.3) sum += peak * Math.exp(-q * q);
+        }
+        data[i] = Math.round(235 * Math.min(255 / 235, sum * a ** 1.35));
+      }
+      return data;
+    }
+    return { forms, size, extent, volume };
+  })();
+  function sampleOrbital(values, size, extent, count) {
+    const cdf = new Uint32Array(values.length);
+    let total = 0;
+    for (let i = 0; i < values.length; i++) cdf[i] = total += values[i];
+    if (!total) throw new Error("Empty density volume");
+    let state = 944740636;
+    function random() {
+      state = Math.imul(state, 1664525) + 1013904223 >>> 0;
+      return state / 4294967296;
+    }
+    const positions = new Float32Array(count * 3);
+    const spacing = 2 * extent / size;
+    for (let i = 0; i < count; i++) {
+      const mass = random() * total;
+      let lo = 0, hi = cdf.length - 1;
+      while (lo < hi) {
+        const mid = lo + hi >>> 1;
+        if (cdf[mid] <= mass) lo = mid + 1;
+        else hi = mid;
+      }
+      let cell = lo;
+      for (let axis = 0; axis < 3; axis++) {
+        positions[3 * i + axis] = (cell % size + 0.5 + random() - random()) * spacing - extent;
+        cell = Math.floor(cell / size);
+      }
+    }
+    return positions;
+  }
+  var HOLD_SECONDS = 5;
+  var MORPH_SECONDS = 2;
+  var particleCounts = [25e3, 5e4, 1e5];
+  var orbitalPalette = {
+    coolShadow: [0.15, 0.16, 0.33],
+    cool: [0.47, 0.67, 0.82],
+    amberShadow: [0.44, 0.16, 0.09],
+    amber: [1, 0.51, 0.19],
+    gold: [1, 0.82, 0.54],
+    highlight: [1, 0.94, 0.83]
+  };
+  var orbitalDefaults = { count: 5e4, hold: HOLD_SECONDS, morph: MORPH_SECONDS };
+  var orbitals = [
+    ["Polar doublet", 1, 0],
+    ["Spindle", 2, 0],
+    ["Four petals", 2, 1],
+    ["Axial crown", 3, 0],
+    ["Six petals", 3, 1],
+    ["Double collar", 3, 2]
+  ];
+  var defaultView = [0.34, 0.52];
+  var beatSeconds = HOLD_SECONDS + MORPH_SECONDS;
+  var cycleSeconds = orbitals.length * beatSeconds;
+  function orbitalBeat(seconds, hold = HOLD_SECONDS, morph = MORPH_SECONDS) {
+    const length = hold + morph, beat = Math.floor((seconds + 1e-9) / length);
+    const fraction = Math.max(0, Math.min(1, (seconds - beat * length - hold) / morph));
+    return { index: beat % orbitals.length, blend: fraction * fraction * (3 - 2 * fraction), end: (beat + 1) * length };
+  }
+  var massBins = 48;
+  function orbitalMassTable(values, size) {
+    const n = massBins, side = n + 1;
+    const radial = new Float32Array(n * n * side), azimuth = new Float32Array(n * side);
+    const polar = new Float32Array(side);
+    function grid(x, y, z) {
+      const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+      const dx = x - ix, dy = y - iy, dz = z - iz;
+      let value = 0;
+      for (let k = 0; k < 2; k++) for (let j = 0; j < 2; j++) {
+        const i = ix + size * (iy + j + size * (iz + k));
+        value += ((1 - dx) * values[i] + dx * values[i + 1]) * (j ? dy : 1 - dy) * (k ? dz : 1 - dz);
+      }
+      return value / 255;
+    }
+    for (let t = n - 1; t >= 0; t--) {
+      const theta = (t + 0.5) * Math.PI / (2 * n), st = Math.sin(theta), ct = Math.cos(theta);
+      for (let a = n - 1; a >= 0; a--) {
+        const phi = (a + 0.5) * Math.PI / (2 * n), x = st * Math.cos(phi), y = st * Math.sin(phi);
+        const ray = side * (a + n * t);
+        for (let r = n - 1; r >= 0; r--) {
+          const radius = (r + 0.5) / n, s = radius * size / 2, c = (size - 1) / 2;
+          const density = grid(c + s * x, c + s * y, c + s * ct);
+          radial[ray + r] = radial[ray + r + 1] + density * radius * radius * st;
+        }
+        azimuth[t * side + a] = azimuth[t * side + a + 1] + radial[ray];
+      }
+      polar[t] = polar[t + 1] + azimuth[t * side];
+    }
+    const table = new Float32Array(side ** 3 * 4);
+    for (let t = 0; t <= n; t++) for (let a = 0; a <= n; a++) {
+      const t0 = Math.max(0, t - 1), t1 = Math.min(n - 1, t), a0 = Math.max(0, a - 1), a1 = Math.min(n - 1, a);
+      for (let r = 0; r <= n; r++) {
+        const i = 4 * (r + side * (a + side * t));
+        table[i] = polar[t] / (n * n);
+        table[i + 1] = (azimuth[t0 * side + a] + azimuth[t1 * side + a]) / (2 * n);
+        table[i + 2] = 0.25 * (radial[(t0 * n + a0) * side + r] + radial[(t0 * n + a1) * side + r] + radial[(t1 * n + a0) * side + r] + radial[(t1 * n + a1) * side + r]);
+      }
+    }
+    return table;
+  }
+  function particleRenderer(canvas, loop = false, { transparent = false, grainScale = 1, exposure = 1, bloom = 0.12 } = {}) {
+    const gl = canvas.getContext("webgl2", { alpha: transparent, antialias: false, depth: false, powerPreference: "high-performance" });
+    if (!gl) throw new Error("This study needs WebGL 2.");
+    if (!gl.getExtension("EXT_color_buffer_float")) throw new Error("Floating-point color buffers are unavailable.");
+    const { size, extent, forms, volume } = OrbitalFields;
+    const selected = loop ? orbitals : [orbitals[4]];
+    const volumes = selected.map(([, l, m]) => volume(forms.findIndex(([a, b]) => l === a && m === b)));
+    const maximum = 1e5;
+    const initial = sampleOrbital(volumes[0], size, extent, maximum);
+    function program(vertex, fragment, feedback) {
+      const result = gl.createProgram();
+      for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, "#version 300 es\nprecision highp float;\n" + source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+        gl.attachShader(result, shader);
+        gl.deleteShader(shader);
+      }
+      if (feedback) gl.transformFeedbackVaryings(result, [feedback], gl.INTERLEAVED_ATTRIBS);
+      gl.linkProgram(result);
+      if (!gl.getProgramParameter(result, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(result));
+      return result;
+    }
+    const sampling = `
+    uniform highp sampler3D field, nextField;
+    uniform float blend;
+    vec3 uvw(vec3 p) { return p/${2 * extent}+.5; }
+    vec4 localField(vec3 p) {
+      vec3 uv=uvw(p);
+      vec4 f=texture(field,uv);
+      return blend>0. ? mix(f,texture(nextField,uv),blend) : f;
+    }
+    float density(vec3 p) { return localField(p).r; }
+    float individuality(uint x) {
+      x ^= x >> 16u; x *= 0x7feb352du; x ^= x >> 15u; x *= 0x846ca68bu; x ^= x >> 16u;
+      return float(x >> 8u)/16777216.;
+    }`;
+    const advection = program(sampling + `
+    layout(location=0) in vec3 position;
+    uniform float time, dt, morphSpeed;
+    uniform highp sampler3D massA, massB;
+    uniform float fromBlend,toBlend;
+    out vec3 nextPosition;
+    const float bins=${massBins}.0;
+    const float halfPi=1.57079632679;
+    vec3 tails(vec3 q,float u) {
+      vec3 uv=(q*bins+.5)/(bins+1.);
+      return mix(texture(massA,uv).rgb,texture(massB,uv).rgb,u);
+    }
+    // Keep the conditional mass rank of the actual advected particle as the
+    // field changes. Solve each monotone cumulative on its tabulated bins.
+    float inverseTail(vec3 q,int axis,float target) {
+      int component=2-axis;
+      float lo=0.,hi=bins;
+      for (int i=0;i<${Math.ceil(Math.log2(massBins))};i++) {
+        float mid=floor((lo+hi)*.5);
+        q[axis]=mid/bins;
+        if (tails(q,toBlend)[component]>target) lo=mid; else hi=mid;
+      }
+      q[axis]=lo/bins;
+      float left=tails(q,toBlend)[component];
+      q[axis]=hi/bins;
+      float right=tails(q,toBlend)[component];
+      return (lo+(hi-lo)*clamp((left-target)/max(left-right,1e-10),0.,1.))/bins;
+    }
+    vec3 transport(vec3 p) {
+      vec3 a=abs(p);
+      float r=length(a);
+      vec3 q=vec3(r/${extent},atan(a.y,max(a.x,1e-10))/halfPi,
+                  atan(length(a.xy),max(a.z,1e-10))/halfPi);
+      vec3 rank=tails(q,fromBlend)/max(vec3(tails(vec3(0.),fromBlend).r,
+        tails(vec3(0.,0.,q.z),fromBlend).g,tails(vec3(0.,q.yz),fromBlend).b),vec3(1e-10));
+      q.z=inverseTail(q,2,rank.r*tails(vec3(0.),toBlend).r);
+      q.y=inverseTail(q,1,rank.g*tails(vec3(0.,0.,q.z),toBlend).g);
+      q.x=inverseTail(q,0,rank.b*tails(vec3(0.,q.yz),toBlend).b);
+      float phi=q.y*halfPi, theta=q.z*halfPi;
+      vec3 dest=sign(p)*(${extent}*q.x)*vec3(sin(theta)*cos(phi),sin(theta)*sin(phi),cos(theta));
+      // Sparse saddles can have very steep inverse cumulatives. Bound the
+      // per-step travel there, with the same scaling when the duration changes.
+      vec3 delta=dest-p;
+      return p+delta*min(1.,morphSpeed*dt/max(length(delta),1e-8));
+    }
+    vec3 velocity(vec3 p, vec3 phase, float speed, float direction) {
+      vec4 f=localField(p);
+      vec3 wave=direction*vec3(13.*p.y+8.*p.z, 7.*p.x-15.*p.z, 14.*p.x+9.*p.y)+phase;
+      const vec3 invWaveNumber=1./vec3(15.26,16.55,16.64);
+      vec3 potential=sin(wave)*invWaveNumber, slope=cos(wave)*invWaveNumber;
+      vec3 curl=direction*vec3(9.*slope.z+15.*slope.y, 8.*slope.x-14.*slope.z, 7.*slope.y-13.*slope.x);
+      // v = curl(w(D) A)/D, with w(D)=D\xB3/(D+a)\xB2. Both weights vanish
+      // smoothly at the outer boundary without dividing by the local density.
+      const float a=.22;
+      float d=f.r, inv=1./(d+a), weight=d*inv;
+      vec3 flow=weight*weight*curl + weight*(d+3.*a)*inv*inv*cross(f.gba,potential);
+      // The sampled gradient and the interpolated D differ slightly at voxel
+      // boundaries. Give only the nearly empty fringe a gentle inward bias.
+      float fringe=1.-smoothstep(.001,.012,d);
+      return speed*flow + .03*fringe*f.gba/(1.+length(f.gba));
+    }
+    void main() {
+      uint id=uint(gl_VertexID);
+      float seed=individuality(id+93u);
+      vec3 offset=2.*vec3(seed,individuality(id+277u),individuality(id+481u))-1.;
+      vec3 phase=vec3(.6,2.1,-.8)+1.2*offset
+        +time*(vec3(1.3,-1.6,.95)+.38*offset)
+        +.45*sin(time*vec3(.6,.81,1.05)+3.*offset);
+      float speed=.69+.32*individuality(id+851u);
+      // Give the traveling waves both orientations across the ensemble.
+      float direction=individuality(id+163u)<.5 ? -1. : 1.;
+      vec3 v=velocity(position,phase,speed,direction);
+      nextPosition=position+dt*velocity(position+.5*dt*v,phase,speed,direction);
+      if (toBlend>fromBlend) nextPosition=transport(nextPosition);
+      gl_Position=vec4(0.,0.,0.,1.);
+    }`, "out vec4 unused; void main(){unused=vec4(0.);}", "nextPosition");
+    const points = program(sampling + `
+    layout(location=0) in vec3 position;
+    uniform float energy, scale, zoom, time, redistribution;
+    uniform vec2 camera;
+    uniform vec3 coolInk,amberInk,highlightInk;
+    out vec3 emission;
+    out float spriteWidth;
+    void main() {
+      vec3 p=position;
+      if (redistribution>0.) {
+        // A bounded compressive displacement. Its Jacobian changes actual
+        // grain spacing; the very sparse outskirts receive no displacement.
+        const vec3 n=vec3(.79,.25,.56), m=vec3(-.44,.38,.81);
+        float weight=redistribution*smoothstep(.05,.46,density(p));
+        p-=weight*(.032*n*sin(9.*dot(n,p)-.82*time+.5*sin(3.*p.y))
+                 +.019*m*sin(7.*dot(m,p)+.53*time-2.*p.x));
+      }
+      float d=density(p);
+      float id=individuality(uint(gl_VertexID)+57u);
+      vec3 dir=p/max(.05,length(p));
+      float warm=smoothstep(-.46,.52,.65*dir.x*dir.z+.30*p.x+.23*sin(4.*p.x-2.6*p.z+1.6*p.y+.6));
+      vec3 cool=mix(vec3(${orbitalPalette.coolShadow}),coolInk,smoothstep(.07,.77,d));
+      vec3 amber=mix(vec3(${orbitalPalette.amberShadow}),amberInk,smoothstep(.10,.71,d));
+      amber=mix(amber,${transparent ? "mix(amberInk,highlightInk,.50)" : `vec3(${orbitalPalette.gold})`},smoothstep(.61,.99,d));
+      vec3 color=mix(cool,amber,warm);
+      float focus=smoothstep(.57,.98,d)*(.35+.65*warm);
+      color=mix(color,highlightInk,.38*focus);
+      float reach=clamp(.65+.26*dir.z*dir.x+.14*sin(6.*p.z+2.2*p.y),.34,1.);
+      reach+=.22*(1.-smoothstep(.22,.60,abs(dir.z)));
+      emission=color*energy*(.15+1.22*pow(d,1.35))*(.54+1.02*id)*reach;
+      float yaw=camera.x, pitch=camera.y;
+      vec2 view=vec2(dot(p,vec3(cos(yaw),sin(yaw),0)),
+                     dot(p,vec3(-sin(yaw)*sin(pitch),cos(yaw)*sin(pitch),cos(pitch))));
+      gl_Position=vec4(view*(zoom/1.09),0.,1.);
+      spriteWidth=scale*zoom*(3.35+1.35*id);
+      gl_PointSize=spriteWidth;
+    }`, `
+    in vec3 emission;
+    in float spriteWidth;
+    out vec4 pixel;
+    void main() {
+      vec2 q=2.*gl_PointCoord-1.;
+      float r2=dot(q,q);
+      // Integrate the compact dot across a pixel. Its light passes continuously
+      // between adjacent pixels even when its center is smaller than a pixel.
+      vec2 p=.5*spriteWidth*q;
+      float radius=.155*spriteWidth;
+      vec2 area=smoothstep(-radius,radius,p+.5)-smoothstep(-radius,radius,p-.5);
+      float spot=.15*spriteWidth*spriteWidth*area.x*area.y
+                +.030*exp(-6.*r2)*(1.-smoothstep(.65,1.,r2));
+      pixel=vec4(emission*spot,1.);
+    }`);
+    const screen = program(`
+    out vec2 uv;
+    void main(){
+      uv=vec2(gl_VertexID==1?2.:0.,gl_VertexID==2?2.:0.);
+      gl_Position=vec4(uv*2.-1.,0.,1.);
+    }`, `
+    uniform sampler2D light;
+    in vec2 uv; out vec4 pixel;
+    void main(){
+      vec3 flux=textureLod(light,uv,0.).rgb;
+      // Only accumulated particle light feeds this short optical halo.
+      vec3 glow=textureLod(light,uv,3.8).rgb;
+      flux+=${bloom.toFixed(3)}*glow*smoothstep(.045,.65,max(glow.r,max(glow.g,glow.b)));
+      ${transparent ? `
+      // Soft highlight roll-off on Home. Premultiplied light leaves empty space transparent.
+      vec3 ink=flux/(flux+vec3(.85));
+      pixel=vec4(ink,max(ink.r,max(ink.g,ink.b)));
+      ` : "pixel=vec4(vec3(.026,.024,.034)+.975*(1.-exp(-flux)),1.);"}
+    }`);
+    function densityAndGradient(values) {
+      const volumeData = new Float32Array(values.length * 4);
+      const stride = [1, size, size * size], derivative = size / (4 * extent * 255);
+      for (let i = 0; i < values.length; i++) {
+        volumeData[4 * i] = values[i] / 255;
+        for (let axis = 0; axis < 3; axis++) {
+          volumeData[4 * i + 1 + axis] = ((values[i + stride[axis]] || 0) - (values[i - stride[axis]] || 0)) * derivative;
+        }
+      }
+      return volumeData;
+    }
+    function texture3d(data, length) {
+      const texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_3D, texture);
+      gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, length, length, length, 0, gl.RGBA, gl.FLOAT, data);
+      for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, p, gl.LINEAR);
+      for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.CLAMP_TO_EDGE);
+      return texture;
+    }
+    const fields = volumes.map((v) => texture3d(densityAndGradient(v), size));
+    const masses = loop ? volumes.map((v) => texture3d(orbitalMassTable(v, size), massBins + 1)) : [];
+    let bound = -1;
+    function bindPair(index) {
+      if (bound === index) return;
+      const next = (index + 1) % fields.length;
+      const textures = [fields[index], fields[next], masses[index] || fields[index], masses[next] || fields[next]];
+      textures.forEach((tex, i) => {
+        gl.activeTexture(gl.TEXTURE0 + i);
+        gl.bindTexture(gl.TEXTURE_3D, tex);
+      });
+      gl.activeTexture(gl.TEXTURE4);
+      bound = index;
+    }
+    for (const pass of [points, advection]) {
+      gl.useProgram(pass);
+      gl.uniform1i(gl.getUniformLocation(pass, "nextField"), 1);
+    }
+    gl.uniform1i(gl.getUniformLocation(advection, "massA"), 2);
+    gl.uniform1i(gl.getUniformLocation(advection, "massB"), 3);
+    bindPair(0);
+    function positionBuffer(usage) {
+      const buffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, initial, usage);
+      return buffer;
+    }
+    const buffers = [positionBuffer(gl.DYNAMIC_COPY), positionBuffer(gl.DYNAMIC_COPY)];
+    function vertexArray(position) {
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, position);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+      gl.enableVertexAttribArray(0);
+      return vao;
+    }
+    const staticArray = loop ? null : vertexArray(positionBuffer(gl.STATIC_DRAW)), arrays = buffers.map(vertexArray);
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    let front = 0, time = 0, sequenceTime = 0, hold = HOLD_SECONDS, morph = MORPH_SECONDS;
+    const morphSpeed = gl.getUniformLocation(advection, "morphSpeed");
+    function configure(settings) {
+      const beat = Math.floor(sequenceTime / (hold + morph)), local = sequenceTime - beat * (hold + morph);
+      sequenceTime = beat * (settings.hold + settings.morph) + (local < hold ? local / hold * settings.hold : settings.hold + (local - hold) / morph * settings.morph);
+      hold = settings.hold;
+      morph = settings.morph;
+      gl.useProgram(advection);
+      gl.uniform1f(morphSpeed, 3.2 / morph);
+      gl.useProgram(points);
+      for (const key of ["cool", "amber", "highlight"])
+        gl.uniform3fv(gl.getUniformLocation(points, key + "Ink"), settings[key] ?? orbitalPalette[key]);
+    }
+    configure(orbitalDefaults);
+    const elapsed = gl.getUniformLocation(advection, "time"), interval = gl.getUniformLocation(advection, "dt");
+    const midBlend = gl.getUniformLocation(advection, "blend"), startBlend = gl.getUniformLocation(advection, "fromBlend");
+    const endBlend = gl.getUniformLocation(advection, "toBlend");
+    function advance(count, dt) {
+      if (dt <= 0) return;
+      const start = loop ? orbitalBeat(sequenceTime, hold, morph) : { index: 0, blend: 0 };
+      const remaining = loop ? start.end - sequenceTime : Infinity;
+      if (loop && remaining > 1e-8 && dt > remaining + 1e-8) {
+        advance(count, remaining);
+        advance(count, dt - remaining);
+        return;
+      }
+      time += dt;
+      sequenceTime = Math.abs(remaining - dt) < 1e-8 ? start.end : sequenceTime + dt;
+      const finish = loop ? orbitalBeat(sequenceTime, hold, morph) : start;
+      const end = start.index === finish.index ? finish.blend : 1;
+      bindPair(start.index);
+      gl.useProgram(advection);
+      gl.uniform1f(midBlend, (start.blend + end) * 0.5);
+      gl.uniform1f(startBlend, start.blend);
+      gl.uniform1f(endBlend, end);
+      gl.uniform1f(elapsed, time - 0.5 * dt);
+      gl.uniform1f(interval, dt);
+      gl.bindVertexArray(arrays[front]);
+      gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, buffers[1 - front]);
+      gl.enable(gl.RASTERIZER_DISCARD);
+      gl.beginTransformFeedback(gl.POINTS);
+      gl.drawArrays(gl.POINTS, 0, loop ? maximum : count);
+      gl.endTransformFeedback();
+      gl.disable(gl.RASTERIZER_DISCARD);
+      gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null);
+      gl.bindVertexArray(null);
+      front = 1 - front;
+    }
+    const accumulation = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, accumulation);
+    gl.texStorage2D(gl.TEXTURE_2D, 5, gl.RGBA16F, canvas.width, canvas.height);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 4);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
+    const framebuffer = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, accumulation, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error("The light buffer could not be created.");
+    gl.useProgram(screen);
+    gl.uniform1i(gl.getUniformLocation(screen, "light"), 4);
+    const energy = gl.getUniformLocation(points, "energy"), scale = gl.getUniformLocation(points, "scale");
+    const zoomLocation = gl.getUniformLocation(points, "zoom");
+    const drawTime = gl.getUniformLocation(points, "time"), redistribution = gl.getUniformLocation(points, "redistribution");
+    const drawBlend = gl.getUniformLocation(points, "blend"), camera = gl.getUniformLocation(points, "camera");
+    function draw(count, zoom = 1, moving = false, evolution = 0, view = defaultView) {
+      const state = loop ? orbitalBeat(sequenceTime, hold, morph) : { index: 0, blend: 0 };
+      bindPair(state.index);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.useProgram(points);
+      gl.uniform1f(drawBlend, state.blend);
+      gl.uniform2f(camera, view[0], view[1]);
+      gl.uniform1f(energy, 0.89 * exposure * 5e4 / count);
+      gl.uniform1f(scale, grainScale * canvas.width / 520);
+      gl.uniform1f(zoomLocation, zoom);
+      gl.uniform1f(drawTime, time);
+      gl.uniform1f(redistribution, evolution);
+      gl.bindVertexArray(loop || moving ? arrays[front] : staticArray);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.drawArrays(gl.POINTS, 0, count);
+      gl.disable(gl.BLEND);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.bindVertexArray(null);
+      gl.useProgram(screen);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    function snapshot(count) {
+      const result = new Float32Array(count * 3);
+      gl.bindBuffer(gl.COPY_READ_BUFFER, buffers[front]);
+      gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, result);
+      gl.bindBuffer(gl.COPY_READ_BUFFER, null);
+      return result;
+    }
+    return { draw, advance, configure, gl, snapshot, get seconds() {
+      return sequenceTime;
+    } };
+  }
+  function particlePlayer(canvas, renderer, view, count, draw, afterStep) {
+    let frame = 0, previous = null, drag = null;
+    const events = new AbortController(), listen = (name, fn) => canvas.addEventListener(name, fn, { signal: events.signal });
+    function tick(stamp) {
+      const dt = previous === null ? 0 : Math.min(0.09, (stamp - previous) / 1e3);
+      previous = stamp;
+      const steps = Math.ceil(dt * 45);
+      for (let i = 0; i < steps; i++) renderer.advance(count(), dt / steps);
+      afterStep?.(dt);
+      draw();
+      frame = requestAnimationFrame(tick);
+    }
+    function running(active) {
+      if (active && !frame) {
+        previous = null;
+        frame = requestAnimationFrame(tick);
+      }
+      if (!active && frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        previous = null;
+      }
+    }
+    function rotate(dx, dy) {
+      view[0] += dx;
+      view[1] = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, view[1] + dy));
+      if (!frame) draw();
+    }
+    function reset() {
+      [view[0], view[1]] = defaultView;
+      if (!frame) draw();
+    }
+    listen("pointerdown", (e) => {
+      if (!e.isPrimary || e.button !== 0) return;
+      canvas.setPointerCapture(e.pointerId);
+      drag = [e.clientX, e.clientY];
+    });
+    listen("pointermove", (e) => {
+      if (!drag || !canvas.hasPointerCapture(e.pointerId)) return;
+      const scale = Math.PI / Math.max(1, canvas.getBoundingClientRect().width);
+      rotate((drag[0] - e.clientX) * scale, (e.clientY - drag[1]) * scale);
+      drag = [e.clientX, e.clientY];
+    });
+    listen("lostpointercapture", () => {
+      drag = null;
+    });
+    listen("dblclick", reset);
+    listen("keydown", (e) => {
+      const step = { ArrowLeft: [-0.12, 0], ArrowRight: [0.12, 0], ArrowUp: [0, 0.12], ArrowDown: [0, -0.12] }[e.key];
+      if (step) {
+        e.preventDefault();
+        rotate(...step);
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        reset();
+      }
+    });
+    return { running, reset, dispose() {
+      running(false);
+      events.abort();
+    } };
+  }
+  var orbitalKey = "atlas-oppenheimer-v1";
+  var durationLimits = { hold: [0.25, 60], morph: [0.25, 15] };
+  var inks = ["cool", "amber", "highlight"];
+  var homeInks = { cool: [0.47, 0.6, 0.78], amber: [0.9, 0.53, 0.36], highlight: [1, 0.94, 0.87] };
+  var hex = (rgb) => "#" + rgb.map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("");
+  function orbitalAppearance(changed) {
+    const form = document.querySelector("#orbital-settings"), status = form.querySelector("[role=status]");
+    const defaults = { ...orbitalDefaults, ...Object.fromEntries(inks.map((k) => [k, hex(homeInks[k])])) };
+    const controls = Object.fromEntries(Object.keys(defaults).map((k) => [k, form.elements.namedItem(k)]));
+    for (const n of particleCounts) controls.count.add(new Option(n.toLocaleString(), String(n)));
+    for (const [k, [min, max]] of Object.entries(durationLimits)) {
+      controls[k].min = min;
+      controls[k].max = max;
+    }
+    function read() {
+      const raw = localStorage.getItem(orbitalKey);
+      const obj = raw === null ? {} : JSON.parse(raw);
+      const value = { ...defaults };
+      if (particleCounts.includes(obj?.count)) value.count = obj.count;
+      for (const [k, [min, max]] of Object.entries(durationLimits))
+        if (Number.isFinite(obj?.[k]) && obj[k] >= min && obj[k] <= max) value[k] = obj[k];
+      for (const k of inks) if (typeof obj?.[k] === "string" && /^#[0-9a-f]{6}$/i.test(obj[k])) value[k] = obj[k].toLowerCase();
+      return value;
+    }
+    let saved = defaults, editing = false;
+    function populate() {
+      for (const [k, control] of Object.entries(controls)) control.value = saved[k];
+    }
+    function refresh() {
+      try {
+        saved = read();
+        status.textContent = editing ? "Settings changed in another window. Review before saving." : "";
+      } catch {
+        status.textContent = "Orbital settings could not be read.";
+      }
+      if (!editing) populate();
+      changed();
+    }
+    form.addEventListener("input", () => {
+      editing = true;
+      status.textContent = "";
+    });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (!form.reportValidity()) return;
+      const next = { count: Number(controls.count.value), hold: controls.hold.valueAsNumber, morph: controls.morph.valueAsNumber };
+      for (const k of inks) next[k] = controls[k].value;
+      const result = savePresentation(() => localStorage, orbitalKey, JSON.stringify(next));
+      if (result === "SAVED") {
+        saved = next;
+        editing = false;
+        changed();
+        status.textContent = "Orbital settings saved.";
+      } else status.textContent = result === "UNCERTAIN" ? "The save could not be verified. Your edits are here." : "Could not save. Your edits are here.";
+    });
+    window.addEventListener("storage", (e) => {
+      if ((e.key === orbitalKey || e.key === null) && e.storageArea === localStorage) refresh();
+    });
+    refresh();
+    return () => ({ ...saved, ...Object.fromEntries(inks.map((k) => [k, saved[k] === defaults[k] ? homeInks[k] : saved[k].slice(1).match(/../g).map((channel) => parseInt(channel, 16) / 255)])) });
+  }
+  var homeOrbitalZoom = 0.88;
+  var homeOrbitalLight = { transparent: true, grainScale: 0.72, exposure: 2.05, bloom: 0.065 };
+  function mountOrbitalHome() {
+    const host = document.getElementById("orbital-center"), reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const view = defaultView.slice();
+    let renderer, player, canvas, intersects = false, shown = true, paused = false, failed = false;
+    let settings;
+    function draw() {
+      renderer.draw(settings.count, homeOrbitalZoom, true, 0, view);
+    }
+    const appearance = orbitalAppearance(() => {
+      if (renderer) {
+        settings = appearance();
+        renderer.configure(settings);
+        if (visible()) draw();
+      }
+    });
+    function visible() {
+      return shown && !document.hidden && intersects && document.body.dataset.section === "home" && document.body.dataset.mode === "control";
+    }
+    function release() {
+      player?.dispose();
+      player = null;
+      renderer = null;
+      if (canvas) {
+        const old = canvas;
+        canvas = null;
+        old.remove();
+        old.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+      }
+    }
+    function sync() {
+      if (document.documentElement.dataset.theme !== "oppenheimer") {
+        release();
+        failed = false;
+        paused = false;
+        [view[0], view[1]] = defaultView;
+        return;
+      }
+      if (!visible()) {
+        player?.running(false);
+        return;
+      }
+      if (!player && !failed) {
+        canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 800;
+        canvas.tabIndex = 0;
+        canvas.setAttribute("role", "group");
+        canvas.setAttribute("aria-label", "Orbital field. Drag or use arrow keys to rotate. Home or double-click resets the view. Space pauses motion.");
+        canvas.title = "Drag to rotate \xB7 Double-click to reset";
+        try {
+          settings = appearance();
+          renderer = particleRenderer(canvas, true, homeOrbitalLight);
+          renderer.configure(settings);
+          player = particlePlayer(canvas, renderer, view, () => settings.count, draw);
+          canvas.addEventListener("keydown", (e) => {
+            if (e.key === " " && !e.repeat) {
+              e.preventDefault();
+              paused = !paused;
+              sync();
+            }
+          });
+          canvas.addEventListener("webglcontextlost", (e) => {
+            if (e.target !== canvas) return;
+            e.preventDefault();
+            player.dispose();
+            player = null;
+            renderer = null;
+            canvas.hidden = true;
+            failed = true;
+          });
+          canvas.addEventListener("webglcontextrestored", (event) => {
+            if (event.target !== canvas) return;
+            canvas.remove();
+            canvas = null;
+            failed = false;
+            sync();
+          });
+          host.append(canvas);
+          draw();
+        } catch {
+          release();
+          failed = true;
+        }
+      }
+      player?.running(!reduced.matches && !paused);
+    }
+    const theme = new MutationObserver(sync), route = new MutationObserver(sync);
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    route.observe(document.body, { attributes: true, attributeFilter: ["data-mode", "data-section"] });
+    const bounds = new IntersectionObserver(([entry]) => {
+      intersects = entry.isIntersecting;
+      sync();
+    });
+    bounds.observe(host);
+    reduced.addEventListener("change", sync);
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("pagehide", (event) => {
+      shown = false;
+      if (event.persisted) sync();
+      else release();
+    });
+    window.addEventListener("pageshow", () => {
+      shown = true;
+      sync();
+    });
+  }
+  mountOrbitalHome();
+})();

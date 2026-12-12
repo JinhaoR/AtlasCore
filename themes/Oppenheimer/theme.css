@@ -1,0 +1,35 @@
+:root[data-theme="oppenheimer"] {
+  --color-scheme: dark;
+  --page: #070609;
+  --page-background: var(--page);
+  --orbital-sky: #080f18;
+  --track-ink: #af856124;
+  --page-home-background:
+    radial-gradient(ellipse 32vw 16vh at -10% 110%, transparent calc(100% - 1px), var(--track-ink) 100%, transparent calc(100% + 1px)),
+    radial-gradient(ellipse 46vw 37vh at 121% 124%, transparent calc(100% - 1px), var(--track-ink) 100%, transparent calc(100% + 1px)),
+    radial-gradient(ellipse 50vw 41vh at 127% 128%, transparent calc(100% - 1px), var(--track-ink) 100%, transparent calc(100% + 1px)),
+    var(--orbital-sky);
+  --page-home-compact-background: var(--page-home-background);
+  --orbital-search-surface: #101923;
+  --orbital-rule: #c3a78a22;
+  --orbital-pin-hover: #c3a78a0e;
+  --page-workspace-background: var(--page-background);
+  --page-attachment: fixed;
+  --surface: #19181c; --surface-disabled: #252328; --surface-quiet: #151417;
+  --ink: #ede3d5; --muted: #bfb4a7; --accent: #e2bd90; --accent-muted: #bd9f7d; --link: #b8d2df;
+  --border: #514c4b; --border-soft: #494440; --control-border: #8d8076;
+  --hover: #292529; --selected: #342d29; --focus: #f1cea7; --on-accent: #1b1817; --accent-hover: #f4d3ab;
+  --site-row-hover-weight: 32%;
+  --success: #bddac3; --success-surface: #18332c; --warning: #efcc8c; --warning-surface: #342d21;
+  --error: #f3b5a5; --error-surface: #39282b; --unavailable: #bdcbd8; --unavailable-surface: #223340;
+  --access-wait-ink: #efcc8c; --access-wait-border: #a48a55; --access-wait-surface: #342d21;
+  --access-active-ink: #bddac3; --access-active-border: #6e967a; --access-active-surface: #18332c;
+  --cancel-ink: #f3b5a5; --cancel-border: #a26759; --cancel-surface: #39282b; --cancel-hover: #4a2e30;
+  --icon-surface: #262329; --icon-border: #79706a;
+  --pin-surface: #242025; --pin-ink: #f3debf; --pin-border: #9c826a; --pin-shadow: none;
+  --radius: 4px; --radius-card: 3px; --radius-search: 7px;
+  --category-shadow: none; --search-shadow: none; --search-surface: #171619;
+  --weight-heading: 500; --weight-display: 500; --wordmark-spacing: .24em;
+  --backdrop: #08070acc; --popover-shadow: 0 16px 44px #00000066; --floating-shadow: 0 10px 28px #00000055;
+  --orbital-still: url("themes/oppenheimer/still.webp");
+}

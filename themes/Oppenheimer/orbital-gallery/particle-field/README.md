@@ -1,12 +1,12 @@
 # Orbital particle field
 
-Open [the viewer](index.html) directly in Firefox. It plays a 30-second loop with 50,000 visible grains. Drag horizontally or vertically to orbit the field. Arrow keys rotate a focused canvas, and **Reset view** restores the starting three-quarter angle. **Pause** freezes the simulation while you inspect it. Reduced-motion users start paused.
+Open [the viewer](index.html) directly in Firefox. It plays a 42-second loop with 50,000 visible grains. Drag horizontally or vertically to orbit the field. Arrow keys rotate a focused canvas, and **Reset view** restores the starting three-quarter angle. **Pause** freezes the simulation while you inspect it. Reduced-motion users start paused.
 
-[Watch one full loop](orbital-loop.mp4) · [See the six holds and their morph midpoints](orbital-loop.webp)
+[Watch the earlier 30-second capture](orbital-loop.mp4) · [See the six holds and their morph midpoints](orbital-loop.webp)
 
 Polar doublet (4,1,0) → Spindle (4,2,0) → Four petals (4,2,1) → Axial crown (4,3,0) → Six petals (4,3,1) → Double collar (4,3,2) → Polar doublet.
 
-Change **HOLD_SECONDS** and **MORPH_SECONDS** at the top of [sequence.js](sequence.js) to retime playback. The defaults are four seconds and one second. The caption switches at the end of each morph.
+Change **HOLD_SECONDS** and **MORPH_SECONDS** at the top of [sequence.js](sequence.js) to retime playback. The defaults are five seconds and two seconds. The caption switches at the end of each morph.
 
 ### How the grains move between forms
 
