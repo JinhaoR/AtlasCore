@@ -1,6 +1,7 @@
 .category-icon-picker {
   display: none;
-  grid-template-columns: repeat(4, 48px);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: min(236px, calc(100vw - var(--space-4)));
   gap: 6px;
   padding: 12px;
   border: var(--border-width) solid var(--accent-muted);
@@ -10,7 +11,7 @@
 
 .category-icon-picker:popover-open { display: grid; }
 
-.category-icon-picker { max-height: calc(100dvh - 24px); overflow-y: auto; }
+.category-icon-picker { max-height: calc(100dvh - var(--space-4)); overflow-y: auto; scroll-padding: var(--space-2); }
 
 .icon-option {
   display: grid;
@@ -24,7 +25,7 @@
 
 .icon-option .icon { width: 28px; height: 28px; }
 
-.icon-option:hover:enabled {
+.icon-option:hover:enabled:not([aria-pressed="true"]) {
   border-color: var(--accent-muted);
   background: var(--surface);
 }

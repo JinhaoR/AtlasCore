@@ -1,0 +1,603 @@
+{
+  "celestial": {
+    "viewport": [
+      1440,
+      960
+    ],
+    "scale": 1,
+    "brand": [
+      56,
+      19.699996948242188
+    ],
+    "nav": [
+      {
+        "id": "show-home",
+        "box": [
+          840.5166625976562,
+          18,
+          86.58334350585938,
+          47.399993896484375
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(244, 234, 211)",
+        "marker": "rgba(0, 0, 0, 0)",
+        "active": null
+      },
+      {
+        "id": "show-sites",
+        "box": [
+          955.0999755859375,
+          18,
+          74.81666564941406,
+          47.399993896484375
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(215, 186, 126)",
+        "marker": "rgb(215, 186, 126)",
+        "active": "page"
+      },
+      {
+        "id": "show-access",
+        "box": [
+          1057.9166259765625,
+          18,
+          195.96665954589844,
+          47.399993896484375
+        ],
+        "hover": true,
+        "fill": "rgb(27, 49, 66)",
+        "ink": "rgb(244, 234, 211)",
+        "marker": "rgba(0, 0, 0, 0)",
+        "active": null
+      },
+      {
+        "id": "show-settings",
+        "box": [
+          1281.88330078125,
+          18,
+          102.11666870117188,
+          47.399993896484375
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(244, 234, 211)",
+        "marker": "rgba(0, 0, 0, 0)",
+        "active": null
+      }
+    ],
+    "wide": false
+  },
+  "oppenheimer": {
+    "viewport": [
+      1440,
+      960
+    ],
+    "scale": 1,
+    "brand": [
+      56,
+      19.699996948242188
+    ],
+    "nav": [
+      {
+        "id": "show-home",
+        "box": [
+          840.5166625976562,
+          18,
+          86.58334350585938,
+          47.399993896484375
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(237, 227, 213)",
+        "marker": "rgba(0, 0, 0, 0)",
+        "active": null
+      },
+      {
+        "id": "show-sites",
+        "box": [
+          955.0999755859375,
+          18,
+          74.81666564941406,
+          47.399993896484375
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(226, 189, 144)",
+        "marker": "rgb(226, 189, 144)",
+        "active": "page"
+      },
+      {
+        "id": "show-access",
+        "box": [
+          1057.9166259765625,
+          18,
+          195.96665954589844,
+          47.399993896484375
+        ],
+        "hover": true,
+        "fill": "rgb(41, 37, 41)",
+        "ink": "rgb(237, 227, 213)",
+        "marker": "rgba(0, 0, 0, 0)",
+        "active": null
+      },
+      {
+        "id": "show-settings",
+        "box": [
+          1281.88330078125,
+          18,
+          102.11666870117188,
+          47.399993896484375
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(237, 227, 213)",
+        "marker": "rgba(0, 0, 0, 0)",
+        "active": null
+      }
+    ],
+    "wide": false
+  },
+  "parchment": {
+    "viewport": [
+      1440,
+      960
+    ],
+    "scale": 1,
+    "brand": [
+      56,
+      19.699996948242188
+    ],
+    "nav": [
+      {
+        "id": "show-home",
+        "box": [
+          840.5166625976562,
+          18,
+          86.58334350585938,
+          47.399993896484375
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(52, 45, 36)",
+        "marker": "rgba(0, 0, 0, 0)",
+        "active": null
+      },
+      {
+        "id": "show-sites",
+        "box": [
+          955.0999755859375,
+          18,
+          74.81666564941406,
+          47.399993896484375
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(116, 64, 46)",
+        "marker": "rgb(116, 64, 46)",
+        "active": "page"
+      },
+      {
+        "id": "show-access",
+        "box": [
+          1057.9166259765625,
+          18,
+          195.96665954589844,
+          47.399993896484375
+        ],
+        "hover": true,
+        "fill": "rgb(233, 218, 187)",
+        "ink": "rgb(52, 45, 36)",
+        "marker": "rgba(0, 0, 0, 0)",
+        "active": null
+      },
+      {
+        "id": "show-settings",
+        "box": [
+          1281.88330078125,
+          18,
+          102.11666870117188,
+          47.399993896484375
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(52, 45, 36)",
+        "marker": "rgba(0, 0, 0, 0)",
+        "active": null
+      }
+    ],
+    "wide": false
+  },
+  "parchment-2560": {
+    "viewport": [
+      2560,
+      1440
+    ],
+    "scale": 1,
+    "brand": [
+      543,
+      19.699996948242188
+    ],
+    "nav": [
+      {
+        "id": "show-home",
+        "box": [
+          1473.5166015625,
+          18,
+          86.58334350585938,
+          47.399993896484375
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(52, 45, 36)",
+        "marker": "rgba(0, 0, 0, 0)",
+        "active": null
+      },
+      {
+        "id": "show-sites",
+        "box": [
+          1588.0999755859375,
+          18,
+          74.81666564941406,
+          47.399993896484375
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(116, 64, 46)",
+        "marker": "rgb(116, 64, 46)",
+        "active": "page"
+      },
+      {
+        "id": "show-access",
+        "box": [
+          1690.9166259765625,
+          18,
+          195.96665954589844,
+          47.399993896484375
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(52, 45, 36)",
+        "marker": "rgba(0, 0, 0, 0)",
+        "active": null
+      },
+      {
+        "id": "show-settings",
+        "box": [
+          1914.88330078125,
+          18,
+          102.11666870117188,
+          47.399993896484375
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(52, 45, 36)",
+        "marker": "rgba(0, 0, 0, 0)",
+        "active": null
+      }
+    ],
+    "wide": false
+  },
+  "parchment-1024": {
+    "viewport": [
+      1024,
+      768
+    ],
+    "scale": 1,
+    "brand": [
+      32,
+      23.699996948242188
+    ],
+    "nav": [
+      {
+        "id": "show-home",
+        "box": [
+          448.51666259765625,
+          22,
+          86.58334350585938,
+          47.399993896484375
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(52, 45, 36)",
+        "marker": "rgba(0, 0, 0, 0)",
+        "active": null
+      },
+      {
+        "id": "show-sites",
+        "box": [
+          563.0999755859375,
+          22,
+          74.81666564941406,
+          47.399993896484375
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(116, 64, 46)",
+        "marker": "rgb(116, 64, 46)",
+        "active": "page"
+      },
+      {
+        "id": "show-access",
+        "box": [
+          665.9166870117188,
+          22,
+          195.96665954589844,
+          47.399993896484375
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(52, 45, 36)",
+        "marker": "rgba(0, 0, 0, 0)",
+        "active": null
+      },
+      {
+        "id": "show-settings",
+        "box": [
+          889.88330078125,
+          22,
+          102.11666870117188,
+          47.399993896484375
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(52, 45, 36)",
+        "marker": "rgba(0, 0, 0, 0)",
+        "active": null
+      }
+    ],
+    "wide": false
+  },
+  "parchment-540": {
+    "viewport": [
+      540,
+      800
+    ],
+    "scale": 1,
+    "brand": [
+      20,
+      16
+    ],
+    "nav": [
+      {
+        "id": "show-home",
+        "box": [
+          20,
+          60,
+          248,
+          40
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(52, 45, 36)",
+        "marker": "rgba(0, 0, 0, 0)",
+        "active": null
+      },
+      {
+        "id": "show-sites",
+        "box": [
+          272,
+          60,
+          248,
+          40
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(116, 64, 46)",
+        "marker": "rgb(116, 64, 46)",
+        "active": "page"
+      },
+      {
+        "id": "show-access",
+        "box": [
+          20,
+          104,
+          248,
+          40
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(52, 45, 36)",
+        "marker": "rgba(0, 0, 0, 0)",
+        "active": null
+      },
+      {
+        "id": "show-settings",
+        "box": [
+          272,
+          104,
+          248,
+          40
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(52, 45, 36)",
+        "marker": "rgba(0, 0, 0, 0)",
+        "active": null
+      }
+    ],
+    "wide": false
+  },
+  "parchment-1440": {
+    "viewport": [
+      1440,
+      960
+    ],
+    "scale": 1,
+    "brand": [
+      56,
+      19.699996948242188
+    ],
+    "nav": [
+      {
+        "id": "show-home",
+        "box": [
+          840.5166625976562,
+          18,
+          86.58334350585938,
+          47.399993896484375
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(52, 45, 36)",
+        "marker": "rgba(0, 0, 0, 0)",
+        "active": null
+      },
+      {
+        "id": "show-sites",
+        "box": [
+          955.0999755859375,
+          18,
+          74.81666564941406,
+          47.399993896484375
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(116, 64, 46)",
+        "marker": "rgb(116, 64, 46)",
+        "active": "page"
+      },
+      {
+        "id": "show-access",
+        "box": [
+          1057.9166259765625,
+          18,
+          195.96665954589844,
+          47.399993896484375
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(52, 45, 36)",
+        "marker": "rgba(0, 0, 0, 0)",
+        "active": null
+      },
+      {
+        "id": "show-settings",
+        "box": [
+          1281.88330078125,
+          18,
+          102.11666870117188,
+          47.399993896484375
+        ],
+        "hover": false,
+        "fill": "rgba(0, 0, 0, 0)",
+        "ink": "rgb(52, 45, 36)",
+        "marker": "rgba(0, 0, 0, 0)",
+        "active": null
+      }
+    ],
+    "wide": false
+  },
+  "six": {
+    "count": 6,
+    "visible": 211,
+    "total": 211,
+    "scroll": 0,
+    "color": "auto",
+    "width": "auto",
+    "hover": false,
+    "keyboard": false,
+    "boxes": [
+      173,
+      173,
+      173,
+      173,
+      173,
+      173
+    ]
+  },
+  "idle": {
+    "count": 9,
+    "visible": 211,
+    "total": 317,
+    "scroll": 0,
+    "color": "auto",
+    "width": "auto",
+    "hover": false,
+    "keyboard": false,
+    "boxes": [
+      173,
+      173,
+      173,
+      173,
+      173,
+      173,
+      173,
+      173,
+      173
+    ]
+  },
+  "pointer": {
+    "count": 9,
+    "visible": 211,
+    "total": 317,
+    "scroll": 0,
+    "color": "auto",
+    "width": "auto",
+    "hover": true,
+    "keyboard": false,
+    "boxes": [
+      173,
+      173,
+      173,
+      173,
+      173,
+      173,
+      173,
+      173,
+      173
+    ]
+  },
+  "leave": {
+    "count": 9,
+    "visible": 211,
+    "total": 317,
+    "scroll": 105.5999984741211,
+    "color": "auto",
+    "width": "auto",
+    "hover": false,
+    "keyboard": false,
+    "boxes": [
+      173,
+      173,
+      173,
+      173,
+      173,
+      173,
+      173,
+      173,
+      173
+    ]
+  },
+  "keyboard": {
+    "count": 9,
+    "visible": 211,
+    "total": 317,
+    "scroll": 105.5999984741211,
+    "color": "auto",
+    "width": "auto",
+    "hover": false,
+    "keyboard": true,
+    "boxes": [
+      173,
+      173,
+      173,
+      173,
+      173,
+      173,
+      173,
+      173,
+      173
+    ]
+  },
+  "firefox": "162.0",
+  "package": "d7b2a7bba5e34ed685e3-0.4.1.xpi",
+  "sha256": "c3814f8e0fa3b99ca42bcb036f21cdef3980c9c75c017ce115bb28ff44fe1009",
+  "temporary": false,
+  "unpacked": false,
+  "extension": {
+    "id": "atlas-development@atlas.invalid",
+    "version": "0.4.1"
+  }
+}

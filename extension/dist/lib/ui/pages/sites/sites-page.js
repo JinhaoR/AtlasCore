@@ -60,7 +60,9 @@ export function initializeSites(root, options) {
     });
     const directory = createSiteDirectory(root, options, workflow, view, actions, { openSite, display, render });
     const pending = createPendingChanges(element('directory-status'), openReview, editor.reveal, options.vault);
-    const review = createSiteReview(element('destination-draft-panel'), element('draft-problem'), options, workflow, editor, view, { showView, notice, focusPending: pending.focusReview });
+    const review = createSiteReview(element('destination-draft-panel'), element('draft-problem'), options, workflow, editor, view, {
+        showView, notice, focusPending: pending.focusReview, focusBrowse: () => element('add-site').focus(),
+    });
     element('add-site').addEventListener('click', () => editor.begin());
     function openSite(id) {
         if (disposed || !options.canEdit() || !workflow.snapshot())

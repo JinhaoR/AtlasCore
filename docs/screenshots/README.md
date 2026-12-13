@@ -2,6 +2,10 @@
 
 ## Firefox screenshots
 
+Start with [signed 0.4.1 and unsigned 0.4.3](../evidence/ui-conventions/README.md)
+for navigation, Parchment clearance, Oppenheimer pins, [editor recovery](../evidence/ui-conventions/workflow.md)
+and [menus](../evidence/ui-conventions/menus.md).
+
 See [Sites and Access before and after](../evidence/ui-clarity/README.md)
 for all three themes at desktop and 701 × 458. The [earlier UI comparisons](../evidence/ui-overhaul/README.md)
 cover directory actions, navigation, empty states and narrow dialogs. The images

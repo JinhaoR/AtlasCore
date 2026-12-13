@@ -40,13 +40,14 @@ product questions, and never request renewed approval for an already approved ru
 
 ## Firefox UI changes
 
-1. Locate the owner in the [UI map](docs/ui-map.md) and [architecture](docs/ui-architecture.md).
-   Reuse a [control and variant](docs/ui-design.md). Follow the [editing guide](docs/ui-editing.md).
-2. Inspect the affected screen and theme in Firefox. Preserve both compass themes'
+1. Find the owner and consumers in the [UI map](docs/ui-map.md) and [architecture](docs/ui-architecture.md).
+   Follow the [editing guide](docs/ui-editing.md). Reuse a [control and variant](docs/ui-design.md)
+   or explain the exception.
+2. Verify the affected workflow and theme in Firefox. Preserve both compass themes'
    art, colors, keyboard labels, pin targets, steady faces, focus and reduced motion.
    Keep Home usable at desktop zoom and scrollable on short or narrow windows.
    Compare native geometry and animation timing before performance claims.
-3. Update the map when code moves. Update the guide and [production preview](extension/preview/README.md)
+3. Update the map when ownership changes. Update the guide and [production preview](extension/preview/README.md)
    for new patterns. [Theme artwork](themes/README.md) lives outside the UI package.
 
 From the root, build once with `npm --prefix extension run build`, then use

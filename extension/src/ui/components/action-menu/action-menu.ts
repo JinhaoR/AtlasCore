@@ -1,49 +1,48 @@
 import { setAttribute } from '../../dom.js';
+import { anchoredPopover } from './anchored-popover.js';
 
 /** One native light-dismiss popover for directory rows, tiles and search suggestions. */
-export function directoryActions(panel: HTMLElement) {
-  let trigger: HTMLButtonElement | null = null;
+export function directoryActions(panel: HTMLElement, fallback?: () => HTMLElement | null) {
+  const popover = anchoredPopover(panel, fallback);
   const actions = () => [...panel.querySelectorAll<HTMLButtonElement>('button:not([hidden]):not(:disabled)')];
-  function close(restore = false): void {
-    if (panel.matches(':popover-open')) panel.hidePopover();
-    if (restore && trigger?.isConnected) trigger.focus({ preventScroll: true });
-  }
   panel.addEventListener('keydown', event => {
-    if (event.key === 'Escape' || event.key === 'Tab') {
-      if (event.key === 'Escape') event.preventDefault();
-      close(true);
-    } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+    if (!event.altKey && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
       event.preventDefault();
       const items = actions(), index = items.indexOf(document.activeElement as HTMLButtonElement);
+      if (!items.length) return;
       const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
         : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
       items[next]?.focus();
     }
   });
   // Restore focus before an action opens a dialog or a second native picker.
-  panel.addEventListener('click', event => { if ((event.target as HTMLElement).closest('button')) close(true); }, true);
+  panel.addEventListener('click', event => { if ((event.target as Element).closest('button:enabled')) popover.close(true); }, true);
   function item(primary: HTMLButtonElement, label: string, prepare: (source: HTMLButtonElement) => void): HTMLElement {
     const wrapper = document.createElement('div'), more = document.createElement('button');
     wrapper.className = 'directory-item';
-    more.type = 'button'; more.className = 'directory-more secondary size-small'; more.textContent = '⋯';
+    more.type = 'button'; more.className = 'directory-more size-small'; more.textContent = '⋯';
     more.setAttribute('aria-label', 'Actions for ' + label);
     more.setAttribute('aria-haspopup', 'menu');
     more.setAttribute('aria-controls', panel.id);
     more.setAttribute('aria-expanded', 'false');
     primary.setAttribute('aria-keyshortcuts', [primary.getAttribute('aria-keyshortcuts'), 'Shift+F10'].filter(Boolean).join(' '));
-    function open(source: HTMLButtonElement): void {
-      close();
-      trigger = source;
+    function open(source: HTMLButtonElement, pointer?: MouseEvent): void {
+      popover.close();
       prepare(source);
-      panel.showPopover({ source });
-      const rect = source.getBoundingClientRect(), box = panel.getBoundingClientRect();
-      panel.style.left = Math.max(0, Math.min(window.innerWidth - box.width, rect.right - box.width)) + 'px';
-      panel.style.top = Math.max(0, Math.min(window.innerHeight - box.height, rect.bottom)) + 'px';
-      (actions()[0] ?? panel).focus({ preventScroll: true });
+      setAttribute(panel, 'aria-label', more.getAttribute('aria-label'));
+      popover.open(source, actions()[0] ?? panel, more, pointer);
     }
-    more.addEventListener('click', () => open(more));
+    // Let Firefox recognize a trigger click before native light dismissal.
+    // One handler still owns preparation and switching between rows.
+    more.popoverTargetElement = panel;
+    more.addEventListener('click', event => {
+      event.preventDefault();
+      if (more.getAttribute('aria-expanded') === 'true') popover.close(true);
+      else open(more);
+    });
     wrapper.addEventListener('contextmenu', event => {
-      event.preventDefault(); open(more.contains(event.target as Node) ? more : primary);
+      event.preventDefault();
+      open(more.contains(event.target as Node) ? more : primary, event.button === 2 ? event : undefined);
     });
     wrapper.addEventListener('keydown', event => {
       if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') {
@@ -53,12 +52,5 @@ export function directoryActions(panel: HTMLElement) {
     wrapper.append(primary, more);
     return wrapper;
   }
-  // toggle events can coalesce when switching directly between items.
-  let expanded: Element | null = null;
-  panel.addEventListener('toggle', () => {
-    if (expanded) setAttribute(expanded, 'aria-expanded', 'false');
-    expanded = panel.matches(':popover-open') ? trigger?.parentElement?.querySelector('.directory-more') ?? null : null;
-    if (expanded) setAttribute(expanded, 'aria-expanded', 'true');
-  });
-  return { item, close };
+  return { item, close: popover.close };
 }

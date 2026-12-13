@@ -4,7 +4,43 @@ This is the single release-history file. Feature contracts describe the current
 rules; these notes explain how we got here. Core's package version remains 0.1.0.
 The Firefox identity is always `atlas-development@atlas.invalid`.
 
-## 0.4.0 — signing candidate
+## 0.4.3 — signing candidate
+
+- Navigation changes text color on hover. The line stays under the current page.
+  Parchment gives the Atlas mark and keyboard ring space below its frame.
+  Oppenheimer hides the idle pin scrollbar until pointer or keyboard interaction.
+- A failed discard keeps the site edit or batch available. Review locks
+  before verification. Discarding a whole batch opens on Cancel.
+- Site and shortcut errors identify the field to correct. Saving protects
+  the dialog against repeated activation and unintended dismissal.
+- The category picker and theme selector show saved choices through failure.
+  Row menus close when their anchor goes away and work inside a dialog.
+- Ordinary commands use a neutral surface. The action that commits a decision
+  has explicit emphasis. Compact actions, hover and keyboard focus remain distinct.
+- Extension identity, permissions, policy, storage formats and waits are unchanged.
+
+[Workflow checks and package evidence](evidence/ui-conventions/README.md)
+
+## 0.4.2 — withheld
+
+This unsigned candidate cleared the Parchment frame but moved Settings headings
+and compass pins when switching themes. Keep the artifacts for comparison.
+0.4.3 reserves clearance in the shared header to preserve geometry.
+
+## 0.4.1
+
+- Sites brings search, sorting and pending edits closer to the directory.
+  Categories and All sites share a view selector. Keyboard focus follows
+  category browsing, search results and editing.
+- Greylist and Journeys show the wait, confirmation window and expiry
+  separately from the actions. Phase changes update a live status message.
+- Shared controls have consistent hover, press and focus feedback across
+  all three themes. Narrow dialogs and long labels wrap more reliably.
+- The extension ID, permissions and access rules are unchanged.
+
+[Release checks](evidence/ui-clarity/release-0.4.1.json)
+
+## 0.4.0
 
 - Packages the Oppenheimer release described under 0.3.6 with a new Firefox
   version number. The same extension ID preserves the upgrade path.

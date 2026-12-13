@@ -12,5 +12,3 @@
   padding-inline-end: var(--space-3);
   border-inline-end: var(--border-width) solid var(--border);
 }
-
-.directory-status .text-button { font-size: var(--text-control); font-weight: 600; }

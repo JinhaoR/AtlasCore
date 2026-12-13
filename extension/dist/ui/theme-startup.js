@@ -48,9 +48,9 @@
   var themeText = {
     unavailable: "Appearance could not be loaded. Celestial is shown.",
     readFailed: "Appearance could not be refreshed. The last verified theme is still shown.",
-    failed: "Appearance was not saved. Your selection is kept; retry to apply it.",
-    uncertain: "Appearance save could not be verified. Your selection is kept; retry to apply it.",
-    otherWindow: "Another window changed the saved appearance. Your unsaved choice is kept; retry to use it."
+    failed: "Appearance was not saved. The previous theme is still active.",
+    uncertain: "Appearance save could not be verified. The previous theme is still active.",
+    otherWindow: "Another window changed the saved appearance. You can retry your unsaved choice."
   };
 
   // src/ui/theme/theme.ts
@@ -82,11 +82,14 @@
     }
     function controls() {
       const select = doc.getElementById("atlas-theme");
-      if (select && select.value !== (draft ?? saved)) select.value = draft ?? saved;
+      if (select && select.value !== saved) select.value = saved;
       const status = doc.getElementById("theme-save-status");
       if (status) renderInlineFeedback(status, message, tone);
       const retry = doc.getElementById("theme-retry");
-      if (retry) retry.hidden = draft === null;
+      if (retry) {
+        retry.hidden = draft === null;
+        if (draft) retry.textContent = "Retry saving " + draft[0].toUpperCase() + draft.slice(1);
+      }
     }
     function save() {
       if (draft === null) return;

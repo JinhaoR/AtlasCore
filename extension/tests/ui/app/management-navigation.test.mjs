@@ -41,13 +41,14 @@ test('Pin to Home is an acknowledged presentation save; failure keeps the previo
 test('discard feedback waits for acknowledgement and opening details retains save failures', async t => {
   const f=await sitesFixture(t);f.edit();f.el('site-name').value='Unsaved draft';f.el('site-name').fire('input');await f.flush();f.sites.render(true);
   const saved=structuredClone((await f.raw.load()).value);
-  f.draftMode('FAILED');f.el('discard-destination-draft').click();await f.flush();f.sites.render(true);
+  f.draftMode('FAILED');f.el('discard-destination-draft').click();f.el('confirm-discard-draft').click();await f.flush();f.sites.render(true);
   assert.deepEqual((await f.raw.load()).value,saved);
+  assert.deepEqual(f.sites.session().value,saved);
   assert.equal(f.el('site-save-feedback').dataset.tone,'uncertain');
   assert.doesNotMatch(f.el('site-save-feedback').textContent,/^Draft discarded/);
   f.el('sites-list').children[0].children[1].click(); f.el('site-info-action').click();assert.equal(f.el('site-save-feedback').hidden,false);
   f.draftMode('OK');f.el('retry-destination-draft').click();await f.flush();f.sites.render(true);
-  assert.equal((await f.raw.load()).value.draft,null);
+  assert.deepEqual((await f.raw.load()).value,saved,'Retry saves the retained work without replaying Discard');
   assert.notEqual(f.el('site-save-feedback').dataset.tone,'uncertain');
   f.el('sites-list').children[0].children[1].click(); f.el('site-info-action').click();assert.equal(f.el('site-save-feedback').hidden,true);
 });

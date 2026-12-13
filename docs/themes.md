@@ -91,8 +91,8 @@ On read, the retired light-test choice maps to Parchment and the retired default
 maps to Celestial. Reading a legacy choice never writes to the profile. For theme selection, only
 `atlas-theme-v1` in extension-origin `localStorage` is written. The existing
 `savePresentation` helper acknowledges writes or reconciles a thrown write.
-Failed/uncertain saves retain the requested selection, keep the last acknowledged
-appearance active and show a retry. A native `storage` event rereads the latest
+On a failed or uncertain save, the selector and page keep the last verified
+theme. The retry button names the unsaved choice. A native `storage` event rereads the latest
 saved scalar across open control pages/popups. Last acknowledged write wins;
 unsaved local selection is retained and explicitly retryable after another window
 changes the saved value. Unrelated records and authority are never written.

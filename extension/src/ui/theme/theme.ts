@@ -33,11 +33,14 @@ export function initializeTheme(doc: Document, win: Window, storage = () => win.
   }
   function controls() {
     const select = doc.getElementById('atlas-theme') as HTMLSelectElement | null;
-    if (select && select.value !== (draft ?? saved)) select.value = draft ?? saved;
+    if (select && select.value !== saved) select.value = saved;
     const status = doc.getElementById('theme-save-status');
     if (status) renderInlineFeedback(status, message, tone);
     const retry = doc.getElementById('theme-retry');
-    if (retry) retry.hidden = draft === null;
+    if (retry) {
+      retry.hidden = draft === null;
+      if (draft) retry.textContent = 'Retry saving ' + draft[0]!.toUpperCase() + draft.slice(1);
+    }
   }
   function save() {
     if (draft === null) return;

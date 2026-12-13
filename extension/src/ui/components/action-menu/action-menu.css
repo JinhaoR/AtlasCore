@@ -20,7 +20,7 @@
   font: 600 1.125rem/1 var(--font-body);
 }
 
-.directory-item .directory-more:is(:hover:enabled, :focus-visible, [aria-expanded="true"]) {
+.directory-item .directory-more:where(:hover:enabled, :focus-visible) {
   color: var(--accent);
   background: var(--hover);
 }
@@ -37,8 +37,8 @@
   padding: var(--space-1);
   box-sizing: border-box;
   width: max-content;
-  max-width: 100vw;
-  max-height: 100dvh;
+  max-width: min(30rem, calc(100vw - var(--space-4)));
+  max-height: calc(100dvh - var(--space-4));
   overflow: auto;
   background: var(--surface);
   border: var(--border-width) solid color-mix(in srgb, var(--border) 75%, var(--surface));
@@ -62,11 +62,17 @@
   padding-block-start: var(--space-2);
   border-block-start: var(--border-width) solid var(--border);
   border-radius: 0;
-  color: var(--error);
+  color: var(--cancel-ink);
 }
 
 .directory-actions button:is(:hover:enabled, :focus-visible) { background: var(--hover); }
-.directory-actions button:enabled:active, .directory-item .directory-more[aria-expanded="true"] { background: var(--selected); }
+.directory-actions button:enabled:active { background: var(--selected); }
+.directory-item .directory-more[aria-expanded="true"] {
+  color: var(--accent);
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
 .directory-actions button.destructive:hover:enabled { background: var(--cancel-surface); }
+.directory-actions button.destructive:active:enabled { background: var(--cancel-hover); }
 
 .directory-actions button:focus-visible { outline-offset: -2px; }

@@ -1,10 +1,10 @@
 # Firefox release procedure
 
-The current signing candidate is **0.4.0**. Its unsigned extension, reviewer
-source and integrity receipt are in `extension/release/0.4.0/`. Earlier releases
-keep their own archives, receipts and signatures. Use the retained signed 0.3.5
-and 0.2.8 packages for isolated upgrade, restart and rollback checks.
-See [version history](version-history.md) for what changed.
+The current signing candidate is **0.4.3**. Its unsigned extension, reviewer
+source and integrity receipt are in `extension/release/0.4.3/`. Earlier releases
+keep their own archives, receipts and signatures. Use the retained signed 0.4.1, 0.4.0,
+0.3.5 and 0.2.8 packages for isolated upgrade, restart and rollback checks.
+Do not sign the withheld 0.4.2 build. See [version history](version-history.md) for what changed.
 
 ## Release contract
 
@@ -37,7 +37,7 @@ authority. See the migration instructions below.
 
 ## Build and validate
 
-Install Node.js 24 (tested: 24.12.0, npm 11.6.4). From the repository root:
+Install Node.js 24 (tested with 24.19.0 and npm 11.17.0). From the repository root:
 
 ```sh
 npm --prefix packages/core ci

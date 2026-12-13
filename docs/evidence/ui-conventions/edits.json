@@ -1,0 +1,91 @@
+{
+  "sha256": {
+    "foundation.css": "760ff62583c0eef988e9f2ac94e7568e3a6673334dee791bf5ab642fa1c0ab38",
+    "style.css": "05399cc085234177a64b3d309d36196b6d821d607e5803de70d7aeb20e2fed27",
+    "foundation.css.map": "e5d1ba11bf7a8c11ff28f077c27352b2e259cdaa8f7b317fa4797cd6a644e271",
+    "style.css.map": "55caf088e4c07940dd64a3220c04d0987e570baa22b36c3438617064a9aeadcd"
+  },
+  "build": "0.4.3",
+  "baseline": {
+    "theme": "celestial",
+    "viewport": [
+      1280,
+      1015
+    ],
+    "add": "rgb(16, 39, 53)",
+    "toolbarMargin": "12px",
+    "navigation": "rgba(0, 0, 0, 0)",
+    "directoryGap": "8px",
+    "close": "rgb(16, 39, 53)",
+    "primary": "rgb(215, 186, 126)",
+    "primaryDisabled": false
+  },
+  "shared": {
+    "theme": "celestial",
+    "viewport": [
+      1280,
+      1015
+    ],
+    "add": "rgb(25, 42, 56)",
+    "toolbarMargin": "12px",
+    "navigation": "rgba(0, 0, 0, 0)",
+    "directoryGap": "8px",
+    "close": "rgb(25, 42, 56)",
+    "primary": "rgb(215, 186, 126)",
+    "primaryDisabled": false
+  },
+  "local": {
+    "theme": "celestial",
+    "viewport": [
+      1280,
+      1015
+    ],
+    "add": "rgb(16, 39, 53)",
+    "toolbarMargin": "24px",
+    "navigation": "rgba(0, 0, 0, 0)",
+    "directoryGap": "8px",
+    "close": "rgb(16, 39, 53)",
+    "primary": "rgb(215, 186, 126)",
+    "primaryDisabled": false
+  },
+  "restored": {
+    "theme": "celestial",
+    "viewport": [
+      1280,
+      1015
+    ],
+    "add": "rgb(16, 39, 53)",
+    "toolbarMargin": "12px",
+    "navigation": "rgba(0, 0, 0, 0)",
+    "directoryGap": "8px",
+    "close": "rgb(16, 39, 53)",
+    "primary": "rgb(215, 186, 126)",
+    "primaryDisabled": false
+  },
+  "inspector": [
+    {
+      "selector": ".sites-toolbar",
+      "rule": ".sites-toolbar",
+      "label": "site-directory.css:10",
+      "path": "/extension/src/ui/pages/sites/site-directory.css",
+      "generated": "/ui/style.css:880",
+      "editor": {
+        "path": "/extension/src/ui/pages/sites/site-directory.css",
+        "line": 10,
+        "sourceLine": ".sites-toolbar {"
+      }
+    },
+    {
+      "selector": "#add-site",
+      "rule": ":where(button)",
+      "label": "controls.css:19",
+      "path": "/extension/src/ui/components/controls.css",
+      "generated": "/ui/foundation.css:253",
+      "editor": {
+        "path": "/extension/src/ui/components/controls.css",
+        "line": 19,
+        "sourceLine": ":where(button) {"
+      }
+    }
+  ]
+}

@@ -167,7 +167,7 @@ def run_destination_polish(client, ui_handle, ui_url, port, wait_for, hits, arti
     client.script('document.getElementById("site-form").requestSubmit();')
     wait_for(lambda: client.script('return document.getElementById("destination-draft-conflicts").textContent.includes("also belongs");'), 'conflicting hostname shown')
     assert proposal() is None
-    client.script('document.querySelector("#destination-draft-items .text-button").click();')
+    client.script('document.querySelector("#destination-draft-items [data-draft-action=REMOVE]").click();')
     wait_for(lambda: len(workspace()['draft']['changes'])==0, 'conflicting item removed from draft')
     input_value('sites-search', 'WolframAlpha')
     wait_for(lambda: client.script('return document.querySelectorAll(".site-row").length===1;'), 'Sites name search')

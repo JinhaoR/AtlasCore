@@ -58,7 +58,12 @@ def verify(c,h,shot):
     shot('draft-review')
     click('#continue-destination-editing');time.sleep(.3)
     if js('return document.querySelector("#sites-editor").open;'):key('\ue00c')
-    js('window.confirm=()=>true;');click('#discard-destination-draft');time.sleep(.5)
+    click('#review-destination-draft')
+    wait('return document.querySelector("#sites-section").dataset.view==="review";','review before discard')
+    click('#discard-destination-draft')
+    wait('return document.activeElement.id==="keep-destination-draft";','discard opens on Cancel')
+    click('#confirm-discard-draft')
+    wait('return !document.querySelector("#discard-draft-dialog").open && document.querySelector("#sites-section").dataset.view==="browse";','acknowledged discard')
 
     fill('#sites-search','');click('#sites-categories-back')
     c.call('WebDriver:Refresh');wait('return document.querySelectorAll("#sites-categories .category-shortcut").length>4;','reload')

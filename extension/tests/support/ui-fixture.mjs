@@ -13,6 +13,7 @@ export class Node {
   set textContent(value) { this.replaceChildren(); this.ownText = String(value); }
   parentElement = null;
   setAttribute(key, value) { this.attrs[key] = value; }
+  removeAttribute(key) { delete this.attrs[key]; }
   getAttribute(key) { return this.attrs[key] ?? null; }
   closest() { return null; }
   addEventListener(type, listener) { (this.listeners[type] ??= []).push(listener); }
@@ -32,6 +33,8 @@ export class Node {
   }
   querySelectorAll(selector) { return selector === '.site-row' ? this.children.map(row => row.children[0]) : []; }
   matches(selector) { return selector === ':popover-open' && !!this.popoverOpen; }
+  showModal() { this.open = true; }
+  close() { this.open = false; }
   showPopover() { this.popoverOpen = true; }
   hidePopover() { this.popoverOpen = false; }
   style = {};

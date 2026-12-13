@@ -14,9 +14,9 @@ discards the entire in-memory session.
 
 | Try | What to check |
 | --- | --- |
-| Controls | Tab through actions. Press Space to see the button selector. Switch the notice between failure, uncertainty and loading. |
+| Controls | Compare ordinary Cancel, primary Save pages, quiet Edit and destructive Clear log. Compare the normal and compact sizes. Tab and press Space to see the selector. Switch the notice between failure, uncertainty and loading. |
 | Access | Compare the four countdowns. Advance one second or jump to the next deadline, then explicitly allow, cancel or end access. Toggle **Show busy actions**. Choose **Fail the next save**, try an action and **Recover saved state**. Recovery ends the interrupted Journey and leaves the failed action unapplied. |
-| Sites and dialogs | Press Shift+F10 on a site, move with arrows and press Escape. Try an empty website in Add site. Enable **Simulate a failed draft save**, type a website and check the warning inside the dialog. Close it, clear the checkbox, retry and resume the edit. |
+| Sites and dialogs | Press Shift+F10 on a site, move with arrows and press Escape. Try an empty website in Add site. Enable **Simulate a failed draft save**, type a website and check the warning inside the dialog. Close it, clear the checkbox, retry and resume the edit. Try discarding after a save failure. The failed edit stays available. |
 | Waiting times | Enter zero, then a valid duration. Change theme and width with the field edited. Submit the proposed change to see the comparison. |
 | Vault | Preview a timing change or send a site batch. Advance to ready, then confirm or advance to expiry. |
 

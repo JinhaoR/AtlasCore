@@ -1,16 +1,16 @@
   <dialog id="bookmark-editor" class="dialog-large" hidden aria-labelledby="bookmark-editor-title">
     <div class="bookmark-editor-body">
       <h2 id="bookmark-editor-title" tabindex="-1">{{editPinsAndPages}}</h2>
-      <label>{{site}}<select id="bookmark-parent"></select></label>
+      <label>{{site}}<select id="bookmark-parent" aria-describedby="bookmark-parent-note"></select></label>
       <div class="actions">
-        <button id="pin-bookmark-parent" type="button" class="text-button">{{pinSite}}</button>
+        <button id="pin-bookmark-parent" type="button" class="text-button size-small">{{pinSite}}</button>
         <span class="note">{{pinChangesSaveSeparately}}</span>
       </div>
       <label>{{shortcutName}}<input id="bookmark-label" maxlength="100" aria-describedby="bookmark-label-status"></label>
       <div class="actions">
-        <button type="button" id="save-bookmark-label" class="secondary size-small">{{saveShortcutName}}</button>
-        <button type="button" id="pin-up" class="text-button">{{movePinEarlier}}</button>
-        <button type="button" id="pin-down" class="text-button">{{movePinLater}}</button>
+        <button type="button" id="save-bookmark-label" class="size-small">{{saveShortcutName}}</button>
+        <button type="button" id="pin-up" class="text-button size-small">{{movePinEarlier}}</button>
+        <button type="button" id="pin-down" class="text-button size-small">{{movePinLater}}</button>
       </div>
       <p id="bookmark-label-status" class="note inline-feedback" role="status"></p>
       <p id="bookmark-parent-note" class="note"></p>
@@ -18,20 +18,22 @@
         <summary>{{openNormalServiceEntryPoints}}</summary>
         <div id="bookmark-service-pages" class="actions"></div>
       </details>
+      <p class="field-help" id="bookmark-page-help">Use a full HTTP or HTTPS address without sign-in details.</p>
       <ol id="bookmark-pages"></ol>
+      <p class="field-help feedback" id="bookmark-page-error" role="alert" hidden></p>
       <p id="bookmark-empty" class="empty-state" hidden>{{noSavedPagesSavingRestoresThis}}</p>
-      <button id="add-bookmark-page" type="button" class="secondary size-small">{{addPage}}</button>
+      <button id="add-bookmark-page" type="button" class="size-small">{{addPage}}</button>
       <p id="bookmark-status" class="note inline-feedback" role="status"></p>
-      <button id="review-bookmark-conflict" type="button" class="secondary size-small" hidden>{{reviewNewerSavedVersion}}</button>
+      <button id="review-bookmark-conflict" type="button" class="size-small" hidden>{{reviewNewerSavedVersion}}</button>
       <section id="bookmark-conflict-review" hidden>
         <h3>{{newerSavedPages}}</h3>
         <pre id="bookmark-latest"></pre>
         <p class="note">{{yourEditablePagesAboveWillReplace}}</p>
-        <button id="save-reviewed-bookmarks" type="button" class="secondary">{{saveMyPagesOverThisReviewed}}</button>
+        <button id="save-reviewed-bookmarks" type="button" class="destructive">{{saveMyPagesOverThisReviewed}}</button>
       </section>
     </div>
     <div class="actions dialog-actions bookmark-editor-actions">
-      <button id="save-bookmarks" type="button">{{savePages}}</button>
-      <button id="cancel-bookmarks" type="button" class="secondary">{{cancel}}</button>
+      <button id="save-bookmarks" type="button" class="primary">{{savePages}}</button>
+      <button id="cancel-bookmarks" type="button">{{cancel}}</button>
     </div>
   </dialog>

@@ -51,20 +51,27 @@ export function createSiteWorkflow(options: SitesOptions, view: WorkflowView) {
   const activeReceipt = () => session?.value.receipt && !['DONE', 'KEPT', 'RESOLVED'].includes(session.value.receipt.phase) ? session.value.receipt : null;
   async function submit(): Promise<void> {
     if (submitting || !session?.loaded) return;
-    await session.idle(); const state = await verifiedSnapshot(), draft = session.value.draft; preferences = readPreferences();
-    if (submitting) return;
-    if (!state) { notice('Atlas couldn’t check your saved sites. Recover your rules in Troubleshooting, then review your edits again.', 'error'); return; }
-    if (!options.canEdit() || !preferencesAvailable || !view.reviewOpen() || !draft || draft.editor || !draft.changes.length || session.unsaved || session.failure || session.conflict || activeReceipt()) {
-      notice('Finish saving your edits and resolve any conflicting changes before continuing.', 'error'); return;
-    }
-    const assessment = validateDraftCandidate(draft, baseline(state), state);
-    if (!assessment.candidatePolicy || assessment.stale.length || assessment.conflicts.length) { notice('Review the changes that differ from your saved sites.', 'error'); return; }
-    const removal = isWhitelistRemoval(state.policy, assessment.candidatePolicy);
-    if (assessment.policyChanged && !removal && state.vaultState.pendingProposal || preferences.pending) { notice('Finish the waiting change or retry saving its details first.'); return; }
+    // Lock the reviewed batch before any asynchronous check, including the first read.
+    const draft = session.value.draft;
     submitting = true; options.changed();
-    const receipt: DestinationReceipt = { kind: removal ? 'REMOVAL' : assessment.policyChanged ? 'POLICY' : 'DISPLAY', draft: structuredClone(draft), candidatePolicy: assessment.candidatePolicy,
-      expectedProposalId: state.vaultState.nextProposalId, proposalId: null, baseConfigurationRevision: state.configurationRevision, phase: 'PREPARED', owner: null };
     try {
+      await session.idle();
+      const state = await verifiedSnapshot();
+      if (disposed) return;
+      if (session.value.draft !== draft) {
+        notice('Your edits changed. Review them again before continuing.', 'error'); return;
+      }
+      preferences = readPreferences();
+      if (!state) { notice('Atlas couldn’t check your saved sites. Recover your rules in Troubleshooting, then review your edits again.', 'error'); return; }
+      if (!options.canEdit() || !preferencesAvailable || !view.reviewOpen() || !draft || draft.editor || !draft.changes.length || session.unsaved || session.failure || session.conflict || activeReceipt()) {
+        notice('Finish saving your edits and resolve any conflicting changes before continuing.', 'error'); return;
+      }
+      const assessment = validateDraftCandidate(draft, baseline(state), state);
+      if (!assessment.candidatePolicy || assessment.stale.length || assessment.conflicts.length) { notice('Review the changes that differ from your saved sites.', 'error'); return; }
+      const removal = isWhitelistRemoval(state.policy, assessment.candidatePolicy);
+      if (assessment.policyChanged && !removal && state.vaultState.pendingProposal || preferences.pending) { notice('Finish the waiting change or retry saving its details first.'); return; }
+      const receipt: DestinationReceipt = { kind: removal ? 'REMOVAL' : assessment.policyChanged ? 'POLICY' : 'DISPLAY', draft: structuredClone(draft), candidatePolicy: assessment.candidatePolicy,
+        expectedProposalId: state.vaultState.nextProposalId, proposalId: null, baseConfigurationRevision: state.configurationRevision, phase: 'PREPARED', owner: null };
       if (!await session.set({ ...session.value, receipt })) { notice('Atlas couldn’t save your edits. Retry saving before continuing.', 'error'); return; }
       const latest = await verifiedSnapshot(); preferences = readPreferences();
       if (!latest || !preferencesAvailable || assessDraft(draft, baseline(latest)).stale.length) {

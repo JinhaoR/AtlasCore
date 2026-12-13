@@ -93,7 +93,17 @@ dialog {
 }
 dialog::backdrop { background: var(--backdrop); }
 dialog h2 { margin: 0 0 var(--space-3); font: var(--weight-heading) var(--heading-2)/1.2 var(--font-title); }
-.dialog-actions { justify-content: flex-end; border-top: 1px solid var(--border); padding-top: var(--space-4); }
+/* Let visible peers share each line and wrap before labels get squeezed.
+   A single action keeps its intrinsic width. Hidden actions take no slot. */
+.dialog-actions {
+  align-items: stretch;
+  justify-content: flex-end;
+  border-top: var(--border-width) solid var(--border);
+  padding-top: var(--space-4);
+}
+.dialog-actions:has(> button:not([hidden]) ~ button:not([hidden])) > button {
+  flex: 1 1 9rem;
+}
 @media (max-width: 600px) { dialog { --dialog-padding: var(--space-4); } }
 
 .workflow-footer {

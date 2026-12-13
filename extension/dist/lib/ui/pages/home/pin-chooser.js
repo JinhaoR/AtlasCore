@@ -55,7 +55,7 @@ export function initializePinChooser(chooser, options) {
             reconcileChildren(list, defaults.map(page => {
                 const button = document.createElement('button');
                 button.type = 'button';
-                button.className = 'text-button';
+                button.className = 'text-button size-small';
                 button.textContent = page.label;
                 button.addEventListener('click', () => options.open(page.url));
                 return button;

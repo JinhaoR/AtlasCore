@@ -1,0 +1,146 @@
+[
+  {
+    "firefox": "162.0",
+    "package": "d7b2a7bba5e34ed685e3-0.4.1.xpi",
+    "sha256": "c3814f8e0fa3b99ca42bcb036f21cdef3980c9c75c017ce115bb28ff44fe1009",
+    "temporary": false,
+    "unpacked": false,
+    "extension": {
+      "id": "atlas-development@atlas.invalid",
+      "version": "0.4.1"
+    },
+    "checks": {
+      "viewport": [
+        1280,
+        915,
+        "oppenheimer"
+      ],
+      "describedByError": [
+        "site-hostname",
+        "site-name",
+        "site-category",
+        "site-extra"
+      ],
+      "blockedDuringFailure": false,
+      "failedDiscard": {
+        "open": false,
+        "canResume": false,
+        "retry": true,
+        "text": "retry.example",
+        "feedback": "Your entered values remain in this page. Keep it open and retry saving before submitting or closing."
+      },
+      "resumableAfterRetry": false,
+      "pendingStage": {
+        "hover": false,
+        "active": false,
+        "disabled": true,
+        "focus": false,
+        "outline": "none",
+        "ring": "3px",
+        "ink": "rgb(27, 24, 23)",
+        "fill": "rgb(226, 189, 144)",
+        "edge": "rgb(226, 189, 144)",
+        "width": "1px",
+        "opacity": "0.6",
+        "busy": null,
+        "cursor": "default",
+        "line": "none"
+      },
+      "stageWrites": 1,
+      "policy": {
+        "waitMs": 30000,
+        "changes": 1
+      },
+      "narrow": {
+        "viewport": [
+          360,
+          458
+        ],
+        "overflow": 0,
+        "visible": true,
+        "reachable": true
+      },
+      "failedRemoval": {
+        "pending": false,
+        "focus": "",
+        "retained": false
+      },
+      "shortcutError": {
+        "focused": "save-bookmarks",
+        "field": false,
+        "message": "Give every page a name and a supported full HTTP(S) URL without embedded credentials. Maximum 100 pages per site."
+      }
+    }
+  },
+  {
+    "firefox": "162.0",
+    "package": "atlas-0.4.3-unsigned.zip",
+    "sha256": "c16f8e7239577982d016b2231ffd8a94134d18c08d0a648a2ef1cc2a001e07f3",
+    "temporary": true,
+    "unpacked": false,
+    "extension": {
+      "id": "atlas-development@atlas.invalid",
+      "version": "0.4.3"
+    },
+    "checks": {
+      "viewport": [
+        1280,
+        915,
+        "oppenheimer"
+      ],
+      "describedByError": [
+        "site-hostname"
+      ],
+      "blockedDuringFailure": true,
+      "failedDiscard": {
+        "open": true,
+        "canResume": false,
+        "retry": true,
+        "text": "retry.example",
+        "feedback": "Your entered values remain in this page. Keep it open and retry saving before submitting or closing."
+      },
+      "resumableAfterRetry": true,
+      "pendingStage": {
+        "hover": false,
+        "active": false,
+        "disabled": true,
+        "focus": false,
+        "outline": "dashed",
+        "ring": "1px",
+        "ink": "rgb(27, 24, 23)",
+        "fill": "rgb(226, 189, 144)",
+        "edge": "rgb(226, 189, 144)",
+        "width": "1px",
+        "opacity": "1",
+        "busy": "true",
+        "cursor": "progress",
+        "line": "none"
+      },
+      "stageWrites": 1,
+      "policy": {
+        "waitMs": 30000,
+        "changes": 1
+      },
+      "narrow": {
+        "viewport": [
+          360,
+          458
+        ],
+        "overflow": 0,
+        "visible": true,
+        "reachable": true
+      },
+      "failedRemoval": {
+        "pending": true,
+        "focus": "retry-destination-draft",
+        "retained": true
+      },
+      "batchDiscard": "cancelled, escaped, aborted, retried and explicitly confirmed",
+      "shortcutError": {
+        "focused": "INPUT",
+        "field": true,
+        "message": "Give every page a name and a supported full HTTP(S) URL without embedded credentials. Maximum 100 pages per site."
+      }
+    }
+  }
+]

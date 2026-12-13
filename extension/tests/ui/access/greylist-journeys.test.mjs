@@ -86,7 +86,7 @@ test('waiting and ready present separate deadlines, keep Cancel focused and anno
   assert.doesNotMatch(announcement, /1:00/);
   const allow = f.button('allow-access');
   assert.equal(allow.textContent, 'Allow access');
-  assert.doesNotMatch(allow.className, /secondary|destructive/);
+  assert.match(allow.className, /primary/);
   f.owner.render(f.view, 31000, false, '');
   assert.equal(line.textContent, 'Confirm within 0:59');
   assert.equal(f.announcement(), announcement);
@@ -112,7 +112,7 @@ test('active access has a gated open action and a destructive end action with a 
   assert.equal(end.textContent, 'End access');
   assert.match(end.className, /destructive/);
   assert.equal(open.textContent, 'Open site');
-  assert.match(open.className, /secondary/);
+  assert.equal(open.className, 'size-small');
   end.click();
   assert.deepEqual(f.commands.pop(), { kind: 'END_ACCESS', requestId: 9 });
   open.click();

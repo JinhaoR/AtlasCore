@@ -124,6 +124,10 @@ def main():
     parser.add_argument("--clock-recovery-only", action="store_true", help="Exercise clock rollback and catch-up with the real timer in a disposable profile")
     parser.add_argument("--site-workflow-only", action="store_true", help="Exercise Add Site, compact review and Vault in an isolated profile")
     parser.add_argument("--ui-audit-only", action="store_true", help="Capture all current themes, control states and 320 CSS px reflow on the fresh catalog")
+    packages = parser.add_mutually_exclusive_group()
+    packages.add_argument("--conventions-only", type=Path, metavar="PACKAGE", help="Exercise site edits and retry on a signed XPI, temporary candidate ZIP or development folder")
+    packages.add_argument("--appearance-conventions-only", type=Path, metavar="PACKAGE", help="Check navigation, frame clearance and pin scrolling")
+    packages.add_argument("--menu-conventions-only", type=Path, metavar="PACKAGE", help="Exercise menus on a signed XPI, temporary candidate ZIP or development folder")
     parser.add_argument("--settings-only", action="store_true", help="Exercise Settings, capture both themes and verify saved values after restarting Firefox")
     parser.add_argument("--site-workflow-baseline", action="store_true", help="Record the prior Add Site and Vault navigation")
     parser.add_argument("--clock-recovery-baseline", action="store_true", help="With --clock-recovery-only, reproduce the old permanent clock latch")
@@ -137,7 +141,7 @@ def main():
     parser.add_argument("--startup-layout-only", action="store_true", help="Measure control-page startup/icons and viewport scroll regions in isolation")
     parser.add_argument("--startup-layout-baseline", action="store_true", help="Record old startup/layout without asserting repaired geometry")
     parser.add_argument("--release-upgrade-only", action="store_true", help="Signed baseline upgrade and rollback in this isolated profile")
-    parser.add_argument("--release-baseline-version", choices=['0.1.19', '0.2.0', '0.2.1', '0.2.2', '0.2.3', '0.2.4', '0.2.5', '0.2.6', '0.2.7', '0.2.8', '0.3.1', '0.3.2', '0.3.3', '0.3.4', '0.3.5'], default='0.2.8', help="Signed upgrade/rollback baseline (older versions require externally retained artifacts)")
+    parser.add_argument("--release-baseline-version", choices=['0.1.19', '0.2.0', '0.2.1', '0.2.2', '0.2.3', '0.2.4', '0.2.5', '0.2.6', '0.2.7', '0.2.8', '0.3.1', '0.3.2', '0.3.3', '0.3.4', '0.3.5', '0.4.0', '0.4.1'], default='0.2.8', help="Signed upgrade/rollback baseline (older versions require externally retained artifacts)")
     parser.add_argument("--visual-redesign-only", action="store_true", help="0.2.0 presentation screenshots, stable pins and responsive native checks")
     parser.add_argument("--management-ux-only", action="store_true", help="0.2.0 directory, draft review, Vault and Settings presentation workflows")
     parser.add_argument("--visual-redesign-baseline", action="store_true", help="Run matched checks against the preserved prior UI")
@@ -173,7 +177,14 @@ def main():
         parser.error('--curated-upgrade-applied requires --curated-upgrade-only')
     if not Path(arguments.firefox).is_file():
         raise SystemExit("Firefox not found. Set FIREFOX_BINARY or pass --firefox.")
-    if not (arguments.addon_dir / "manifest.json").is_file():
+    package = arguments.conventions_only or arguments.menu_conventions_only or arguments.appearance_conventions_only
+    if package:
+        unpacked = (package / 'manifest.json').is_file()
+        if not unpacked and (not package.is_file() or package.suffix.lower() not in ('.xpi', '.zip')):
+            parser.error('Supply a signed XPI, unsigned release ZIP or development folder')
+        if any(value for name, value in vars(arguments).items() if name.endswith('_only') and value is True):
+            parser.error('Run one package scenario per fresh profile')
+    elif not (arguments.addon_dir / "manifest.json").is_file():
         raise SystemExit("Build the extension first: npm --prefix extension run build")
     artifacts = EXTENSION.parent / ".tools"
     artifacts.mkdir(exist_ok=True)
@@ -395,7 +406,18 @@ def main():
                 baseline_version = '0.1.14' if arguments.home_organization_only else '0.1.13'
             signed = EXTENSION / f'release/{baseline_version}/signed/d7b2a7bba5e34ed685e3-{baseline_version}.xpi'
             client.call("Addon:Install", path=str(signed.resolve()), temporary=False)
-        if not arguments.release_upgrade_only:
+        if package:
+            import hashlib
+            temporary = unpacked or package.suffix.lower() == '.zip'
+            digest = None if unpacked else hashlib.sha256(package.read_bytes()).hexdigest()
+            # Firefox accepts an XPI filename. Keep the release ZIP byte-for-byte.
+            install = package
+            if temporary and not unpacked:
+                install = run / 'candidate.xpi'
+                shutil.copyfile(package, install)
+                assert hashlib.sha256(install.read_bytes()).hexdigest() == digest
+            client.call("Addon:Install", path=str(install.resolve()), temporary=temporary)
+        elif not arguments.release_upgrade_only:
             client.call("Addon:Install", path=str(arguments.addon_dir.resolve()), temporary=True)
         handles = client.call("WebDriver:GetWindowHandles")
         client.call("WebDriver:SwitchToWindow", handle=handles[-1])
@@ -415,6 +437,23 @@ def main():
         assert client.script("return document.querySelectorAll('#preset-preview details').length;") >= 7
         startup = wait_for(lambda: (v := client.message({'kind': 'GET_VIEW'})['view']['controller'])
                            and v['status'] in ['READY', 'UNINITIALIZED'] and v, 'first-run authority')
+        if package:
+            assert startup['status'] == 'READY', 'Expected the fresh seeded catalog'
+            extension = client.script('return {id: browser.runtime.id, version: browser.runtime.getManifest().version}')
+            assert extension['id'] == ADDON_ID, extension
+            info = {'firefox': version, 'package': package.name, 'sha256': digest, 'temporary': temporary,
+                    'unpacked': unpacked, 'extension': extension}
+            print(json.dumps(info), flush=True)
+            if arguments.appearance_conventions_only:
+                from firefox_appearance_conventions import run_appearance as scenario
+            elif arguments.conventions_only:
+                from firefox_conventions import run_conventions as scenario
+            else:
+                from firefox_menu_conventions import run_menus as scenario
+            result = scenario(client, wait_for, run, arguments.visual_baseline)
+            (run / 'result.json').write_text(json.dumps({**result, **info}, indent=2), encoding='utf-8')
+            print(f'Firefox {version}: package scenario saved to {run}', flush=True)
+            return
         if arguments.ui_audit_only:
             from firefox_ui_audit import check_ui_audit, run_ui_audit
             assert startup['status'] == 'READY', 'Expected the fresh seeded catalog'

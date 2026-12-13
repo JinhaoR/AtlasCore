@@ -1,9 +1,11 @@
 import { renderInlineFeedback } from '../feedback.js';
+import { nativeDialog } from '../dialog.js';
 import { presentationCommand, presentationView } from '../../presentation/presentation-client.js';
 import { setAttribute, setProperty, within } from '../../dom.js';
 export function initializeBookmarkSync(dialog, connection, warning, changed) {
     const el = within(dialog), warningElement = within(warning);
     let busy = false, comparisonToken = null, trigger = null;
+    const modal = nativeDialog(dialog, () => busy, close);
     const feedback = el('bookmark-sync-feedback');
     const labels = { NONE: 'Bookmarks are connected.', CONFLICT: 'Changes overlap. Compare both copies before continuing.', ROOT_MISSING: 'Bookmark connection needs to be reconnected.', PERMISSION: 'Firefox bookmark permission is off. Reconnect to resume.', STORAGE: 'Bookmark sync could not finish. Your saved access rules are unchanged.', UNSUPPORTED: 'Some bookmarks exceed supported limits. Review the folder before retrying.', DUPLICATE: 'Two folders identify the same site. Combine them in Firefox, then retry.' };
     function render() {
@@ -65,22 +67,16 @@ export function initializeBookmarkSync(dialog, connection, warning, changed) {
     }
     function open() {
         // A failed operation inside the dialog must keep its original outside opener.
-        if (!dialog.open) {
-            dialog.hidden = false;
-            dialog.showModal();
-        }
+        modal.show(trigger);
         el('bookmark-sync-heading').focus();
         render();
     }
     function close() {
-        if (busy)
-            return;
-        dialog.close();
-        dialog.hidden = true;
+        modal.close();
         comparisonToken = null;
         el('sync-comparison').hidden = true;
         renderInlineFeedback(feedback, '');
-        trigger?.focus();
+        modal.restoreFocus(() => connection.focus());
     }
     function connect(button) {
         if (busy)
@@ -112,8 +108,7 @@ export function initializeBookmarkSync(dialog, connection, warning, changed) {
             else
                 connect(source);
         });
-    el('close-bookmark-sync').addEventListener('click', close);
-    dialog.addEventListener('cancel', e => { e.preventDefault(); close(); });
+    el('close-bookmark-sync').addEventListener('click', modal.requestClose);
     const grant = el('grant-bookmark-permission');
     grant.addEventListener('click', () => connect(grant));
     function onAction(id, work) {

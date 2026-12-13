@@ -1,0 +1,349 @@
+{
+  "version": "0.4.3",
+  "addonId": "atlas-development@atlas.invalid",
+  "channel": "unlisted",
+  "unsignedSha256": "c16f8e7239577982d016b2231ffd8a94134d18c08d0a648a2ef1cc2a001e07f3",
+  "sourceSha256": "c5704f89b1eedd40c66876850eb212429e1613d804732ca1e14c7c1edf6b3f26",
+  "node": "24.19.0",
+  "webExt": "10.7.0",
+  "receiptSha256": "ecdd7631476d1081de1fffec927874f8104a9ff492190f8e610b8d794f7522ee",
+  "submitted": false,
+  "runtimeFiles": 44,
+  "sourceFiles": 380,
+  "typeChecks": [
+    "Core",
+    "Firefox"
+  ],
+  "coreTestsPassed": 264,
+  "extensionTestsPassed": 725,
+  "warnings": [
+    "KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION"
+  ],
+  "sourceReproduction": "Both ZIPs and release.json matched byte for byte after extraction and offline npm ci in a new directory.",
+  "firefox": "162.0",
+  "platform": "Windows, disposable profiles",
+  "directZipReports": [
+    "appearance-candidate.json",
+    "menus-candidate.json",
+    "workflow-results.json"
+  ],
+  "stagedUiAudit": {
+    "captures": 69,
+    "search": {
+      "homeUp": true,
+      "homeEscape": true,
+      "homeTab": true,
+      "sitesUp": true,
+      "sitesEscape": true,
+      "sitesMenuEscape": true,
+      "sitesReturn": true,
+      "sitesTab": true,
+      "categoryPickerReturn": true,
+      "allResultsFocus": true,
+      "skipKeepsRoute": true
+    },
+    "popup": {
+      "celestial": {
+        "theme": "celestial",
+        "width": 360,
+        "overflow": 0,
+        "controls": 5,
+        "targets": true
+      },
+      "parchment": {
+        "theme": "parchment",
+        "width": 360,
+        "overflow": 0,
+        "controls": 5,
+        "targets": true
+      },
+      "oppenheimer": {
+        "theme": "oppenheimer",
+        "width": 360,
+        "overflow": 0,
+        "controls": 5,
+        "targets": true
+      }
+    }
+  },
+  "stagedSiteWorkflow": {
+    "afterStage": "browse",
+    "sitesInConfirmedBatch": 3,
+    "vaultLocation": {
+      "section": "sites",
+      "settingsHidden": true
+    },
+    "waitedForRealDeadline": true,
+    "explicitConfirmation": true,
+    "normalProfileAccessed": false
+  },
+  "stagedSettings": {
+    "firefox": "162.0",
+    "suite": "settings",
+    "titleRects": {
+      "parchment": {
+        "waiting-times": [
+          340,
+          108.10000610351562,
+          812
+        ],
+        "appearance": [
+          340,
+          108.10000610351562,
+          812
+        ],
+        "bookmarks": [
+          340,
+          108.10000610351562,
+          812
+        ],
+        "vault": [
+          340,
+          108.10000610351562,
+          812
+        ],
+        "block-list": [
+          340,
+          108.10000610351562,
+          812
+        ],
+        "troubleshooting": [
+          340,
+          108.10000610351562,
+          812
+        ],
+        "diagnostics": [
+          340,
+          108.10000610351562,
+          812
+        ]
+      },
+      "celestial": {
+        "waiting-times": [
+          340,
+          108.10000610351562,
+          812
+        ],
+        "appearance": [
+          340,
+          108.10000610351562,
+          812
+        ],
+        "bookmarks": [
+          340,
+          108.10000610351562,
+          812
+        ],
+        "vault": [
+          340,
+          108.10000610351562,
+          812
+        ],
+        "block-list": [
+          340,
+          108.10000610351562,
+          812
+        ],
+        "troubleshooting": [
+          340,
+          108.10000610351562,
+          812
+        ],
+        "diagnostics": [
+          340,
+          108.10000610351562,
+          812
+        ]
+      }
+    },
+    "zoomedCssWidth": 480,
+    "confirmedAccessWaitMs": 60003
+  },
+  "temporaryOverlays": [
+    {
+      "firefox": "162.0",
+      "suite": "release-upgrade-rollback",
+      "baseline": "signed 0.2.8",
+      "steps": [
+        {
+          "step": "upgrade",
+          "version": "0.4.3",
+          "policySettingsPinsCategoriesDraftsPreserved": true,
+          "namedPagesPreserved": true,
+          "pendingProposalRequestGrantDeadlinesPreserved": true,
+          "categoryIconsPreserved": true,
+          "bookmarkConnectionPreserved": true,
+          "themePreferencePreserved": true
+        },
+        {
+          "step": "candidate-restart",
+          "version": "0.4.3",
+          "policySettingsPinsCategoriesDraftsPreserved": true,
+          "namedPagesPreserved": true,
+          "pendingProposalRequestGrantDeadlinesPreserved": true,
+          "categoryIconsPreserved": true,
+          "bookmarkConnectionPreserved": true,
+          "themePreferencePreserved": true
+        },
+        {
+          "step": "rollback",
+          "version": "0.2.8",
+          "policySettingsPinsCategoriesDraftsPreserved": true,
+          "namedPagesPreserved": true,
+          "pendingProposalRequestGrantDeadlinesPreserved": true,
+          "categoryIconsPreserved": true,
+          "bookmarkConnectionPreserved": true,
+          "themePreferencePreserved": true
+        }
+      ],
+      "fullFirefoxRestarts": 3,
+      "normalProfileAccessed": false,
+      "signedArtifactsModified": false,
+      "mechanism": "signed baseline plus temporary candidate overlay; restart without overlay restores the original signed baseline, without uninstalling"
+    },
+    {
+      "firefox": "162.0",
+      "suite": "release-upgrade-rollback",
+      "baseline": "signed 0.3.5",
+      "steps": [
+        {
+          "step": "upgrade",
+          "version": "0.4.3",
+          "policySettingsPinsCategoriesDraftsPreserved": true,
+          "namedPagesPreserved": true,
+          "pendingProposalRequestGrantDeadlinesPreserved": true,
+          "categoryIconsPreserved": true,
+          "bookmarkConnectionPreserved": true,
+          "themePreferencePreserved": true
+        },
+        {
+          "step": "candidate-restart",
+          "version": "0.4.3",
+          "policySettingsPinsCategoriesDraftsPreserved": true,
+          "namedPagesPreserved": true,
+          "pendingProposalRequestGrantDeadlinesPreserved": true,
+          "categoryIconsPreserved": true,
+          "bookmarkConnectionPreserved": true,
+          "themePreferencePreserved": true
+        },
+        {
+          "step": "rollback",
+          "version": "0.3.5",
+          "policySettingsPinsCategoriesDraftsPreserved": true,
+          "namedPagesPreserved": true,
+          "pendingProposalRequestGrantDeadlinesPreserved": true,
+          "categoryIconsPreserved": true,
+          "bookmarkConnectionPreserved": true,
+          "themePreferencePreserved": true
+        }
+      ],
+      "fullFirefoxRestarts": 3,
+      "normalProfileAccessed": false,
+      "signedArtifactsModified": false,
+      "mechanism": "signed baseline plus temporary candidate overlay; restart without overlay restores the original signed baseline, without uninstalling"
+    },
+    {
+      "firefox": "162.0",
+      "suite": "release-upgrade-rollback",
+      "baseline": "signed 0.4.0",
+      "steps": [
+        {
+          "step": "upgrade",
+          "version": "0.4.3",
+          "policySettingsPinsCategoriesDraftsPreserved": true,
+          "namedPagesPreserved": true,
+          "pendingProposalRequestGrantDeadlinesPreserved": true,
+          "categoryIconsPreserved": true,
+          "bookmarkConnectionPreserved": true,
+          "themePreferencePreserved": true
+        },
+        {
+          "step": "candidate-restart",
+          "version": "0.4.3",
+          "policySettingsPinsCategoriesDraftsPreserved": true,
+          "namedPagesPreserved": true,
+          "pendingProposalRequestGrantDeadlinesPreserved": true,
+          "categoryIconsPreserved": true,
+          "bookmarkConnectionPreserved": true,
+          "themePreferencePreserved": true
+        },
+        {
+          "step": "rollback",
+          "version": "0.4.0",
+          "policySettingsPinsCategoriesDraftsPreserved": true,
+          "namedPagesPreserved": true,
+          "pendingProposalRequestGrantDeadlinesPreserved": true,
+          "categoryIconsPreserved": true,
+          "bookmarkConnectionPreserved": true,
+          "themePreferencePreserved": true
+        }
+      ],
+      "fullFirefoxRestarts": 3,
+      "normalProfileAccessed": false,
+      "signedArtifactsModified": false,
+      "mechanism": "signed baseline plus temporary candidate overlay; restart without overlay restores the original signed baseline, without uninstalling"
+    },
+    {
+      "firefox": "162.0",
+      "suite": "release-upgrade-rollback",
+      "baseline": "signed 0.4.1",
+      "steps": [
+        {
+          "step": "upgrade",
+          "version": "0.4.3",
+          "policySettingsPinsCategoriesDraftsPreserved": true,
+          "namedPagesPreserved": true,
+          "pendingProposalRequestGrantDeadlinesPreserved": true,
+          "categoryIconsPreserved": true,
+          "bookmarkConnectionPreserved": true,
+          "themePreferencePreserved": true
+        },
+        {
+          "step": "candidate-restart",
+          "version": "0.4.3",
+          "policySettingsPinsCategoriesDraftsPreserved": true,
+          "namedPagesPreserved": true,
+          "pendingProposalRequestGrantDeadlinesPreserved": true,
+          "categoryIconsPreserved": true,
+          "bookmarkConnectionPreserved": true,
+          "themePreferencePreserved": true
+        },
+        {
+          "step": "rollback",
+          "version": "0.4.1",
+          "policySettingsPinsCategoriesDraftsPreserved": true,
+          "namedPagesPreserved": true,
+          "pendingProposalRequestGrantDeadlinesPreserved": true,
+          "categoryIconsPreserved": true,
+          "bookmarkConnectionPreserved": true,
+          "themePreferencePreserved": true
+        }
+      ],
+      "fullFirefoxRestarts": 3,
+      "normalProfileAccessed": false,
+      "signedArtifactsModified": false,
+      "mechanism": "signed baseline plus temporary candidate overlay; restart without overlay restores the original signed baseline, without uninstalling"
+    }
+  ],
+  "instrumentedHomeCopies": {
+    "firstThemeRun": "Stopped on extraResources=1. The resource was not identified. No mutation or message was recorded.",
+    "freshThemeRun": {
+      "switch": {
+        "mutations": 0,
+        "calls": [],
+        "icons": 10,
+        "extraResources": 0,
+        "samePins": true,
+        "sameCompass": true
+      },
+      "fullRestartPreserved": true,
+      "firstRestartFrameUsesSavedTheme": true
+    },
+    "compassGeometryEqual": true,
+    "fullRestartPreserved": true,
+    "firstRestartFrameUsesSavedTheme": true,
+    "unchangedCompleteThemeReruns": 3
+  },
+  "oppenheimer": "Empty/six/nine pins, keyboard overflow, gated launch, camera, motion and WebGL-disabled fallback passed.",
+  "limits": "No permanent signed 0.4.3 install, signed replacement, everyday profile or screen-reader speech check."
+}

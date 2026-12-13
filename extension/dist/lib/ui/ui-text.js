@@ -6,18 +6,17 @@
 export const themeText = {
     unavailable: 'Appearance could not be loaded. Celestial is shown.',
     readFailed: 'Appearance could not be refreshed. The last verified theme is still shown.',
-    failed: 'Appearance was not saved. Your selection is kept; retry to apply it.',
-    uncertain: 'Appearance save could not be verified. Your selection is kept; retry to apply it.',
-    otherWindow: 'Another window changed the saved appearance. Your unsaved choice is kept; retry to use it.',
+    failed: 'Appearance was not saved. The previous theme is still active.',
+    uncertain: 'Appearance save could not be verified. The previous theme is still active.',
+    otherWindow: 'Another window changed the saved appearance. You can retry your unsaved choice.',
 };
 export const uiText = {
     pinToHome: "Pin to Home",
     unpinFromHome: "Unpin from Home",
     includedSubdomains: "Includes all current and future subdomains. Your block list and Atlas’s block list still apply to them.",
     pinSaveFailed: "Couldn't confirm this pin was saved. Please try again.",
-    discardDraftQuestion: "Discard your unfinished changes? Your saved sites will stay as they are.",
     draftDiscarded: "Draft discarded. Your saved sites haven't changed.",
-    draftDiscardUncertain: "Couldn't confirm that your draft was discarded. Please retry saving before closing this page.",
+    draftDiscardUncertain: "Couldn’t verify the discard. Your draft is still here. Retry saving to keep your work.",
     appearance: "Appearance",
     theme: "Theme",
     greylistAndJourneys: "Greylist & Journeys",

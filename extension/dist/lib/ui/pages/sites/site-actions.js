@@ -3,7 +3,11 @@ import { within, setProperty } from '../../dom.js';
 import { destinationId, pinnedDestinations } from '../../presentation/home-model.js';
 import { uiText } from '../../ui-text.js';
 export function createSiteActions(panel, options, view, page) {
-    const element = within(panel), actions = directoryActions(panel);
+    const element = within(panel);
+    const actions = directoryActions(panel, () => {
+        const list = document.getElementById('sites-list');
+        return list?.checkVisibility() ? list : document.getElementById('sites-search');
+    });
     const text = (id, value) => setProperty(element(id), 'textContent', value);
     const { begin, inspect, stageRemoval, entries, notice } = page;
     let iconTarget = null;

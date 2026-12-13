@@ -142,7 +142,13 @@ def verify(c,h,shot):
         js('const e=document.querySelector("#destination-search");e.value="";e.dispatchEvent(new Event("input",{bubbles:true}));')
         click('#show-sites');click('.site-row + .directory-more');click('#edit-site');wait('return document.querySelector("#sites-editor").open;','dialog');shot(theme+'-editor')
         click('#cancel-site-draft');wait('return !document.querySelector("#sites-editor").open;','closed editor')
-        js('window.__confirm=window.confirm;window.confirm=()=>true;document.querySelector("#discard-destination-draft").click();window.confirm=window.__confirm;')
+        if js('return document.getElementById("review-destination-draft").checkVisibility();'):
+            click('#review-destination-draft')
+            wait('return document.getElementById("discard-destination-draft").checkVisibility();','review before discard')
+            click('#discard-destination-draft')
+            wait('return document.activeElement.id==="keep-destination-draft";','discard opens on Cancel')
+            click('#confirm-discard-draft')
+            wait('return !document.getElementById("discard-draft-dialog").open;','acknowledged discard')
         click('#show-settings');click('#show-vault');shot(theme+'-vault');click('#show-access')
         # Paint-only state samples use actual app classes, no fake permission transitions.
         # Pause the existing visible-page refresh while synthetic DOM samples are

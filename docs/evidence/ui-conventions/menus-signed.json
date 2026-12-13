@@ -1,0 +1,53 @@
+{
+  "environment": {
+    "theme": "celestial",
+    "viewport": [
+      1280,
+      1015
+    ],
+    "zoom": 1
+  },
+  "failedIcon": {
+    "tile": "#icon-code",
+    "selected": "brain"
+  },
+  "acknowledgedChoice": false,
+  "pickerEscape": true,
+  "retryPersisted": true,
+  "pickerTab": false,
+  "lastItem": true,
+  "wraps": true,
+  "menuEscape": true,
+  "celestialExpanded": false,
+  "celestialToggle": false,
+  "celestialRemovePress": false,
+  "celestialDismiss": true,
+  "removedAnchor": false,
+  "scrolledAnchor": false,
+  "modalMenuFocus": false,
+  "modalTab": false,
+  "modalEscape": true,
+  "parchmentExpanded": false,
+  "parchmentToggle": false,
+  "parchmentRemovePress": false,
+  "parchmentDismiss": true,
+  "oppenheimerExpanded": false,
+  "oppenheimerToggle": false,
+  "oppenheimerRemovePress": false,
+  "oppenheimerDismiss": true,
+  "narrow": [
+    360,
+    458,
+    "oppenheimer"
+  ],
+  "narrowPicker": true,
+  "firefox": "162.0",
+  "package": "d7b2a7bba5e34ed685e3-0.4.1.xpi",
+  "sha256": "c3814f8e0fa3b99ca42bcb036f21cdef3980c9c75c017ce115bb28ff44fe1009",
+  "temporary": false,
+  "unpacked": false,
+  "extension": {
+    "id": "atlas-development@atlas.invalid",
+    "version": "0.4.1"
+  }
+}

@@ -20,7 +20,7 @@
         <option value="320px">320 px</option>
       </select>
     </label>
-    <button class="secondary size-small" id="reset">Reset examples</button>
+    <button type="button" class="size-small" id="reset">Reset examples</button>
   </header>
   <iframe title="Interactive Atlas examples"></iframe>
 
@@ -41,21 +41,21 @@
         <p class="note"><code>components/controls.css</code> · Native buttons, links, sizes and focus</p>
         <div id="variants">
           <div class="actions">
-            <button>Save pages</button>
-            <button class="secondary">Cancel</button>
-            <button class="text-button">Edit</button>
-            <button class="destructive">Clear log</button>
-            <button class="text-button destructive">Discard this edit</button>
+            <button type="button" class="primary">Save pages</button>
+            <button type="button">Cancel</button>
+            <button type="button" class="text-button size-small">Edit</button>
+            <button type="button" class="destructive">Clear log</button>
+            <button type="button" class="text-button destructive size-small">Discard this edit</button>
           </div>
           <div class="actions">
-            <button class="size-small">Save page</button>
-            <button class="size-small secondary">Add page</button>
-            <button class="size-small destructive">Remove page</button>
+            <button type="button" class="primary size-small">Save page</button>
+            <button type="button" class="size-small">Add page</button>
+            <button type="button" class="size-small destructive">Remove page</button>
           </div>
           <div class="actions">
-            <button class="size-large">Add to changes</button>
-            <button disabled>Confirm changes</button>
-            <button disabled aria-busy="true">Saving…</button>
+            <button type="button" class="primary size-large">Add to changes</button>
+            <button type="button" disabled class="primary">Confirm changes</button>
+            <button type="button" disabled class="primary" aria-busy="true">Saving…</button>
           </div>
         </div>
         <p class="note">Use Tab to inspect focus. Activate any enabled sample to see its class names.</p>
@@ -83,9 +83,9 @@
           <code>access.ts</code>. See <code>access.css</code> for status and
           <code>components/controls.css</code> for actions.</p>
         <div class="actions">
-          <button class="secondary size-small" id="access-tick">Advance 1 second</button>
-          <button class="secondary size-small" id="access-advance">Advance to next deadline</button>
-          <button class="secondary size-small" id="access-recover" hidden>Recover saved state</button>
+          <button type="button" class="size-small" id="access-tick">Advance 1 second</button>
+          <button type="button" class="size-small" id="access-advance">Advance to next deadline</button>
+          <button type="button" class="size-small" id="access-recover" hidden>Recover saved state</button>
         </div>
         <div class="actions">
           <label class="checkbox-label"><input type="checkbox" id="access-busy">Show busy actions</label>
@@ -118,8 +118,8 @@
         <p class="note"><code>pages/vault/vault.html</code> · <code>initializeVault</code> in <code>vault.ts</code>.
           The preview clock moves only when you advance it.</p>
         <div class="actions">
-          <button class="secondary size-small" id="propose-example">Preview a timing change</button>
-          <button class="secondary size-small" id="advance" hidden>Advance to ready</button>
+          <button type="button" class="size-small" id="propose-example">Preview a timing change</button>
+          <button type="button" class="size-small" id="advance" hidden>Advance to ready</button>
         </div>
       </section>
     </article>

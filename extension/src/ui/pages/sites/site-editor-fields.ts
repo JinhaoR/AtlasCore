@@ -3,8 +3,8 @@ import { evaluate, normalizeTarget, type Policy } from '@atlas/core';
 import type { DestinationEditor, DraftClassification } from '../../destinations/destination-draft.js';
 import { commonWwwCounterpart, explicitDestinationHosts } from '../../destinations/destination-policy.js';
 import { canUseSubdomainScope, subdomainScopeDescription } from '../../destinations/subdomain-scope.js';
-import { within, setAttribute, setProperty } from '../../dom.js';
-import { renderFeedback } from '../../components/feedback.js';
+import { within, setProperty } from '../../dom.js';
+import { fieldError } from '../../components/field-error.js';
 
 /** Own form DOM/caret identity and scope copy. The workspace remains the only
  * draft owner; this component neither saves nor submits permission changes. */
@@ -12,6 +12,7 @@ export function editorFields(root: HTMLElement, options: {
   editor(): DestinationEditor | null | undefined; policy(): Policy | null | undefined; live(): boolean; hasOtherEdits(): boolean;
 }) {
   const element = within(root);
+  const error = fieldError(element('site-field-error'));
   const input = (id: string) => element<HTMLInputElement>(id);
   const text = (id: string, value: string) => setProperty(element(id), 'textContent', value);
   const json = (value: unknown) => JSON.stringify(value);
@@ -29,7 +30,7 @@ export function editorFields(root: HTMLElement, options: {
     const editor = options.editor();
     if (!editor) { setProperty(root, 'hidden', true); editorKey = ''; return; }
     if (json(editor) === editorKey) return;
-    clearFieldError();
+    error.clear();
     editorKey = json(editor); setProperty(root, 'hidden', false);
     text('site-draft-title', editor.id ? `Edit ${editor.name || 'destination'}` : 'Add a site');
     setProperty(input('site-name'), 'value', editor.name); setProperty(input('site-hostname'), 'value', editor.hostname); setProperty(input('site-category'), 'value', editor.category);
@@ -61,12 +62,7 @@ export function editorFields(root: HTMLElement, options: {
     setProperty(element('site-pin-field'), 'hidden', !meaningfulPin); setProperty(input('site-pin'), 'disabled', locked || !meaningfulPin);
     setProperty(element('save-site-display'), 'hidden', !options.editor()?.id || access !== 'PRESERVE' || options.hasOtherEdits());
   }
-  function clearFieldError(): void {
-    for (const id of ['site-name', 'site-hostname', 'site-extra', 'site-category'])
-      if (input(id).getAttribute('aria-invalid') === 'true') setAttribute(input(id), 'aria-invalid', 'false');
-    renderFeedback(element('site-field-error'), { tone: 'status', message: '' });
-  }
-  return { read: currentEditor, restore: restoreEditor, scope, clearError: clearFieldError,
+  return { read: currentEditor, restore: restoreEditor, scope, error,
     remember(editor: DestinationEditor) { editorKey = json(editor); },
     lock(locked: boolean) {
       for (const field of element('site-form').querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select'))

@@ -58,9 +58,9 @@ and reload the temporary add-on. Release styles omit the maps.
    [site-editor.html](../extension/src/ui/pages/sites/site-editor.html).
 2. **Follow the rule.** Inspect **Add site** (`#add-site`). The `button` link
    opens [controls.css](../extension/src/ui/components/controls.css#L11).
-   The pressed border fix moved the base border into the adjacent
-   `:where(button)` rule. The later `:where(button:enabled:active)` now wins
-   with `--on-accent`. Hold the button and check **Computed**. For spacing,
+   The adjacent `:where(button)` sets the ordinary surface and border.
+   Hold the button and check **Computed** for the selected tint and accent
+   border. Release to return to the hover fill. For spacing,
    select its parent `.sites-toolbar`. The link opens
    [site-directory.css](../extension/src/ui/pages/sites/site-directory.css#L10),
    where `margin: var(--space-3) 0` tightens the row on Sites alone.
@@ -69,7 +69,8 @@ and reload the temporary add-on. Release styles omit the maps.
    [createSiteEditor](../extension/src/ui/pages/sites/site-editor.ts) owns
    `begin`, `revealEditor` and `stage`. It checks availability, retains an
    unfinished edit and uses `workflow.session.setDraft`. The native dialog
-   lifecycle belongs to [createSiteDialog](../extension/src/ui/pages/sites/site-dialog.ts).
+   lifecycle uses [nativeDialog](../extension/src/ui/components/dialog.ts) through
+   [createSiteDialog](../extension/src/ui/pages/sites/site-dialog.ts).
 4. **Follow the save.** Submitting `#site-form` validates and stages the edit.
    [Pending changes](../extension/src/ui/pages/sites/pending-changes.ts)
    opens [review](../extension/src/ui/pages/sites/site-review.ts).
@@ -82,21 +83,30 @@ and reload the temporary add-on. Release styles omit the maps.
 
 ## Make a small edit
 
-| Goal | Change here | Verify the scope |
-| --- | --- | --- |
-| Change all ordinary buttons | Edit `button` in [controls.css](../extension/src/ui/components/controls.css). Use `--control-normal` in [foundation.css](../extension/src/ui/components/foundation.css) for the shared field and button minimum. | Compare Add site and Close with the popup. Small actions and specialized pins have their own sizes. |
-| Change one variant | The quiet `.text-button` shares a hover fill with `.secondary`. For a quiet-only change, separate that selector in the same file. Keep `.destructive` later for **Discard this edit**. | Compare Resume edit, Close and Discard at rest, hover and keyboard focus. This pass removed the action underline here. |
-| Change text or spacing on one page | [access.html](../extension/src/ui/pages/access/access.html) holds the new next step under the empty Greylist heading. [access.css](../extension/src/ui/pages/access/access.css) uses `--space-5` for `.access-grid` gaps. | Compare the empty and waiting states at desktop and 320 px. Vault's empty message and spacing should stay the same. |
-| Change one palette or face | In [Parchment](../themes/parchment/theme.css), this pass changed `--muted` to `#65563f` and `--control-border` to `#877152`. For one theme's type, set `--font-title` there using a bundled family. Shared faces live in [fonts.css](../themes/shared/fonts.css). | Switch themes with an unfinished edit. Compare muted copy, field borders, selected controls and popup. Run the contrast test. |
-| Change illustration | Follow the theme's `url()` to its [assets and credits](themes.md), e.g. `themes/parchment/assets/rose.svg`. Edit the [source artwork](screenshots/README.md#parchment-artwork) before export. | Check Home, zoom, reduced motion and pin focus. Review the asset inventory if filenames change. |
+Paths below start in [extension/src/ui](../extension/src/ui) unless specified.
+Keep IDs, data attributes and button types intact for paint-only edits.
+
+| Visible change | Markup or component owner | Selector, variant or token | Behavior owner | Intended scope | How to verify |
+| --- | --- | --- | --- | --- | --- |
+| Ordinary button surface | [controls.css](../extension/src/ui/components/controls.css), Sites and popup templates | `:where(button)` background, currently `var(--surface)` | `sites-page.ts`, `popup.ts` | Ordinary commands across routes, including Close | Compare Add site, Close and popup shortcuts. Add to changes, quiet discard, selected views and pins keep their own faces. |
+| Primary hover | Same CSS, `site-editor.html`, `vault.html` | `.primary:where(:enabled:hover)` | `site-editor.ts`, `vault.ts` | Enabled primary actions only | Compare Add to changes and ready Confirm changes with Close. Hold and release. A waiting confirmation stays disabled. |
+| Route hover without covering artwork | `app/top-navigation.html`, `pages/sites/site-directory.html` | `.line-navigation button:where(:enabled:hover)` in shared controls | `app/top-navigation.ts` and `site-directory.ts` | Horizontal navigation only | Hover each label, hold and release, then Tab. Keep the current line and keyboard ring. Check the Parchment frame at 2560 × 1440. |
+| Sites toolbar spacing | [site-directory.html](../extension/src/ui/pages/sites/site-directory.html) and its sibling CSS | `.sites-toolbar` margin, currently `var(--space-3) 0` | `site-directory.ts` and `sites-page.ts` | Space above and below this row | Compare search and filter at desktop and 320 px. Button padding, dialog footer and Settings spacing stay put. |
+| Add site label | Same template, [ui-text.ts](../extension/src/ui/ui-text.ts) | `{{addSite}}` → `uiText.addSite` | `sites-page.ts` binds `#add-site` | Directory trigger | Search for all uses, then rebuild and click. The dialog heading and Add to changes have separate copy. |
+| One palette | [Parchment](../themes/parchment/theme.css) | `--control-border`, `--hover`, `--selected`, `--focus` | `theme/theme.ts` applies the saved ID | Parchment only | Run the contrast test. Check hover, selection and focus together. Switch themes with an unfinished edit and inspect the popup. |
+| Find a live rule | Temporary development build, **Inspector → Rules** | Select `#add-site` or its parent, follow the source link to **Style Editor** | [build.mjs](../extension/build.mjs) records CSS sources | Original file in this checkout | Compare the declaration with the repository file. Edit there, rebuild, reload the add-on and reopen the page. Signed styles omit maps. |
+| Change illustration | [Theme assets and credits](themes.md) | Follow the consuming `url()` | Home renderer | Theme-specific artwork | Edit [source artwork](screenshots/README.md#parchment-artwork) before export. Check Home at zoom, pin focus, reduced motion and asset inventory. |
+
+[Firefox edit trials](evidence/ui-conventions/edits.md) cover the shared surface
+and Sites-only margin. Use the [map](ui-map.md) for the other consumers.
 
 ### Add an ordinary control
 
-For a compact secondary action use a native button inside the feature's existing
+For a compact ordinary action use a native button inside the feature's existing
 `.actions` group. This example gives the Diagnostics export button an explicit non-submit type.
 
 ```html
-<button id="export-diagnostics" type="button" class="secondary size-small">{{exportJson}}</button>
+<button type="button" id="export-diagnostics" class="size-small">{{exportJson}}</button>
 ```
 
 Use the feature's `const element = within(root)` and bind once in its initializer,

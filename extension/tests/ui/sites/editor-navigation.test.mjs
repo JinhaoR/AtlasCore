@@ -125,9 +125,14 @@ test('a shared-draft conflict cannot be bypassed by replacing an otherwise blank
 test('failed persistence keeps entered work and cannot be hidden by changing the selected destination', async t => {
   const f = await sitesFixture(t); f.el('add-site').fire('click'); await f.flush();
   f.draftMode('FAILED'); f.el('site-name').value = 'Unsaved work'; f.el('site-name').fire('input'); await f.flush();
+  f.el('site-hostname').value = 'unsaved.example'; f.el('site-hostname').fire('input');
   const retained = structuredClone(f.sites.session().value.draft.editor);
   selectOriginal(f); f.el('edit-site').fire('click'); await f.flush(); f.sites.render(true);
   assert.equal(f.sites.session().failure, 'FAILED'); assert.equal(f.sites.session().unsaved, true);
+  assert.equal(f.el('propose-site').disabled, true);
+  assert.equal(f.el('save-site-display').disabled, true);
+  f.el('site-form').fire('submit'); f.el('save-site-display').fire('click'); await f.flush();
+  assert.equal(f.sites.session().value.draft.changes.length, 0, 'implicit submission must not bypass a failed autosave');
   assert.deepEqual(f.sites.session().value.draft.editor, retained);
   assert.equal(f.el('site-name').value, 'Unsaved work');
   assert.equal(f.el('submit-destination-draft').disabled, true); assert.equal(f.proposals(), 0);
@@ -146,6 +151,75 @@ function deferNextStageWrite(f) {
   };
   return { started, release };
 }
+
+test('a failed discard keeps the same editor and retry saves the typed work', async t => {
+  const f = await sitesFixture(t);
+  f.el('add-site').click();
+  const field = f.el('site-hostname');
+  field.value = 'retain-me.example'; field.fire('input');
+  await f.flush();
+  const before = structuredClone(f.sites.session().value);
+  f.draftMode('FAILED');
+  f.el('cancel-site-draft').click();
+  await f.flush(); f.sites.render(true);
+  assert.deepEqual(f.sites.session().value, before);
+  assert.equal(f.el('site-draft').hidden, false);
+  assert.equal(f.el('keep-edit-note').getAttribute('data-tone'), 'uncertain');
+  assert.equal(field.value, 'retain-me.example');
+  f.el('keep-site-edit').click(); await f.flush(); f.sites.render(true);
+  assert.equal(f.el('resume-destination-editor').hidden, false);
+  f.draftMode('OK');
+  f.el('retry-destination-draft').click(); await f.flush();
+  assert.deepEqual((await f.raw.load()).value, before);
+  f.el('resume-destination-editor').click(); await f.flush();
+  assert.equal(field.value, 'retain-me.example');
+  f.sites.render(true);
+  assert.equal(f.el('propose-site').disabled, false);
+  assert.equal(f.proposals(), 0);
+});
+
+test('discard is pending until acknowledged and Escape cannot dismiss it or queue a second save', async t => {
+  const f = await sitesFixture(t);
+  f.el('add-site').click();
+  f.el('site-hostname').value = 'hold.example'; f.el('site-hostname').fire('input');
+  await f.flush();
+  const repository = f.sites.session().repository, save = repository.save;
+  const held = Promise.withResolvers();
+  let calls = 0;
+  repository.save = async (...args) => { ++calls; await held.promise; return save(...args); };
+  const discard = f.el('cancel-site-draft');
+  discard.click(); f.sites.render(true);
+  assert.equal(f.el('site-draft').hidden, false);
+  assert.equal(discard.getAttribute('aria-busy'), 'true');
+  assert.equal(f.el('keep-site-edit').disabled, true);
+  discard.fire('click'); f.el('sites-editor').fire('cancel');
+  await Promise.resolve();
+  assert.equal(f.sites.view(), 'detail');
+  held.resolve(); await f.flush(); f.sites.render(true);
+  assert.equal(calls, 1);
+  assert.equal(f.sites.view(), 'browse');
+  assert.equal(f.sites.session().value.draft.editor, null);
+});
+
+test('only the invalid site field describes the current error and help remains after correction', async t => {
+  const f = await sitesFixture(t);
+  f.el('add-site').click();
+  const website = f.el('site-hostname'), extra = f.el('site-extra');
+  website.setAttribute('aria-describedby', 'site-address-note');
+  extra.setAttribute('aria-describedby', 'site-scope-preview');
+  await f.stage();
+  assert.equal(website.getAttribute('aria-describedby'), 'site-address-note site-field-error');
+  assert.equal(extra.getAttribute('aria-describedby'), 'site-scope-preview');
+  website.value = 'reader.example'; website.fire('input');
+  extra.value = '*.example'; extra.fire('input');
+  await f.stage();
+  assert.equal(website.getAttribute('aria-describedby'), 'site-address-note');
+  assert.equal(extra.getAttribute('aria-describedby'), 'site-scope-preview site-field-error');
+  assert.equal(document.activeElement, extra);
+  extra.value = ''; extra.fire('input');
+  assert.equal(extra.getAttribute('aria-describedby'), 'site-scope-preview');
+  assert.equal(f.el('site-field-error').hidden, true);
+});
 
 test('a failed stage cannot replace a newer editor opened and typed while its save was pending', async t => {
   const f = await sitesFixture(t), before = structuredClone(f.controller.getView().snapshot);

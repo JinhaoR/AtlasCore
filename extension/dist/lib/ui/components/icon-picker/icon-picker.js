@@ -1,16 +1,16 @@
 import { categoryIcons, categoryIconNames } from '../../presentation/category-icons.js';
+import { anchoredPopover } from '../action-menu/anchored-popover.js';
+import { setAttribute } from '../../dom.js';
 import { icon } from '../icon/icon.js';
 /** One local, light-dismiss picker. Choosing an icon still uses the existing CAS session. */
-export function categoryIconPicker(choose, label = 'Category icon') {
+export function categoryIconPicker(choose, label = 'Category icon', fallback) {
     const panel = document.createElement('div');
     panel.popover = 'auto';
     panel.className = 'category-icon-picker';
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', label);
-    let trigger = null, key = '';
-    function close(restore = false) { if (panel.matches(':popover-open'))
-        panel.hidePopover(); if (restore && trigger?.isConnected)
-        trigger.focus({ preventScroll: true }); }
+    const popover = anchoredPopover(panel, fallback);
+    let key = '';
     for (const value of ['', ...categoryIcons]) {
         const button = document.createElement('button');
         button.type = 'button';
@@ -25,14 +25,10 @@ export function categoryIconPicker(choose, label = 'Category icon') {
             label.textContent = name;
             button.append(label);
         }
-        button.addEventListener('click', () => { const selected = key; close(true); choose(selected, value); });
+        button.addEventListener('click', () => { const selected = key; popover.close(true); choose(selected, value); });
         panel.append(button);
     }
     panel.addEventListener('keydown', e => {
-        if (e.key === 'Escape') {
-            e.preventDefault();
-            close(true);
-        }
         if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
             e.preventDefault();
             const buttons = [...panel.querySelectorAll('button')], at = buttons.indexOf(document.activeElement);
@@ -42,19 +38,10 @@ export function categoryIconPicker(choose, label = 'Category icon') {
     });
     document.body.append(panel);
     return (button, category, current) => {
-        if (trigger === button && panel.matches(':popover-open')) {
-            close(true);
-            return;
-        }
-        close();
-        trigger = button;
         key = category;
-        for (const item of panel.querySelectorAll('button'))
-            item.setAttribute('aria-pressed', String(item.dataset.icon === current));
-        panel.showPopover({ source: button });
-        const r = button.getBoundingClientRect(), box = panel.getBoundingClientRect();
-        panel.style.left = `${Math.max(12, Math.min(innerWidth - box.width - 12, r.left))}px`;
-        panel.style.top = `${Math.max(12, Math.min(innerHeight - box.height - 12, r.bottom + 8))}px`;
-        panel.querySelector('[aria-pressed="true"]')?.focus();
+        for (const item of panel.querySelectorAll('button')) {
+            setAttribute(item, 'aria-pressed', String(item.dataset.icon === current));
+        }
+        popover.open(button, panel.querySelector('[aria-pressed="true"]'));
     };
 }

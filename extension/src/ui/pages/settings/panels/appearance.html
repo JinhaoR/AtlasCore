@@ -1,13 +1,13 @@
         <details id="appearance-settings" class="settings-card">
           <summary><h2>{{appearance}}</h2></summary>
           <p class="note">Choose a theme for Atlas pages and the toolbar popup.</p>
-          <div class="theme-setting"><label for="atlas-theme">{{theme}}</label><select id="atlas-theme"><option value="celestial">{{celestialTheme}}</option><option value="parchment">{{parchmentTheme}}</option><option value="oppenheimer">Oppenheimer</option></select></div>
-          <p id="theme-save-status" class="note inline-feedback" role="status"></p><button id="theme-retry" type="button" class="secondary size-small" hidden>{{retryThemeSave}}</button>
+          <div class="theme-setting"><label for="atlas-theme">{{theme}}</label><select id="atlas-theme" aria-describedby="theme-save-status"><option value="celestial">{{celestialTheme}}</option><option value="parchment">{{parchmentTheme}}</option><option value="oppenheimer">Oppenheimer</option></select></div>
+          <p id="theme-save-status" class="note inline-feedback" role="status"></p><button id="theme-retry" type="button" class="size-small" hidden>{{retryThemeSave}}</button>
           <form id="orbital-settings" aria-label="Orbital appearance">
             <label>Particles<select name="count"></select></label>
             <label>Hold time (seconds)<input name="hold" type="number" step="any" required></label>
             <label>Morph time (seconds)<input name="morph" type="number" step="any" required></label>
             <div class="orbital-colours"><label>Cool<input name="cool" type="color"></label><label>Warm<input name="amber" type="color"></label><label>Highlight<input name="highlight" type="color"></label></div>
-            <button type="submit" class="secondary size-small">Save orbital settings</button><p class="note" role="status"></p>
+            <button type="submit" class="primary size-small">Save orbital settings</button><p class="note" role="status"></p>
           </form>
         </details>

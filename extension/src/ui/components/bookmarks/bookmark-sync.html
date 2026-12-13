@@ -4,7 +4,7 @@
   <p>{{connectAFirefoxBookmarkFolderTo}}</p>
   <p class="note">{{onlyTheFolderYouChooseIs}}</p>
   <p class="note">{{onlyBookmarksDirectlyOnTheToolbar}}</p>
-  <button id="grant-bookmark-permission" type="button">{{connectFirefoxBookmarks}}</button>
+  <button id="grant-bookmark-permission" type="button" class="primary">{{connectFirefoxBookmarks}}</button>
   <section id="sync-comparison" hidden>
     <h3 id="sync-comparison-heading" tabindex="-1">{{chooseTheCopyToKeep}}</h3>
     <p>{{bothCopiesAreShownBelowChoosing}}</p>
@@ -12,19 +12,19 @@
       <section>
         <h4>{{atlas}}</h4>
         <ul id="sync-local-groups"></ul>
-        <button type="button" class="secondary" data-sync-side="ATLAS">{{keepTheseAtlasShortcuts}}</button>
+        <button type="button" data-sync-side="ATLAS">{{keepTheseAtlasShortcuts}}</button>
       </section>
       <section>
         <h4>{{firefox}}</h4>
         <ul id="sync-remote-groups"></ul>
-        <button type="button" class="secondary" data-sync-side="FIREFOX">{{keepTheseFirefoxBookmarks}}</button>
+        <button type="button" data-sync-side="FIREFOX">{{keepTheseFirefoxBookmarks}}</button>
       </section>
     </div>
   </section>
   <p id="sync-ongoing-warnings" class="note"></p>
   <p id="bookmark-sync-feedback" class="inline-feedback" role="status"></p>
   <div class="actions dialog-actions">
-    <button id="close-bookmark-sync" class="secondary" type="button">{{close}}</button>
+    <button id="close-bookmark-sync" type="button">{{close}}</button>
     <button id="compare-bookmark-sync" type="button" hidden>{{compareConflictingChanges}}</button>
     <button id="retry-bookmark-sync" type="button" hidden>{{retrySync}}</button>
     <button id="disconnect-bookmark-sync" type="button" class="text-button" hidden>{{disconnectKeepingBothCopies}}</button>

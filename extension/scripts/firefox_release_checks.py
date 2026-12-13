@@ -70,7 +70,8 @@ def run_release_upgrade(client, ui_handle, ui_url, port, wait_for, restart_brows
     assert client.message({'kind': 'CONFIRM_POLICY', 'proposalId': proposal['id']})['result']['type'] == 'COMMITTED'
     client.script('document.getElementById("show-sites").click();')
     fields({'sites-search': 'root.localhost'})
-    directory_menu = baseline_version == '0.3.5'
+    directory_menu = baseline_version in ('0.3.5', '0.4.0', '0.4.1')
+    has_directory_order = directory_menu or baseline_version in ('0.3.1', '0.3.2', '0.3.3', '0.3.4')
     wait_for(lambda: client.script('const r=document.querySelector("#sites-list .site-row");if(r){(arguments[0]?r.nextElementSibling:r).click();return !document.getElementById("edit-site").disabled;}return false;', directory_menu), 'selected custom host')
     client.script('document.getElementById("edit-site").click();')
     fields({'site-name': 'Release research desk', 'site-category': 'Release fixtures'})
@@ -85,8 +86,8 @@ def run_release_upgrade(client, ui_handle, ui_url, port, wait_for, restart_brows
         client.script('document.getElementById("show-home").click();document.getElementById("customize-home").click();')
     if not directory_menu:
         wait_for(lambda: client.script('return [...document.querySelectorAll("[data-layout-category]")].some(r=>r.dataset.layoutCategory==="release fixtures");'), 'custom category control')
-    seed_layout = layout(); seed_order = directory_order() if baseline_version in ('0.3.1', '0.3.2', '0.3.3', '0.3.4', '0.3.5') else None
-    if baseline_version in ('0.3.1', '0.3.2', '0.3.3', '0.3.4', '0.3.5'):
+    seed_layout = layout(); seed_order = directory_order() if has_directory_order else None
+    if has_directory_order:
         client.script('document.getElementById("show-sites").click();document.getElementById("sites-categories-back").click();')
         wait_for(lambda: client.script('const b=[...document.querySelectorAll("#sites-categories .category-shortcut")].find(b=>b.dataset.categoryKey==="release fixtures");if(!b)return false;b.focus();b.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowUp",altKey:true,bubbles:true}));return true;'), 'All Sites keyboard category reorder')
         wait_for(lambda: (v:=directory_order()) and v!=seed_order, 'acknowledged directory order save')
@@ -99,9 +100,9 @@ def run_release_upgrade(client, ui_handle, ui_url, port, wait_for, restart_brows
         client.script('document.getElementById("show-settings").click();document.querySelector("[data-settings-panel=home-settings]").click();')
     else:
         wait_for(lambda: client.script('const r=[...document.querySelectorAll("[data-layout-category]")].find(r=>r.dataset.layoutCategory==="release fixtures");const b=r?.querySelector("[data-layout-action]:not(:disabled)");if(!b)return false;b.click();return true;'), 'enabled category reorder')
-    if baseline_version not in ('0.3.1', '0.3.2', '0.3.3', '0.3.4', '0.3.5'):
+    if not has_directory_order:
         wait_for(lambda: (v:=layout()) and v['revision']>seed_layout['revision'] and v['value']!=seed_layout['value'], 'acknowledged layout save')
-    if baseline_version in ('0.2.5', '0.2.6', '0.2.7', '0.2.8', '0.3.1', '0.3.2', '0.3.3', '0.3.4', '0.3.5'):
+    if has_directory_order or baseline_version in ('0.2.5', '0.2.6', '0.2.7', '0.2.8'):
         if directory_menu:
             client.script('document.getElementById("advanced-pin-settings").open=true;')
         elif baseline_version in ('0.2.6', '0.2.7', '0.2.8', '0.3.1', '0.3.2', '0.3.3', '0.3.4'):
@@ -111,13 +112,13 @@ def run_release_upgrade(client, ui_handle, ui_url, port, wait_for, restart_brows
         wait_for(lambda: (v:=category_icons()) and any(e['key']=='release fixtures' and e['icon']=='feather' for e in v['value']['entries']), 'signed category icon save')
     else:
         client.script('document.getElementById("close-home-customization").click();')
-    if baseline_version in ('0.2.3', '0.2.4', '0.2.5', '0.2.6', '0.2.7', '0.2.8', '0.3.1', '0.3.2', '0.3.3', '0.3.4', '0.3.5'):
+    if has_directory_order or baseline_version in ('0.2.3', '0.2.4', '0.2.5', '0.2.6', '0.2.7', '0.2.8'):
         wait_for(lambda: client.script('return !document.getElementById("edit-pins").disabled;'), 'signed bookmark editor')
         client.script('document.getElementById("edit-pins").click();')
         wait_for(lambda: client.script('return !!document.querySelector("#bookmark-pages [data-field=url]");'), 'signed bookmark fields')
         client.script('''for(const [field,value] of [['label','Release saved page'],['url','https://root.localhost/release?fixture=page#chapter']]){const e=document.querySelector('#bookmark-pages [data-field='+field+']');e.value=value;e.dispatchEvent(new Event('input',{bubbles:true}));}document.getElementById('save-bookmarks').click();''')
         wait_for(lambda: client.script('return !document.getElementById("bookmark-editor").open;') and bookmarks(), 'signed bookmark save')
-    if baseline_version in ('0.2.8','0.3.1', '0.3.2', '0.3.3', '0.3.4', '0.3.5'):
+    if baseline_version == '0.2.8' or has_directory_order:
         wait_for(lambda: (v:=bookmark_sync()) and v['value']['enabled'] and v['value']['issue']=='NONE' and not v['value']['pending'], 'signed automatic toolbar connection')
         assert bookmark_sync()['value']['scope'] == 'toolbar'
     elif baseline_version in ('0.2.4', '0.2.5', '0.2.6', '0.2.7'):
@@ -169,10 +170,10 @@ def run_release_upgrade(client, ui_handle, ui_url, port, wait_for, restart_brows
     assert before['policy']['blacklist'] and before_workspace['value']['draft']['changes']
     assert before_workspace['value']['draft']['editor']['name'] == 'Unfinished fields retained'
     assert before['accessState']['grants'] and before['accessState']['pendingRequests']
-    before_order = directory_order() if baseline_version in ('0.3.1', '0.3.2', '0.3.3', '0.3.4', '0.3.5') else None
+    before_order = directory_order() if has_directory_order else None
     observations = []; expected_icons = category_icons(); expected_theme = None
     themed_candidate = tuple(map(int, candidate_version.split('.'))) >= (0, 3, 1)
-    test_orbital = baseline_version == '0.3.5' and tuple(map(int, candidate_version.split('.'))) >= (0, 3, 6)
+    test_orbital = directory_menu and tuple(map(int, candidate_version.split('.'))) >= (0, 3, 6)
     theme_choice = 'oppenheimer' if test_orbital else 'parchment'
     saved_orbital = None
     # A full restart removes the temporary overlay and restores the actual signed
@@ -192,7 +193,7 @@ def run_release_upgrade(client, ui_handle, ui_url, port, wait_for, restart_brows
         assert bookmarks() == before_bookmarks, label
         assert bookmark_sync() == before_sync, label
         assert category_icons() == expected_icons, label
-        if baseline_version in ('0.3.1', '0.3.2', '0.3.3', '0.3.4', '0.3.5'): assert directory_order() == before_order, label
+        if has_directory_order: assert directory_order() == before_order, label
         if themed_candidate:
             if label == 'upgrade':
                 client.script('document.getElementById("show-settings").click();document.querySelector("[data-settings-panel=appearance-settings]").click();const e=document.getElementById("atlas-theme");e.value=arguments[0];e.dispatchEvent(new Event("change",{bubbles:true}));', theme_choice)
@@ -207,7 +208,8 @@ def run_release_upgrade(client, ui_handle, ui_url, port, wait_for, restart_brows
             if test_orbital:
                 assert client.script('return JSON.parse(localStorage.getItem("atlas-oppenheimer-v1"));') == saved_orbital, label
                 if not overlay:
-                    assert client.script('return document.documentElement.dataset.theme;') == 'celestial', label
+                    rollback_theme = 'oppenheimer' if baseline_version in ('0.4.0', '0.4.1') else 'celestial'
+                    assert client.script('return document.documentElement.dataset.theme;') == rollback_theme, label
             if overlay:
                 assert client.script('return document.documentElement.dataset.theme;') == theme_choice, label
                 client.script('document.getElementById("show-access").click();')

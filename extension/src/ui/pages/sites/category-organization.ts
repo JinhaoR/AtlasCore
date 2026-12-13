@@ -33,7 +33,8 @@ export function initializeHomeOrganization(root: HTMLElement, warning: HTMLEleme
     await ordering.change({ version: 1, mode: 'custom', keys: [...next, ...orderKeys().filter(k => !next.includes(k))], catalog: layout() });
   }
   let icons: CategoryIconSession | null = null, iconStorage: Awaited<ReturnType<typeof openCategoryIconRepository>> | null = null, iconOpenFailed = false, iconsOpening = false;
-  const pickIcon = categoryIconPicker((key, value) => { void icons?.change(key, value); });
+  const pickIcon = categoryIconPicker((key, value) => { void icons?.change(key, value); },
+    'Category icon', () => el('sites-search'));
   async function openIcons(): Promise<void> {
     if (iconsOpening || disposed) return;
     iconsOpening = true;
@@ -128,7 +129,8 @@ export function initializeHomeOrganization(root: HTMLElement, warning: HTMLEleme
   const initialized = Promise.all([open(), openIcons(), openOrder()]);
   const canChooseIcon = () => !!icons?.saved && !icons.busy && !icons.conflict && icons.failure !== 'UNAVAILABLE';
   function chooseIcon(button: HTMLButtonElement, key: string): void {
-    if (canChooseIcon()) pickIcon(button, key, (icons?.draft ?? icons?.saved?.value)?.entries.find(entry => entry.key === key)?.icon ?? '');
+    // A failed choice belongs to Retry. The picker and tile both show the last acknowledged icon.
+    if (canChooseIcon()) pickIcon(button, key, icons?.saved?.value?.entries.find(entry => entry.key === key)?.icon ?? '');
   }
   return { canChooseIcon, chooseIcon, observe, layout, render, change, initialized,
     reorder, orderKeys, orderMode: () => ordering?.saved?.value?.mode ?? 'custom' as CategoryOrderMode,

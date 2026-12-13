@@ -33,17 +33,8 @@
 }
 .directory-navigation button {
   padding: var(--space-1) var(--space-2);
-  border: 0;
-  border-radius: 0;
-  border-block-end: 2px solid transparent;
-  color: var(--muted);
-  background: transparent;
+  --nav-ink: var(--muted);
   font: var(--weight-heading) 1.125rem/1.3 var(--font-title);
-}
-.directory-navigation button:hover:enabled { background: var(--hover); }
-.directory-navigation button[aria-pressed="true"] { color: var(--accent); border-block-end-color: currentColor; }
-@media (forced-colors: active) {
-  .directory-navigation button[aria-pressed="false"] { border-block-end: 0; }
 }
 
 /* Preserve the directory's own offset while opening and closing an editor. */

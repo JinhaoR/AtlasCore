@@ -15,7 +15,11 @@ export function createSiteActions(panel: HTMLElement, options: SitesOptions, vie
   available(): boolean;
   notice(message: string, tone?: FeedbackTone): void;
 }) {
-  const element = within(panel), actions = directoryActions(panel);
+  const element = within(panel);
+  const actions = directoryActions(panel, () => {
+    const list = document.getElementById('sites-list');
+    return list?.checkVisibility() ? list : document.getElementById('sites-search');
+  });
   const text = (id: string, value: string) => setProperty(element(id), 'textContent', value);
   const { begin, inspect, stageRemoval, entries, notice } = page;
   let iconTarget: { key: string; source: HTMLButtonElement } | null = null;

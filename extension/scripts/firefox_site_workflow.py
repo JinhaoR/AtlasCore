@@ -21,7 +21,7 @@ def check_pressed(client, selector, surface, border=None, width='1px'):
             const n=document.querySelector(arguments[0]), s=getComputedStyle(n);
             const probe=document.createElement('span'); n.append(probe);
             const color=key=>{probe.style.color='var('+key+')'; return getComputedStyle(probe).color;};
-            const expected=[color(arguments[1]), arguments[2] ? arguments[3] : '0px'];
+            const expected=[arguments[1] ? color(arguments[1]) : 'rgba(0, 0, 0, 0)', arguments[2] ? arguments[3] : '0px'];
             const actual=[s.backgroundColor,s.borderBottomWidth];
             if (arguments[2]) { expected.push(color(arguments[2])); actual.push(s.borderBottomColor); }
             probe.remove();
@@ -47,25 +47,27 @@ def check_control_states(client):
     """Measure production selectors under a real pointer with the native icon picker open."""
     picker = '.category-icon-picker:popover-open'
     original = client.script('return document.documentElement.dataset.theme;')
-    original_top = client.script('return document.querySelector(arguments[0]).style.top;', picker)
     client.script("""
         const panel = document.querySelector(arguments[0]);
         const sample = document.createElement('div');
         sample.id = 'control-state-sample';
         sample.style.gridColumn = '1 / -1';
         // Keep specimens inside the open popover so they receive pointer events.
-        sample.innerHTML = '<button>Primary</button><button class="secondary">Other</button>'
+        sample.innerHTML = '<button type="button" class="primary">Primary</button><button type="button" data-ordinary>Other</button>'
           + '<button class="text-button">Edit</button><button class="text-button destructive">Discard</button>'
           + '<button class="bookmark-open">Shortcut</button><button class="destructive">End access</button>'
           + '<div class="search-dropdown" style="position:static"><button class="directory-result" disabled>Unavailable</button></div>';
-        panel.style.top = '8px';
         panel.append(sample);
-    """, picker)
+        // Let the anchored popover settle after the sample changes its height.
+        const done = arguments[1];
+        requestAnimationFrame(() => requestAnimationFrame(() => done(true)));
+    """, picker, asynchronous=True)
     try:
         cases = [
-            (picker + ' .icon-option', '--accent', '--surface'),
+            (picker + ' .icon-option[aria-pressed=true]', '--accent', '--selected'),
+            (picker + ' .icon-option[aria-pressed=false]', '--accent', '--surface'),
             ('#control-state-sample > button:first-child', '--on-accent', '--accent-hover'),
-            ('.secondary', '--accent', '--hover'), ('.text-button:not(.destructive)', '--accent', '--hover'),
+            ('[data-ordinary]', '--ink', '--hover'), ('.text-button:not(.destructive)', '--accent', '--hover'),
             ('.destructive', '--cancel-ink', '--cancel-surface'), ('.bookmark-open', '--ink', '--hover'),
             ('button.destructive:not(.text-button)', '--cancel-ink', '--cancel-surface'), ('.directory-result', '--ink', None),
         ]
@@ -90,10 +92,10 @@ def check_control_states(client):
                 """, target, ink, surface)
                 assert result['hover'] and result['actual'] == result['expected'], (palette, target, result)
             check_pressed(client, '#control-state-sample > button:first-child', '--accent', '--on-accent')
-            check_pressed(client, '#control-state-sample .secondary', '--selected', '--control-border')
+            check_pressed(client, '#control-state-sample [data-ordinary]', '--selected', '--accent')
             check_pressed(client, '#control-state-sample .destructive:not(.text-button)', '--cancel-hover', '--cancel-border')
     finally:
-        client.script("document.querySelector('#control-state-sample').remove();document.documentElement.dataset.theme=arguments[0];document.querySelector(arguments[1]).style.top=arguments[2];", original, picker, original_top)
+        client.script("document.querySelector('#control-state-sample').remove();document.documentElement.dataset.theme=arguments[0];", original)
 
 
 def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
@@ -161,9 +163,9 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
             return now - ready_since >= 1
         wait_for(category_ready, 'settled category directory')
         if not baseline:
-            check_directory_buttons(c, ('#add-site', '--accent', '--on-accent'),
-                ('#show-sites', '--hover', '--accent', '2px'),
-                ('#sites-categories-back', '--hover', '--accent', '2px'))
+            check_directory_buttons(c, ('#add-site', '--selected', '--accent'),
+                ('#show-sites', None, '--accent', '2px'),
+                ('#sites-categories-back', None, '--accent', '2px'))
         # Reordering uses the wrapper's grid slot and preserves the primary tile.
         points=c.script("""window.firstTile=document.querySelector('#sites-categories .category-shortcut');
           window.categoryDragProbe=[];

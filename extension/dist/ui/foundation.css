@@ -93,7 +93,17 @@ dialog {
 }
 dialog::backdrop { background: var(--backdrop); }
 dialog h2 { margin: 0 0 var(--space-3); font: var(--weight-heading) var(--heading-2)/1.2 var(--font-title); }
-.dialog-actions { justify-content: flex-end; border-top: 1px solid var(--border); padding-top: var(--space-4); }
+/* Let visible peers share each line and wrap before labels get squeezed.
+   A single action keeps its intrinsic width. Hidden actions take no slot. */
+.dialog-actions {
+  align-items: stretch;
+  justify-content: flex-end;
+  border-top: var(--border-width) solid var(--border);
+  padding-top: var(--space-4);
+}
+.dialog-actions:has(> button:not([hidden]) ~ button:not([hidden])) > button {
+  flex: 1 1 9rem;
+}
 @media (max-width: 600px) { dialog { --dialog-padding: var(--space-4); } }
 
 .workflow-footer {
@@ -236,33 +246,53 @@ button {
   cursor: pointer;
   font-weight: var(--weight-control);
   padding: var(--space-2) var(--space-4);
-  color: var(--on-accent);
   overflow-wrap: anywhere;
 }
-:where(button) {
-  border: var(--border-width) solid var(--accent);
-  background: var(--accent);
-}
-:where(button:enabled:hover) { background: var(--accent-hover); }
-:where(button:enabled:active) { background: var(--accent); border-color: var(--on-accent); }
 
-.secondary, .text-button, .destructive {
-  color: var(--accent);
-  border-color: var(--control-border);
-  background: transparent;
+/* Ordinary is the default. A decision's commit opts into .primary. */
+:where(button) {
+  color: var(--ink);
+  border: var(--border-width) solid var(--control-border);
+  background: var(--surface);
 }
-.text-button {
-  min-height: var(--control-small);
-  min-width: 24px;
-  padding: var(--space-1) var(--space-2);
-  border: 0;
-  font-size: var(--text-small);
+:where(button:enabled:hover) { background: var(--hover); }
+:where(button:enabled:active) { background: var(--selected); border-color: var(--accent); }
+
+.primary {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
 }
-:is(.secondary, .text-button):where(:enabled:hover) { background: var(--hover); }
-:is(.secondary, .text-button):where(:enabled:active) { background: var(--selected); }
+.primary:where(:enabled:hover) { background: var(--accent-hover); }
+.primary:where(:enabled:active) { background: var(--accent); border-color: var(--on-accent); }
+
+.text-button { color: var(--accent); border: 0; background: transparent; }
+.text-button:where(:enabled:hover) { background: var(--hover); }
+.text-button:where(:enabled:active) { background: var(--selected); }
 .destructive { color: var(--cancel-ink); border-color: var(--cancel-border); }
 .destructive:where(:enabled:hover) { background: var(--cancel-surface); }
 .destructive:where(:enabled:active) { background: var(--cancel-hover); }
+
+/* Horizontal routes and view choices share paint, not keyboard semantics.
+   Keep the page artwork visible and reserve the line for the current view. */
+.line-navigation button {
+  background: transparent;
+  color: var(--nav-ink, var(--ink));
+  border: 0;
+  border-block-end: 2px solid transparent;
+  border-radius: 0;
+}
+.line-navigation button:where(:enabled:hover) { color: var(--accent); }
+.line-navigation button:where([aria-current="page"], [aria-pressed="true"]) {
+  border-block-end-color: var(--accent);
+  color: var(--accent);
+}
+.line-navigation button:where([aria-current="page"], [aria-pressed="true"]):where(:enabled:hover) { color: var(--ink); }
+.line-navigation button:where(:enabled:active) {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
 
 label { overflow-wrap: anywhere; display: block; font-size: var(--text-label); font-weight: var(--weight-control); margin-bottom: var(--space-4); }
 input, textarea, select {
@@ -291,7 +321,12 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 :is(button, input, select).size-large { min-height: var(--control-large); }
 
 button:disabled { opacity: .6; cursor: default; }
-button:disabled[aria-busy="true"] { cursor: progress; }
+button:disabled[aria-busy="true"] {
+  cursor: progress;
+  opacity: 1;
+  outline: 1px dashed currentColor;
+  outline-offset: -4px;
+}
 input:disabled, textarea:disabled, select:disabled { background: var(--surface-disabled); color: var(--muted); }
 
 a { color: var(--link); text-underline-offset: .16em; }
@@ -307,6 +342,7 @@ textarea { resize: vertical; font: var(--text-small)/1.7 var(--font-mono); }
   :focus-visible { outline-color: Highlight; }
   button, input, select, textarea { border-color: ButtonText; }
   button:disabled { opacity: 1; color: GrayText; }
+  .line-navigation button:not([aria-current="page"], [aria-pressed="true"]) { border-block-end: 0; }
   :is(button, [role="option"]):is([aria-pressed="true"], [aria-current="page"], [aria-selected="true"]) {
     text-decoration: underline;
   }

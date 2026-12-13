@@ -3,14 +3,14 @@ import { canQueueOperation, countdown, accessContextCopy } from '../../app/prese
 import { reconcileChildren, setProperty, within } from '../../dom.js';
 const actions = {
     'request-access': ['Request access', ''],
-    'allow-access': ['Allow access', ''],
-    'open-site': ['Open site', 'secondary'],
+    'allow-access': ['Allow access', 'primary'],
+    'open-site': ['Open site', ''],
     'cancel-request': ['Cancel request', 'destructive'],
     'end-access': ['End access', 'destructive'],
     'end-journey': ['End Journey', 'destructive'],
     'restart-journey': ['Start again', ''],
     'retry-site': ['Retry site', ''],
-    dismiss: ['Dismiss', 'secondary'],
+    dismiss: ['Dismiss', ''],
 };
 const phases = {
     waiting: ['Confirmation available in', 'Waiting to confirm access'],

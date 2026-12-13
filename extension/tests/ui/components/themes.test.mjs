@@ -33,7 +33,8 @@ test('theme changes only the root attribute and its one presentation preference;
 });
 test('failed and uncertain saves retain the choice without applying it; explicit retry can save',()=>{
   const f=fixture();initializeTheme(f.doc,f.win);f.fail(true);f.choose('parchment');
-  assert.equal(f.doc.documentElement.dataset.theme,'celestial');assert.equal(f.select.value,'parchment');
+  assert.equal(f.doc.documentElement.dataset.theme,'celestial');assert.equal(f.select.value,'celestial');
+  assert.equal(f.retry.textContent,'Retry saving Parchment');
   assert.match(f.status.textContent,/not saved/);assert.equal(f.status.getAttribute('data-tone'),'error');assert.equal(f.retry.hidden,false);
   f.uncertain(true);f.doc.fire('click',{target:{id:'theme-retry'}});assert.match(f.status.textContent,/could not be verified/);assert.equal(f.status.getAttribute('data-tone'),'uncertain');
   f.fail(false);f.uncertain(false);f.doc.fire('click',{target:{id:'theme-retry'}});
@@ -44,7 +45,8 @@ test('external changes reread storage, preserve an unsaved choice and dispose li
   f.win.fire('storage',{key:themeKey,newValue:'celestial',storageArea:f.storage});
   assert.equal(f.select.value,'parchment');assert.equal(f.writes(),0);
   f.fail(true);f.choose('celestial');f.win.fire('storage',{key:themeKey,storageArea:f.storage});
-  assert.equal(f.select.value,'celestial');assert.equal(f.doc.documentElement.dataset.theme,'parchment');assert.match(f.status.textContent,/Another window/);
+  assert.equal(f.select.value,'parchment');assert.equal(f.doc.documentElement.dataset.theme,'parchment');assert.match(f.status.textContent,/Another window/);
+  assert.equal(f.retry.textContent,'Retry saving Celestial');
   f.win.fire('pagehide');assert.equal(f.win.listeners.size,0);assert.equal(f.doc.listeners.size,0);
 });
 test('native storage clear resets the appearance without writing or changing unrelated state',()=>{

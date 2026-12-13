@@ -11,7 +11,7 @@ import { destinationIndex } from '../../../dist/lib/ui/destinations/destinations
 import { readDestinationPreferences, replaceDestinationMetadata } from '../../../dist/lib/ui/destinations/destination-metadata.js';
 import { explicitDestinationHosts } from '../../../dist/lib/ui/destinations/destination-policy.js';
 import { initializeSites } from '../../../dist/lib/ui/pages/sites/sites-page.js';
-import { fixture } from '../../support/fixture.mjs';
+import { fixture, deferred } from '../../support/fixture.mjs';
 import { sitesFixture, original } from '../../support/ui-fixture.mjs';
 
 const empty = { version: 1, destinations: [], pending: null };
@@ -21,6 +21,32 @@ async function add(f, hostname, access = 'WHITELIST', name = hostname) {
   f.el('add-site').fire('click'); f.el('site-name').value = name; f.el('site-hostname').value = hostname;
   f.el('site-access').value = access; f.el('site-category').value = 'Books'; await f.stage();
 }
+
+test('Send to Vault locks the reviewed batch before the first verification and releases on failure', async t => {
+  const f = await sitesFixture(t);
+  await add(f, 'locked.example');
+  f.el('review-destination-draft').fire('click');
+  f.sites.render(true);
+  const started = deferred(), release = deferred();
+  let reads = 0;
+  f.settings.verify = async () => { ++reads; started.resolve(); return release.promise; };
+  const submit = f.el('submit-destination-draft');
+  submit.fire('click');
+  submit.fire('click');
+  await started.promise;
+  f.sites.render(true);
+  const pending = [reads, submit.disabled, submit.getAttribute('aria-busy'), f.el('discard-destination-draft').disabled];
+  release.resolve(null);
+  await f.flush();
+  f.sites.render(true);
+  assert.deepEqual(pending, [1, true, 'true', true]);
+  assert.equal(submit.disabled, false);
+  assert.equal(f.proposals(), 0);
+  assert.equal((await f.raw.load()).value.draft.changes.length, 1);
+  delete f.settings.verify;
+  await f.submit();
+  assert.equal(f.proposals(), 1);
+});
 
 test('multiple Whitelist additions form one complete immutable candidate', async t => {
   const f = await model(t), before = structuredClone(f.controller.getView().snapshot); let d = f.draft;
@@ -137,8 +163,78 @@ test('temporary unavailable adapter never erases draft or permits submission', a
 });
 test('explicit discard is confirmable and never changes policy', async t => {
   const f = await sitesFixture(t); await add(f, 'discard.example'); const before = structuredClone(f.controller.getView().snapshot);
-  window.confirm = () => false; f.el('discard-destination-draft').fire('click'); assert.ok(f.sites.session().value.draft);
-  window.confirm = () => true; f.el('discard-destination-draft').fire('click'); await f.flush(); assert.equal(f.sites.session().value.draft, null); assert.deepEqual(f.controller.getView().snapshot, before);
+  f.el('review-destination-draft').click(); await f.flush(); f.sites.render(true);
+  const discard = f.el('discard-destination-draft'), dialog = f.el('discard-draft-dialog');
+  discard.click();
+  assert.equal(document.activeElement, f.el('keep-destination-draft'));
+  dialog.fire('cancel');
+  assert.equal(dialog.open, false);
+  assert.equal(document.activeElement, discard);
+  assert.ok(f.sites.session().value.draft);
+  discard.click(); f.el('keep-destination-draft').click();
+  assert.equal(dialog.open, false);
+  assert.ok(f.sites.session().value.draft);
+  const held = Promise.withResolvers(), repo = f.sites.session().repository, save = repo.save;
+  let writes = 0;
+  repo.save = async (...args) => { ++writes; await held.promise; return save(...args); };
+  discard.click();
+  f.el('confirm-discard-draft').click(); f.el('confirm-discard-draft').fire('click');
+  dialog.fire('cancel'); f.sites.render(true);
+  assert.equal(dialog.open, true);
+  assert.equal(f.el('destination-draft-panel').hidden, false);
+  assert.equal(f.el('destination-draft-panel').dataset.review, 'true');
+  assert.equal(f.el('confirm-discard-draft').getAttribute('aria-busy'), 'true');
+  assert.equal(f.el('keep-destination-draft').disabled, true);
+  assert.equal(f.sites.view(), 'review');
+  held.resolve(); await f.flush();
+  assert.equal(writes, 1);
+  assert.equal(dialog.open, false);
+  assert.equal(f.sites.session().value.draft, null);
+  assert.deepEqual(f.controller.getView().snapshot, before);
+});
+test('removing a reviewed row waits for storage and a failed removal retains it for retry', async t => {
+  const f = await sitesFixture(t); await add(f, 'retained.example');
+  f.el('review-destination-draft').click(); await f.flush(); f.sites.render(true);
+  const session = f.sites.session(), before = structuredClone(session.value), held = Promise.withResolvers();
+  const row = f.el('destination-draft-items').children[0];
+  const remove = row.querySelector('.actions').children.find(button => button.dataset.draftAction === 'REMOVE');
+  const repo = session.repository, save = repo.save;
+  let writes = 0;
+  repo.save = () => { ++writes; return held.promise; };
+  remove.click(); remove.fire('click'); f.sites.render(true);
+  assert.equal(f.sites.view(), 'review');
+  assert.equal(f.el('destination-draft-items').children[0], row);
+  assert.equal(remove.getAttribute('aria-busy'), 'true');
+  assert.equal(f.el('discard-destination-draft').disabled, true);
+  held.resolve({ type: 'FAILED' }); await f.flush(); f.sites.render(true);
+  assert.equal(writes, 1);
+  assert.equal(session.failure, 'FAILED');
+  assert.deepEqual(session.value, before);
+  repo.save = save;
+  f.el('retry-destination-draft').click(); await f.flush(); f.sites.render(true);
+  assert.deepEqual((await f.raw.load()).value, before);
+  remove.click(); await f.flush(); f.sites.render(true);
+  assert.equal((await f.raw.load()).value.draft.changes.length, 0);
+  assert.equal(f.sites.view(), 'browse');
+  assert.equal(f.proposals(), 0);
+});
+test('a discard conflict keeps the reviewed work and cannot overwrite a newer draft on retry', async t => {
+  const f = await sitesFixture(t); await add(f, 'retained.example');
+  f.el('review-destination-draft').click(); await f.flush(); f.sites.render(true);
+  const session = f.sites.session(), before = structuredClone(session.value), revision = session.revision;
+  f.el('discard-destination-draft').click();
+  const other = { ...before, draft: null };
+  assert.equal((await f.raw.save(revision, other)).type, 'SAVED');
+  f.el('confirm-discard-draft').click(); await f.flush(); f.sites.render(true);
+  assert.equal(session.conflict, true);
+  assert.equal(session.unsaved, true);
+  assert.equal(session.revision, revision);
+  assert.deepEqual(session.value, before);
+  assert.equal(f.sites.view(), 'review');
+  assert.equal(document.activeElement, f.el('reload-shared-draft'));
+  assert.equal(await session.retry(), false);
+  assert.deepEqual((await f.raw.load()).value, other);
+  assert.equal(f.proposals(), 0);
 });
 test('stale policy, metadata and pin baselines are separately identified', async t => {
   const f = await model(t), d = stageDestination(f.draft, 'host:new.example', desired('new.example'));

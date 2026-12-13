@@ -30,15 +30,42 @@ export function createSiteEditor(dialog, options, workflow, page) {
     const element = within(dialog), input = (id) => element(id);
     const text = (id, value) => setProperty(element(id), 'textContent', value);
     const { notice, closeDetails, showView, view } = page;
-    let stagingValue = null;
-    const savingForm = () => stagingValue !== null && stagingValue === workflow.session?.value;
+    let pending = null;
+    const savingForm = () => !!pending && (!pending.value || pending.value === workflow.session?.value);
     const editorControls = editorFields(element('site-draft'), { editor: () => workflow.session?.value.draft?.editor,
         policy: () => workflow.session?.value.draft?.baseline.policy, live: () => !page.disposed(),
         hasOtherEdits: () => {
             const draft = workflow.session?.value.draft;
             return draft?.changes.some(change => change.id !== draft.editor?.id) ?? false;
         } });
-    const { read: currentEditor, restore: restoreEditor, scope, clearError: clearFieldError } = editorControls;
+    const { read: currentEditor, restore: restoreEditor, scope } = editorControls;
+    async function saveEditor(action, next, retained) {
+        const session = workflow.session;
+        if (!session || savingForm())
+            return false;
+        // setDraft publishes synchronously. Keep the form mounted and locked even
+        // when the next workspace intentionally omits the editor.
+        const operation = { action };
+        pending = operation;
+        const saving = session.setDraft(next);
+        operation.value = session.value;
+        const saved = await saving;
+        if (pending === operation)
+            pending = null;
+        if (page.disposed() || session.value !== operation.value)
+            return false;
+        if (!saved) {
+            // Retain the editable copy for explicit local retry. Do not replay a discard.
+            session.value = { ...session.value, draft: retained };
+            if (retained?.editor)
+                editorControls.remember(retained.editor);
+            notice('Your edits could not be saved. Keep this page open and retry.', session.conflict ? 'error' : 'uncertain');
+            options.changed();
+            queueMicrotask(() => { if (dialog.open && !savingForm())
+                element('keep-site-edit').focus(); });
+        }
+        return saved;
+    }
     async function keepEdit() {
         if (savingForm())
             return;
@@ -62,9 +89,7 @@ export function createSiteEditor(dialog, options, workflow, page) {
         const draft = workflow.session?.value.draft;
         if (!workflow.session || !draft?.editor || meaningfulEditor())
             return false;
-        const save = workflow.session.setDraft(draft.changes.length ? { ...draft, editor: null } : null);
-        const published = workflow.session.value;
-        if (!await save || published !== workflow.session.value)
+        if (!await saveEditor('keep-site-edit', draft.changes.length ? { ...draft, editor: null } : null, draft))
             return false;
         restoreEditor();
         return true;
@@ -75,8 +100,7 @@ export function createSiteEditor(dialog, options, workflow, page) {
         const website = input('site-hostname');
         if (event?.target === website) {
             const pastedLink = /^https?:\/\//i.test(website.value) && editorHostname(website.value);
-            if (pastedLink)
-                text('site-address-note', `Applies to all pages and ports on ${pastedLink}.`);
+            text('site-address-note', pastedLink ? `Applies to all pages and ports on ${pastedLink}.` : '');
             setProperty(element('site-address-note'), 'hidden', !pastedLink);
         }
         if (event?.target === website && /^https?:\/\//i.test(website.value)
@@ -96,7 +120,7 @@ export function createSiteEditor(dialog, options, workflow, page) {
                 renderFeedback(feedback, { message: error.message, tone: 'error' });
             }
             else
-                clearFieldError();
+                editorControls.error.clear();
         }
         editorControls.remember(editor);
         workflow.session.setEditor(editor);
@@ -142,6 +166,7 @@ export function createSiteEditor(dialog, options, workflow, page) {
             }
         }
         setProperty(element('site-address-note'), 'hidden', true);
+        text('site-address-note', '');
         const initial = initialEditor(draft, id);
         const noMatches = !page.entries().some(entry => matchesSite(entry, page.search()));
         const editor = !id && noMatches ? { ...initial, ...siteSearchPrefill(page.search()) } : initial;
@@ -168,19 +193,17 @@ export function createSiteEditor(dialog, options, workflow, page) {
     }
     async function stage(immediateDisplay = false) {
         const state = page.getViewSnapshot(), editor = currentEditor(), draft = workflow.session?.value.draft;
-        if (!state || !editor || !draft || !workflow.session || workflow.submitting || workflow.session.conflict || workflow.activeReceipt())
+        if (!state || !editor || !draft || !workflow.session || savingForm() || !options.canEdit()
+            || workflow.submitting || workflow.session.conflict || workflow.session.failure || workflow.activeReceipt())
             return;
         const { hosts, name, error } = siteFieldsForReview(editor);
         if (error) {
-            clearFieldError();
             const field = input(error.field);
-            setAttribute(field, 'aria-invalid', 'true');
-            renderFeedback(element('site-field-error'), { message: error.message, tone: 'error' });
             const disclosure = field.closest('details');
             if (disclosure)
                 disclosure.open = true;
-            field.closest('label')?.after?.(element('site-field-error'));
-            field.focus();
+            (field.closest('.columns') ?? field.closest('label'))?.after(element('site-field-error'));
+            editorControls.error.show(field, error.message);
             return;
         }
         const suggestions = categorySuggestions(workflow.preferences.destinations.map(d => d.category), draft.changes.flatMap(c => c.after ? [c.after.metadata.category] : []));
@@ -190,25 +213,10 @@ export function createSiteEditor(dialog, options, workflow, page) {
             ...(editor.includeSubdomains && editor.access !== 'BLACKLIST' ? { includeSubdomains: true } : {}) };
         const staged = stageDestination(draft, id, after);
         // Saving appearance from one editor must never submit a different site's changes.
+        const action = immediateDisplay ? 'save-site-display' : 'propose-site';
         immediateDisplay = immediateDisplay && staged.changes.every(change => change.id === id)
             && !assessDraft(staged, workflow.baseline(state)).policyChanged;
-        const saving = workflow.session.setDraft(staged), published = workflow.session.value;
-        stagingValue = published;
-        const saved = await saving;
-        if (stagingValue === published)
-            stagingValue = null;
-        if (!saved) {
-            // A pending save can finish after the user opens/types into another
-            // editor. Restore the failed editor only if no newer work replaced it.
-            if (workflow.session.value === published) {
-                workflow.session.value = { ...workflow.session.value, draft: { ...staged, editor } };
-                editorControls.remember(editor);
-            }
-            notice('Your edits could not be saved. Keep this page open and retry.', workflow.session.conflict ? 'error' : 'uncertain');
-            options.changed();
-            return;
-        }
-        if (published !== workflow.session.value)
+        if (!await saveEditor(action, staged, { ...staged, editor }))
             return;
         restoreEditor();
         closeDetails();
@@ -238,16 +246,15 @@ export function createSiteEditor(dialog, options, workflow, page) {
     input('site-hostname').addEventListener('change', persistEditor);
     element('site-form').addEventListener('submit', event => { event.preventDefault(); void stage(); });
     element('save-site-display').addEventListener('click', () => void stage(true));
-    element('cancel-site-draft').addEventListener('click', () => {
-        if (workflow.session?.value.draft && !workflow.activeReceipt() && !workflow.submitting) {
-            void workflow.session.setDraft({ ...workflow.session.value.draft, editor: null }).then(saved => {
-                restoreEditor();
-                if (saved) {
-                    closeDetails();
-                    notice('');
-                }
-            });
-        }
+    element('cancel-site-draft').addEventListener('click', async () => {
+        const draft = workflow.session?.value.draft;
+        if (!draft?.editor || workflow.activeReceipt() || workflow.submitting || savingForm())
+            return;
+        if (!await saveEditor('cancel-site-draft', { ...draft, editor: null }, draft))
+            return;
+        restoreEditor();
+        closeDetails();
+        notice('');
     });
     for (const id of ['site-name', 'site-hostname', 'site-category', 'site-access', 'site-www', 'site-extra', 'site-pin', 'site-subdomains'])
         element(id).addEventListener('input', persistEditor);
@@ -270,12 +277,14 @@ export function createSiteEditor(dialog, options, workflow, page) {
                     : session?.failure ? 'Edits could not be saved. Keep this page open. Close this dialog to retry saving.' : '';
             text('keep-edit-note', issue || (savingForm() ? 'Saving changes…' : 'Close keeps your unfinished edit for later.'));
             setAttribute(element('keep-edit-note'), 'data-tone', issue ? 'uncertain' : 'status');
+            for (const id of ['propose-site', 'save-site-display', 'keep-site-edit', 'cancel-site-draft'])
+                setAttribute(element(id), 'aria-busy', savingForm() && pending?.action === id ? 'true' : null);
             for (const id of ['propose-site', 'save-site-display']) {
-                setProperty(element(id), 'disabled', locked || savingForm());
+                setProperty(element(id), 'disabled', locked || !!session?.failure || savingForm());
             }
             setProperty(element('keep-site-edit'), 'disabled', savingForm());
             setProperty(element('cancel-site-draft'), 'disabled', savingForm() || workflow.submitting || !!workflow.activeReceipt());
-            setProperty(element('cancel-site-draft'), 'hidden', !unfinished);
+            setProperty(element('cancel-site-draft'), 'hidden', !unfinished && !(savingForm() && pending?.action === 'cancel-site-draft'));
             editorControls.lock(savingForm() || workflow.submitting || !!workflow.activeReceipt() || !!workflow.session?.conflict);
         },
     };

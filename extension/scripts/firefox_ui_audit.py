@@ -365,7 +365,7 @@ def run_ui_audit(client, wait_for, run, ui_url):
         click('#show-sites')
         click('#sites-categories-back')
         hover('#add-site')
-        inspect(theme + '-primary-hover', '#add-site')
+        inspect(theme + '-ordinary-hover', '#add-site')
         inspect(theme + '-more-rest', '#sites-categories .directory-more')
         categories(theme + '-categories')
         resize(1402, 2)

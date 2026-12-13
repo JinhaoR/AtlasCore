@@ -3071,9 +3071,8 @@
     unpinFromHome: "Unpin from Home",
     includedSubdomains: "Includes all current and future subdomains. Your block list and Atlas\u2019s block list still apply to them.",
     pinSaveFailed: "Couldn't confirm this pin was saved. Please try again.",
-    discardDraftQuestion: "Discard your unfinished changes? Your saved sites will stay as they are.",
     draftDiscarded: "Draft discarded. Your saved sites haven't changed.",
-    draftDiscardUncertain: "Couldn't confirm that your draft was discarded. Please retry saving before closing this page.",
+    draftDiscardUncertain: "Couldn\u2019t verify the discard. Your draft is still here. Retry saving to keep your work.",
     appearance: "Appearance",
     theme: "Theme",
     greylistAndJourneys: "Greylist & Journeys",
@@ -3329,6 +3328,36 @@
     if (node.hidden !== (feedback2.message === "")) node.hidden = feedback2.message === "";
   }
 
+  // src/ui/components/dialog.ts
+  function nativeDialog(dialog, busy2, dismiss) {
+    let opener = null;
+    const requestClose = () => {
+      if (!busy2()) dismiss();
+    };
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      requestClose();
+    });
+    return {
+      requestClose,
+      show(from = document.activeElement) {
+        if (dialog.open) return;
+        opener = from;
+        setProperty(dialog, "hidden", false);
+        dialog.showModal();
+      },
+      close() {
+        if (dialog.open) dialog.close();
+        setProperty(dialog, "hidden", true);
+      },
+      restoreFocus(fallback) {
+        if (dialog.open) return;
+        if (opener && opener !== document.body && opener.isConnected !== false && !opener.closest("[hidden]") && !opener.matches(":disabled") && opener.getClientRects?.().length !== 0) opener.focus({ preventScroll: true });
+        else fallback?.();
+      }
+    };
+  }
+
   // src/ui/presentation/presentation-client.ts
   var current = null;
   var presentationView = () => current;
@@ -3360,6 +3389,7 @@
   function initializeBookmarkSync(dialog, connection, warning, changed) {
     const el = within(dialog), warningElement = within(warning);
     let busy2 = false, comparisonToken = null, trigger = null;
+    const modal = nativeDialog(dialog, () => busy2, close);
     const feedback2 = el("bookmark-sync-feedback");
     const labels = { NONE: "Bookmarks are connected.", CONFLICT: "Changes overlap. Compare both copies before continuing.", ROOT_MISSING: "Bookmark connection needs to be reconnected.", PERMISSION: "Firefox bookmark permission is off. Reconnect to resume.", STORAGE: "Bookmark sync could not finish. Your saved access rules are unchanged.", UNSUPPORTED: "Some bookmarks exceed supported limits. Review the folder before retrying.", DUPLICATE: "Two folders identify the same site. Combine them in Firefox, then retry." };
     function render2() {
@@ -3416,21 +3446,16 @@
       }
     }
     function open() {
-      if (!dialog.open) {
-        dialog.hidden = false;
-        dialog.showModal();
-      }
+      modal.show(trigger);
       el("bookmark-sync-heading").focus();
       render2();
     }
     function close() {
-      if (busy2) return;
-      dialog.close();
-      dialog.hidden = true;
+      modal.close();
       comparisonToken = null;
       el("sync-comparison").hidden = true;
       renderInlineFeedback(feedback2, "");
-      trigger?.focus();
+      modal.restoreFocus(() => connection.focus());
     }
     function connect(button) {
       if (busy2) return;
@@ -3453,11 +3478,7 @@
       if (state?.enabled && state.scope === "toolbar") open();
       else connect(source);
     });
-    el("close-bookmark-sync").addEventListener("click", close);
-    dialog.addEventListener("cancel", (e) => {
-      e.preventDefault();
-      close();
-    });
+    el("close-bookmark-sync").addEventListener("click", modal.requestClose);
     const grant = el("grant-bookmark-permission");
     grant.addEventListener("click", () => connect(grant));
     function onAction(id, work) {
@@ -3775,17 +3796,17 @@
     return context ? { kind: "CONTEXT", tabId: context.tabId, contextId: context.contextId } : { kind: "OPEN_DESTINATION", url: `https://${hostnames[0]}/` };
   }
   function homeAccessSummary(view2, now) {
-    const available = view2 != null && view2.controller != null && ["READY", "LOADING", "COMMITTING"].includes(view2.controller.status) && view2.temporaryAccess != null && view2.pendingAccess != null;
+    const available2 = view2 != null && view2.controller != null && ["READY", "LOADING", "COMMITTING"].includes(view2.controller.status) && view2.temporaryAccess != null && view2.pendingAccess != null;
     return {
-      available,
-      pending: available ? view2.pendingAccess.filter((p) => p.confirmBy > now).map((p) => ({
+      available: available2,
+      pending: available2 ? view2.pendingAccess.filter((p) => p.confirmBy > now).map((p) => ({
         ...p,
         // Countdown readiness is display only; the existing workflow asks Core again.
         outcome: now < p.readyAt ? "WAIT" : "REQUIRE_CONFIRMATION",
         link: accessLink(view2, p.requestId, p.hostnames)
       })) : [],
-      grants: available ? view2.temporaryAccess.filter((g) => g.expiresAt > now).map((g) => ({ ...g, link: accessLink(view2, g.requestId, g.hostnames) })) : [],
-      journeys: available ? view2.contexts.flatMap((context) => context.journey && context.journey.phase !== "ENDED" && context.journey.expiresAt > now ? [{ tabId: context.tabId, contextId: context.contextId, journey: context.journey }] : []) : []
+      grants: available2 ? view2.temporaryAccess.filter((g) => g.expiresAt > now).map((g) => ({ ...g, link: accessLink(view2, g.requestId, g.hostnames) })) : [],
+      journeys: available2 ? view2.contexts.flatMap((context) => context.journey && context.journey.phase !== "ENDED" && context.journey.expiresAt > now ? [{ tabId: context.tabId, contextId: context.contextId, journey: context.journey }] : []) : []
     };
   }
 
@@ -3878,14 +3899,14 @@
   // src/ui/pages/access/access.ts
   var actions = {
     "request-access": ["Request access", ""],
-    "allow-access": ["Allow access", ""],
-    "open-site": ["Open site", "secondary"],
+    "allow-access": ["Allow access", "primary"],
+    "open-site": ["Open site", ""],
     "cancel-request": ["Cancel request", "destructive"],
     "end-access": ["End access", "destructive"],
     "end-journey": ["End Journey", "destructive"],
     "restart-journey": ["Start again", ""],
     "retry-site": ["Retry site", ""],
-    dismiss: ["Dismiss", "secondary"]
+    dismiss: ["Dismiss", ""]
   };
   var phases = {
     waiting: ["Confirmation available in", "Waiting to confirm access"],
@@ -4357,22 +4378,22 @@
     categories.push(...added.map((c) => ({ key: c.key, label: c.label, visible: true, collapsed: false, members: [...c.members] })));
     return { version: 1, categories };
   }
-  function changeHomeLayout(layout, key2, action, available = layout.categories.map((c) => c.key)) {
+  function changeHomeLayout(layout, key2, action, available2 = layout.categories.map((c) => c.key)) {
     const categories = layout.categories.map((c) => ({ ...c, members: [...c.members] }));
     const index = categories.findIndex((c) => c.key === key2);
     if (index < 0) return { version: 1, categories };
     if (typeof action === "object") {
-      const order = categories.filter((c) => available.includes(c.key));
+      const order = categories.filter((c) => available2.includes(c.key));
       const from = order.findIndex((c) => c.key === key2), to = order.findIndex((c) => c.key === action.moveTo);
       if (from >= 0 && to >= 0 && from !== to) {
         order.splice(to, 0, order.splice(from, 1)[0]);
         let cursor = 0;
-        return { version: 1, categories: categories.map((c) => available.includes(c.key) ? order[cursor++] : c) };
+        return { version: 1, categories: categories.map((c) => available2.includes(c.key) ? order[cursor++] : c) };
       }
     } else if (action === "VISIBILITY") categories[index].visible = !categories[index].visible;
     else if (action === "COLLAPSE") categories[index].collapsed = !categories[index].collapsed;
     else {
-      const order = categories.filter((c) => available.includes(c.key));
+      const order = categories.filter((c) => available2.includes(c.key));
       const position = order.findIndex((c) => c.key === key2), neighbor = order[position + (action === "UP" ? -1 : 1)];
       if (neighbor) {
         const other = categories.findIndex((c) => c.key === neighbor.key);
@@ -4714,10 +4735,10 @@
         }
       }
     }
-    async change(key2, action, available) {
+    async change(key2, action, available2) {
       if (this.refreshing) await this.refreshing;
       if (this.busy || !this.saved || this.conflict || this.failure === "UNAVAILABLE") return false;
-      this.draft = changeHomeLayout(this.requested(), key2, action, available ?? this.catalog.map((c) => c.key));
+      this.draft = changeHomeLayout(this.requested(), key2, action, available2 ?? this.catalog.map((c) => c.key));
       this.busy = true;
       this.changed();
       try {
@@ -4902,6 +4923,95 @@
     }
   };
 
+  // src/ui/components/action-menu/anchored-popover.ts
+  function available(node) {
+    return !!node?.isConnected && !node.matches(":disabled") && !node.closest("[inert]") && node.checkVisibility({ visibilityProperty: true });
+  }
+  function anchoredPopover(panel, fallback) {
+    let dismiss;
+    const close = (restore = false) => dismiss?.(restore);
+    panel.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        close(true);
+      } else if (event.key === "Tab") {
+        close(true);
+      }
+    });
+    panel.addEventListener("toggle", () => {
+      if (!panel.matches(":popover-open")) close();
+    });
+    function open(source, initial, expanded, pointer) {
+      close();
+      if (!available(source)) return;
+      const host2 = source.closest("dialog[open], :popover-open");
+      const parent = panel.parentElement, next = panel.nextSibling;
+      if (host2 && !host2.contains(panel)) host2.append(panel);
+      panel.showPopover({ source });
+      if (expanded) setAttribute(expanded, "aria-expanded", "true");
+      const label = expanded?.getAttribute("aria-label");
+      const listeners = new AbortController();
+      const { signal } = listeners;
+      let anchor = source.getBoundingClientRect();
+      function place() {
+        if (!panel.matches(":popover-open")) return;
+        anchor = source.getBoundingClientRect();
+        const box = panel.getBoundingClientRect();
+        const edge = 8, maxTop = window.innerHeight - box.height - edge;
+        const maxLeft = document.documentElement.clientWidth - box.width - edge;
+        const left = pointer?.clientX ?? anchor.left;
+        const below = anchor.bottom + 4, above = anchor.top - box.height - 4;
+        const top = pointer?.clientY ?? (below > maxTop && above >= edge ? above : below);
+        panel.style.left = Math.max(edge, Math.min(left, maxLeft)) + "px";
+        panel.style.top = Math.max(edge, Math.min(top, maxTop)) + "px";
+      }
+      function invalidate(scrolled = false) {
+        const restore = panel.contains(document.activeElement) || document.activeElement === document.body;
+        close(restore && !scrolled);
+        if (restore && scrolled) restoreFocus(null);
+      }
+      function restoreFocus(preferred) {
+        const target = available(preferred) ? preferred : fallback?.();
+        if (target && available(target) && (!host2 || host2.contains(target))) target.focus({ preventScroll: true });
+      }
+      const changes = new MutationObserver(() => {
+        if (!available(source) || !panel.isConnected || host2 && !host2.contains(source) || expanded?.getAttribute("aria-label") !== label) invalidate();
+      });
+      const size = new ResizeObserver(place);
+      dismiss = (restore) => {
+        dismiss = void 0;
+        listeners.abort();
+        changes.disconnect();
+        size.disconnect();
+        if (panel.matches(":popover-open")) panel.hidePopover();
+        if (expanded) setAttribute(expanded, "aria-expanded", "false");
+        if (parent && panel.parentElement !== parent) parent.insertBefore(panel, next?.parentElement === parent ? next : null);
+        if (restore) restoreFocus(source);
+      };
+      for (let node = source; node; node = node.parentElement) {
+        changes.observe(node, {
+          childList: true,
+          attributes: true,
+          attributeFilter: ["hidden", "disabled", "open", "inert", "class", "style", "aria-label", "data-view"]
+        });
+      }
+      size.observe(source);
+      size.observe(panel);
+      window.addEventListener("resize", place, { signal });
+      window.addEventListener("pagehide", () => close(), { signal });
+      document.addEventListener("scroll", (event) => {
+        if (!(event.target instanceof Node) || !event.target.contains(source)) return;
+        const current2 = source.getBoundingClientRect();
+        if (current2.x !== anchor.x || current2.y !== anchor.y) invalidate(true);
+      }, { capture: true, signal });
+      panel.scrollTop = 0;
+      place();
+      initial.focus();
+    }
+    return { open, close };
+  }
+
   // src/ui/components/icon/icon.ts
   function icon(name) {
     const node = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -4914,17 +5024,14 @@
   }
 
   // src/ui/components/icon-picker/icon-picker.ts
-  function categoryIconPicker(choose, label = "Category icon") {
+  function categoryIconPicker(choose, label = "Category icon", fallback) {
     const panel = document.createElement("div");
     panel.popover = "auto";
     panel.className = "category-icon-picker";
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-label", label);
-    let trigger = null, key2 = "";
-    function close(restore = false) {
-      if (panel.matches(":popover-open")) panel.hidePopover();
-      if (restore && trigger?.isConnected) trigger.focus({ preventScroll: true });
-    }
+    const popover = anchoredPopover(panel, fallback);
+    let key2 = "";
     for (const value of ["", ...categoryIcons]) {
       const button = document.createElement("button");
       button.type = "button";
@@ -4941,16 +5048,12 @@
       }
       button.addEventListener("click", () => {
         const selected2 = key2;
-        close(true);
+        popover.close(true);
         choose(selected2, value);
       });
       panel.append(button);
     }
     panel.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        close(true);
-      }
       if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) {
         e.preventDefault();
         const buttons = [...panel.querySelectorAll("button")], at = buttons.indexOf(document.activeElement);
@@ -4960,19 +5063,11 @@
     });
     document.body.append(panel);
     return (button, category, current2) => {
-      if (trigger === button && panel.matches(":popover-open")) {
-        close(true);
-        return;
-      }
-      close();
-      trigger = button;
       key2 = category;
-      for (const item of panel.querySelectorAll("button")) item.setAttribute("aria-pressed", String(item.dataset.icon === current2));
-      panel.showPopover({ source: button });
-      const r = button.getBoundingClientRect(), box = panel.getBoundingClientRect();
-      panel.style.left = `${Math.max(12, Math.min(innerWidth - box.width - 12, r.left))}px`;
-      panel.style.top = `${Math.max(12, Math.min(innerHeight - box.height - 12, r.bottom + 8))}px`;
-      panel.querySelector('[aria-pressed="true"]')?.focus();
+      for (const item of panel.querySelectorAll("button")) {
+        setAttribute(item, "aria-pressed", String(item.dataset.icon === current2));
+      }
+      popover.open(button, panel.querySelector('[aria-pressed="true"]'));
     };
   }
 
@@ -5147,9 +5242,13 @@
       await ordering.change({ version: 1, mode: "custom", keys: [...next, ...orderKeys().filter((k) => !next.includes(k))], catalog: layout() });
     }
     let icons = null, iconStorage = null, iconOpenFailed = false, iconsOpening = false;
-    const pickIcon = categoryIconPicker((key2, value) => {
-      void icons?.change(key2, value);
-    });
+    const pickIcon = categoryIconPicker(
+      (key2, value) => {
+        void icons?.change(key2, value);
+      },
+      "Category icon",
+      () => el("sites-search")
+    );
     async function openIcons() {
       if (iconsOpening || disposed2) return;
       iconsOpening = true;
@@ -5194,12 +5293,12 @@
         changed();
       }
     }
-    function observe(next, available) {
-      verified = available;
+    function observe(next, available2) {
+      verified = available2;
       if (!same6(catalog, next)) {
         catalog = next;
-        if (available) void session?.refresh(catalog);
-      } else if (available && session?.saved === null && !session.busy && !session.failure) void session.refresh(catalog);
+        if (available2) void session?.refresh(catalog);
+      } else if (available2 && session?.saved === null && !session.busy && !session.failure) void session.refresh(catalog);
     }
     const layout = () => session?.current() ?? reconcileHomeLayout(null, catalog);
     async function change(key2, action, completeDirectory = false) {
@@ -5269,7 +5368,7 @@
     const initialized = Promise.all([open(), openIcons(), openOrder()]);
     const canChooseIcon = () => !!icons?.saved && !icons.busy && !icons.conflict && icons.failure !== "UNAVAILABLE";
     function chooseIcon(button, key2) {
-      if (canChooseIcon()) pickIcon(button, key2, (icons?.draft ?? icons?.saved?.value)?.entries.find((entry) => entry.key === key2)?.icon ?? "");
+      if (canChooseIcon()) pickIcon(button, key2, icons?.saved?.value?.entries.find((entry) => entry.key === key2)?.icon ?? "");
     }
     return {
       canChooseIcon,
@@ -5340,7 +5439,7 @@
         reconcileChildren(list, defaults.map((page2) => {
           const button = document.createElement("button");
           button.type = "button";
-          button.className = "text-button";
+          button.className = "text-button size-small";
           button.textContent = page2.label;
           button.addEventListener("click", () => options.open(page2.url));
           return button;
@@ -5352,6 +5451,30 @@
     return { position, render: render2 };
   }
 
+  // src/ui/components/field-error.ts
+  function fieldError(message) {
+    let active = null, help = null;
+    function clear() {
+      if (!active) return;
+      setAttribute(active, "aria-invalid", "false");
+      setAttribute(active, "aria-describedby", help);
+      renderFeedback(message, { message: "", tone: "status" });
+      active = null;
+    }
+    return {
+      clear,
+      show(input, text2) {
+        clear();
+        active = input;
+        help = input.getAttribute("aria-describedby");
+        setAttribute(input, "aria-invalid", "true");
+        setAttribute(input, "aria-describedby", help ? `${help} ${message.id}` : message.id);
+        renderFeedback(message, { message: text2, tone: "error" });
+        input.focus();
+      }
+    };
+  }
+
   // src/ui/components/bookmarks/bookmark-editor.ts
   function initializeBookmarkEditor(dialog, session, togglePin, open) {
     const el = within(dialog);
@@ -5361,43 +5484,52 @@
     const saveName = el("save-bookmark-label");
     const rows = /* @__PURE__ */ new Map();
     let entries = [], pins = [], pinEnabled = false;
-    let optionsKey = "", trigger = null;
+    let optionsKey = "", opening = false;
     let labelParent = null, labelBefore = null, labelDirty = false;
-    let pendingPinAction = null;
+    let pending = null;
+    const isBusy = () => session.busy || pending !== null;
+    const modal = nativeDialog(dialog, isBusy, cancel);
+    const pageError = fieldError(el("bookmark-page-error"));
     const entry = () => entries.find((e) => destinationId(e) === session.parentId);
-    const change = (pages) => session.update(pages);
+    function change(pages) {
+      if (isBusy()) return;
+      pageError.clear();
+      session.update(pages);
+    }
     function close(discard) {
-      if (session.busy || pendingPinAction || !discard && labelDirty) return;
+      if (isBusy() || !discard && labelDirty) return;
+      pageError.clear();
       if (discard) {
         session.discard();
         labelDirty = false;
         labelParent = null;
       }
-      dialog.close();
-      setProperty(dialog, "hidden", true);
-      if (trigger?.isConnected && !trigger.closest("[hidden]")) trigger.focus({ preventScroll: true });
+      modal.close();
+      modal.restoreFocus();
     }
     function cancel() {
-      if (session.busy || pendingPinAction) return;
+      if (isBusy()) return;
       if (!session.dirty && !labelDirty || window.confirm("Discard your unsaved edits? Saved bookmarks and access rules stay unchanged.")) close(true);
     }
     async function select(id) {
-      if (pendingPinAction || session.busy) return;
+      if (isBusy()) return;
       if ((session.dirty || labelDirty) && !window.confirm("Discard these unsaved edits and switch sites?")) {
         parent.value = session.parentId ?? "";
         return;
       }
-      session.discard();
-      labelDirty = false;
-      labelParent = null;
-      const e = entries.find((e2) => destinationId(e2) === id);
-      await session.edit(id, e ? defaultBookmarkPages(e) : []);
-      render2();
+      await run(parent, async () => {
+        pageError.clear();
+        session.discard();
+        labelDirty = false;
+        labelParent = null;
+        const e = entries.find((e2) => destinationId(e2) === id);
+        await session.edit(id, e ? defaultBookmarkPages(e) : []);
+      });
     }
     function render2() {
       if (!dialog.open) return;
       const savedLabel = session.parentId ? presentationView()?.sync.labels[session.parentId] ?? null : null;
-      if (labelParent !== session.parentId || !pendingPinAction && !labelDirty && labelBefore !== savedLabel) {
+      if (labelParent !== session.parentId || !pending && !labelDirty && labelBefore !== savedLabel) {
         labelDirty = false;
         labelParent = session.parentId;
         labelBefore = savedLabel;
@@ -5405,7 +5537,7 @@
         setAttribute(shortcutName, "aria-invalid", null);
         renderInlineFeedback(nameStatus, "");
       }
-      const busy2 = session.busy || pendingPinAction !== null;
+      const busy2 = isBusy();
       setProperty(shortcutName, "disabled", busy2 || !entry());
       setProperty(saveName, "disabled", busy2 || !entry());
       const pinIndex = pins.indexOf(session.parentId ?? "");
@@ -5444,6 +5576,8 @@
           url.spellcheck = false;
           url.dataset.field = "url";
           urlLabel.append(url);
+          name.required = url.required = true;
+          url.setAttribute("aria-describedby", "bookmark-page-help");
           for (const [field, input] of [["label", name], ["url", url]]) input.addEventListener("input", () => {
             change(session.draft.map((p) => p.id === page2.id ? { ...p, [field]: input.value } : p));
           });
@@ -5452,7 +5586,7 @@
           for (const [action, label] of [["up", "Move up"], ["down", "Move down"], ["remove", "Remove"]]) {
             const button = document.createElement("button");
             button.type = "button";
-            button.className = action === "remove" ? "text-button destructive" : "text-button";
+            button.className = action === "remove" ? "text-button destructive size-small" : "text-button size-small";
             button.dataset.action = action;
             button.textContent = label;
             button.addEventListener("click", () => {
@@ -5479,9 +5613,9 @@
         }
         setProperty(row.querySelector('[data-field="label"]'), "value", page2.label);
         setProperty(row.querySelector('[data-field="url"]'), "value", page2.url);
-        for (const input of row.querySelectorAll("input")) setProperty(input, "disabled", session.busy);
+        for (const input of row.querySelectorAll("input")) setProperty(input, "disabled", busy2);
         for (const button of row.querySelectorAll("button")) {
-          setProperty(button, "disabled", session.busy || button.dataset.action === "up" && index === 0 || button.dataset.action === "down" && index === session.draft.length - 1);
+          setProperty(button, "disabled", busy2 || button.dataset.action === "up" && index === 0 || button.dataset.action === "down" && index === session.draft.length - 1);
           setAttribute(button, "aria-label", `${button.textContent} ${page2.label || "page"}`);
         }
         return row;
@@ -5496,19 +5630,17 @@
       const tone = session.busy ? null : session.conflict || session.failure === "UNCERTAIN" ? "uncertain" : session.failure === "UNAVAILABLE" ? "unavailable" : session.failure ? "error" : null;
       renderInlineFeedback(el("bookmark-status"), message, tone);
       setProperty(el("save-bookmarks"), "disabled", busy2 || !session.dirty || session.conflict || !session.saved);
-      setAttribute(el("save-bookmarks"), "aria-busy", session.busy && !session.reviewed ? "true" : null);
       setProperty(el("save-bookmarks"), "textContent", session.failure && session.failure !== "INVALID" ? "Retry save" : "Save pages");
-      setProperty(el("add-bookmark-page"), "disabled", session.busy || !entry() || session.draft.length >= 100);
+      setProperty(el("add-bookmark-page"), "disabled", busy2 || !entry() || session.draft.length >= 100);
       setProperty(el("cancel-bookmarks"), "disabled", busy2);
       setProperty(el("review-bookmark-conflict"), "hidden", !session.conflict);
-      setProperty(el("review-bookmark-conflict"), "disabled", session.busy);
-      const review = session.reviewed?.value?.groups.find((g) => g.parentId === session.parentId)?.pages ?? [];
-      const reviewText = session.reviewed ? review.length ? review.map((p) => `${p.label}
+      setProperty(el("review-bookmark-conflict"), "disabled", busy2);
+      const review2 = session.reviewed?.value?.groups.find((g) => g.parentId === session.parentId)?.pages ?? [];
+      const reviewText = session.reviewed ? review2.length ? review2.map((p) => `${p.label}
 ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
       setProperty(el("bookmark-latest"), "textContent", reviewText);
       setProperty(el("bookmark-conflict-review"), "hidden", !session.reviewed);
       setProperty(el("save-reviewed-bookmarks"), "disabled", busy2 || !session.reviewed);
-      setAttribute(el("save-reviewed-bookmarks"), "aria-busy", session.busy && session.reviewed ? "true" : null);
       setProperty(el("pin-bookmark-parent"), "disabled", !entry() || !pinEnabled || busy2);
       setProperty(el("pin-bookmark-parent"), "textContent", pins.includes(session.parentId ?? "") ? "Unpin site" : "Pin site");
       const service = el("bookmark-service-pages"), defaults = entry() ? defaultBookmarkPages(entry()) : [];
@@ -5518,28 +5650,44 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
         reconcileChildren(service, defaults.map((p) => {
           const button = document.createElement("button");
           button.type = "button";
-          button.className = "text-button";
+          button.className = "text-button size-small";
           button.textContent = p.label;
           button.addEventListener("click", () => open(p.url));
           return button;
         }));
       }
       setProperty(el("bookmark-service-entry-points"), "hidden", !entry());
-      for (const button of service.querySelectorAll("button")) setProperty(button, "disabled", !pinEnabled || session.failure === "UNAVAILABLE");
+      for (const button of service.querySelectorAll("button")) setProperty(button, "disabled", busy2 || !pinEnabled || session.failure === "UNAVAILABLE");
     }
-    async function savePinAction(button, work) {
-      if (pendingPinAction || session.busy || button.disabled) return;
-      pendingPinAction = button;
+    async function run(button, work) {
+      if (isBusy() || button.disabled) return;
+      pending = button;
       setAttribute(button, "aria-busy", "true");
-      renderInlineFeedback(nameStatus, button === saveName ? "Saving shortcut name\u2026" : "Saving pin order\u2026");
       render2();
       try {
-        await work();
+        return await work();
       } finally {
-        pendingPinAction = null;
+        pending = null;
         setAttribute(button, "aria-busy", null);
         render2();
-        if (dialog.open && document.activeElement === document.body) (button.disabled ? shortcutName : button).focus();
+        if (dialog.open && (document.activeElement === document.body || document.activeElement === dialog))
+          (button.disabled || button.hidden ? shortcutName : button).focus();
+      }
+    }
+    async function savePages(reviewed) {
+      const button = el(reviewed ? "save-reviewed-bookmarks" : "save-bookmarks");
+      const saved = await run(button, () => session.save(reviewed));
+      if (saved) {
+        if (labelDirty) shortcutName.focus();
+        else close(false);
+      } else if (saved === false && session.failure === "INVALID") {
+        const invalid = session.draft.find((page2) => !validBookmarkPage(page2));
+        const row = invalid && rows.get(invalid.id);
+        if (!invalid || !row) return;
+        const name = !invalid.label.trim() || invalid.label.length > 100;
+        const field = row.querySelector(name ? '[data-field="label"]' : '[data-field="url"]');
+        row.append(el("bookmark-page-error"));
+        pageError.show(field, name ? "Enter a page name of 1\u2013100 characters." : "Enter a full HTTP or HTTPS page address without sign-in details.");
       }
     }
     shortcutName.addEventListener("input", () => {
@@ -5556,7 +5704,8 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
         shortcutName.focus();
         return;
       }
-      void savePinAction(saveName, async () => {
+      void run(saveName, async () => {
+        renderInlineFeedback(nameStatus, "Saving shortcut name\u2026");
         try {
           await presentationCommand({ kind: "PIN_LABEL", id, label, before: labelBefore });
           labelBefore = presentationView()?.sync.labels[id] ?? null;
@@ -5574,7 +5723,8 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
         const before = [...pins], next = [...pins], i = next.indexOf(session.parentId ?? ""), j = i + (direction === "up" ? -1 : 1);
         if (i < 0 || j < 0 || j >= next.length) return;
         [next[i], next[j]] = [next[j], next[i]];
-        void savePinAction(button, async () => {
+        void run(button, async () => {
+          renderInlineFeedback(nameStatus, "Saving pin order\u2026");
           try {
             await presentationCommand({ kind: "PIN_ORDER", before, pins: next });
             pins = next;
@@ -5590,20 +5740,17 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
       change([...session.draft, { id: crypto.randomUUID(), label: "", url: "" }]);
       el("bookmark-pages").lastElementChild?.querySelector("input")?.focus();
     });
-    el("cancel-bookmarks").addEventListener("click", cancel);
-    dialog.addEventListener("cancel", (e) => {
-      e.preventDefault();
-      cancel();
-    });
-    el("save-bookmarks").addEventListener("click", () => void session.save().then((ok) => {
-      if (ok) close(false);
-    }));
-    el("review-bookmark-conflict").addEventListener("click", () => void session.reviewLatest());
-    el("save-reviewed-bookmarks").addEventListener("click", () => void session.save(true).then((ok) => {
-      if (ok) close(false);
-    }));
-    el("pin-bookmark-parent").addEventListener("click", () => {
-      if (session.parentId) togglePin(session.parentId);
+    el("cancel-bookmarks").addEventListener("click", modal.requestClose);
+    el("save-bookmarks").addEventListener("click", () => void savePages(false));
+    const review = el("review-bookmark-conflict");
+    review.addEventListener("click", () => void run(review, () => session.reviewLatest()));
+    el("save-reviewed-bookmarks").addEventListener("click", () => void savePages(true));
+    const pin = el("pin-bookmark-parent");
+    pin.addEventListener("click", () => {
+      const id = session.parentId;
+      if (id) void run(pin, async () => {
+        await togglePin(id);
+      });
     });
     return {
       render(next, order, enabled) {
@@ -5613,19 +5760,24 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
         render2();
       },
       async open(id, from) {
-        trigger = from ?? document.activeElement;
-        if (!session.saved) await session.refresh();
-        const retained = session.parentId && (entries.some((e) => destinationId(e) === session.parentId) || session.saved?.value?.groups.some((g) => g.parentId === session.parentId)) ? session.parentId : void 0;
-        const target = id ?? retained ?? pins.find((p) => entries.some((e) => destinationId(e) === p)) ?? (entries[0] ? destinationId(entries[0]) : session.saved?.value?.groups[0]?.parentId);
-        if (!target || !session.saved) return;
-        if (!session.dirty) {
-          const e = entries.find((e2) => destinationId(e2) === target);
-          await session.edit(target, e ? defaultBookmarkPages(e) : []);
+        if (opening || dialog.open || isBusy()) return;
+        opening = true;
+        try {
+          const trigger = from ?? document.activeElement;
+          if (!session.saved) await session.refresh();
+          const retained = session.parentId && (entries.some((e) => destinationId(e) === session.parentId) || session.saved?.value?.groups.some((g) => g.parentId === session.parentId)) ? session.parentId : void 0;
+          const target = id ?? retained ?? pins.find((p) => entries.some((e) => destinationId(e) === p)) ?? (entries[0] ? destinationId(entries[0]) : session.saved?.value?.groups[0]?.parentId);
+          if (!target || !session.saved) return;
+          if (!session.dirty) {
+            const e = entries.find((e2) => destinationId(e2) === target);
+            await session.edit(target, e ? defaultBookmarkPages(e) : []);
+          }
+          modal.show(trigger);
+          render2();
+          el("bookmark-editor-title").focus();
+        } finally {
+          opening = false;
         }
-        setProperty(dialog, "hidden", false);
-        dialog.showModal();
-        render2();
-        el("bookmark-editor-title").focus();
       }
     };
   }
@@ -5687,7 +5839,7 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
     let visibleSlots = capacity();
     let session = null, editor = null;
     let entries = [], pins = [], active = [];
-    let available = false, pinEnabled = false, opening = null, failed = false, disposed2 = false;
+    let available2 = false, pinEnabled = false, opening = null, failed = false, disposed2 = false;
     let selected2 = null, keyboardOpened = false;
     let hover, leaving;
     let angle = 0, gesture = null;
@@ -5768,7 +5920,7 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
       child: (id) => nodes.get(id),
       showChild: (id) => openChooser(id, true),
       open: (url) => launch(url),
-      enabled: () => available && session?.failure !== "UNAVAILABLE",
+      enabled: () => available2 && session?.failure !== "UNAVAILABLE",
       customPages: () => !!session?.saved?.value?.groups.some((g) => g.parentId === selected2),
       status: (url) => options.status?.(url)
     });
@@ -5778,7 +5930,7 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
       else closeChooser();
     }
     const launch = (url) => {
-      if (available && session?.saved && session.failure !== "UNAVAILABLE" && !failed) void options.open(url);
+      if (available2 && session?.saved && session.failure !== "UNAVAILABLE" && !failed) void options.open(url);
     };
     function closeChooser(restore = false) {
       clearHover();
@@ -5790,7 +5942,7 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
       if (restore) (trigger?.isConnected && !trigger.disabled ? trigger : handle).focus({ preventScroll: true });
     }
     function openChooser(id, focus) {
-      if (gesture?.moved || !available) return;
+      if (gesture?.moved || !available2) return;
       stopCoast();
       clearHover();
       if (selected2 !== id) closeChooser();
@@ -5815,7 +5967,7 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
       active = [...order.flatMap((id) => all.filter((e) => destinationId(e) === id)), ...all.filter((e) => !order.includes(destinationId(e)))];
       const extra = active.length > visibleSlots ? active.slice(visibleSlots - 1).map(destinationId) : [];
       const shown = [...active, ...extra.length ? [{ id: "overflow", label: uiText.moreBookmarks, hostname: "", hostnames: [], category: "" }] : []];
-      const enabled = available && !!session?.saved && session.failure !== "UNAVAILABLE" && !failed;
+      const enabled = available2 && !!session?.saved && session.failure !== "UNAVAILABLE" && !failed;
       const buttons = shown.map((entry) => {
         const id = destinationId(entry);
         let pin = nodes.get(id);
@@ -5894,7 +6046,7 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
       reconcileChildren(primary, extra.length ? [...buttons.slice(0, visibleSlots - 1), buttons.at(-1)] : buttons);
       for (const [id] of nodes) if (!shown.some((e) => destinationId(e) === id)) nodes.delete(id);
       if (focused?.isConnected && document.activeElement === document.body) focused.focus({ preventScroll: true });
-      setProperty(el("pinned-section").dataset, "count", entries.length === 0 && !available ? "loading" : String(Math.min(active.length, visibleSlots)));
+      setProperty(el("pinned-section").dataset, "count", entries.length === 0 && !available2 ? "loading" : String(Math.min(active.length, visibleSlots)));
       setProperty(el("pinned-empty"), "hidden", active.length > 0 || !entries.length || !enabled);
       setProperty(handle, "disabled", !enabled || active.length < 2);
       options.setBookmarkEditorAvailable(!!session?.saved && !failed && session.failure !== "UNAVAILABLE" && (entries.length > 0 || !!session.saved.value?.groups.length));
@@ -5957,7 +6109,7 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
         speed = next.speed;
         angle = (angle + next.degrees) % 360;
         placePins();
-        if (Math.abs(speed) > 8e-3 && elapsed < 4e3 && !disposed2 && available && !document.hidden) coast = requestAnimationFrame(step);
+        if (Math.abs(speed) > 8e-3 && elapsed < 4e3 && !disposed2 && available2 && !document.hidden) coast = requestAnimationFrame(step);
         else {
           coast = 0;
           moving(false);
@@ -6064,7 +6216,7 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
       render(next, order, enabled, editable) {
         entries = next;
         pins = order;
-        available = enabled;
+        available2 = enabled;
         pinEnabled = editable;
         if (!enabled) endGesture();
         render2();
@@ -6810,8 +6962,8 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       navigation: navigation2,
       diagnostics,
       render: render2,
-      setBookmarkEditorAvailable(available) {
-        setProperty(editPins, "disabled", !available);
+      setBookmarkEditorAvailable(available2) {
+        setProperty(editPins, "disabled", !available2);
       },
       recovery() {
         navigation2.choose("recovery-section");
@@ -7043,52 +7195,47 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
   }
 
   // src/ui/components/action-menu/action-menu.ts
-  function directoryActions(panel) {
-    let trigger = null;
+  function directoryActions(panel, fallback) {
+    const popover = anchoredPopover(panel, fallback);
     const actions2 = () => [...panel.querySelectorAll("button:not([hidden]):not(:disabled)")];
-    function close(restore = false) {
-      if (panel.matches(":popover-open")) panel.hidePopover();
-      if (restore && trigger?.isConnected) trigger.focus({ preventScroll: true });
-    }
     panel.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" || event.key === "Tab") {
-        if (event.key === "Escape") event.preventDefault();
-        close(true);
-      } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+      if (!event.altKey && ["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
         event.preventDefault();
         const items = actions2(), index = items.indexOf(document.activeElement);
+        if (!items.length) return;
         const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
         items[next]?.focus();
       }
     });
     panel.addEventListener("click", (event) => {
-      if (event.target.closest("button")) close(true);
+      if (event.target.closest("button:enabled")) popover.close(true);
     }, true);
     function item(primary, label, prepare) {
       const wrapper = document.createElement("div"), more = document.createElement("button");
       wrapper.className = "directory-item";
       more.type = "button";
-      more.className = "directory-more secondary size-small";
+      more.className = "directory-more size-small";
       more.textContent = "\u22EF";
       more.setAttribute("aria-label", "Actions for " + label);
       more.setAttribute("aria-haspopup", "menu");
       more.setAttribute("aria-controls", panel.id);
       more.setAttribute("aria-expanded", "false");
       primary.setAttribute("aria-keyshortcuts", [primary.getAttribute("aria-keyshortcuts"), "Shift+F10"].filter(Boolean).join(" "));
-      function open(source) {
-        close();
-        trigger = source;
+      function open(source, pointer) {
+        popover.close();
         prepare(source);
-        panel.showPopover({ source });
-        const rect = source.getBoundingClientRect(), box = panel.getBoundingClientRect();
-        panel.style.left = Math.max(0, Math.min(window.innerWidth - box.width, rect.right - box.width)) + "px";
-        panel.style.top = Math.max(0, Math.min(window.innerHeight - box.height, rect.bottom)) + "px";
-        (actions2()[0] ?? panel).focus({ preventScroll: true });
+        setAttribute(panel, "aria-label", more.getAttribute("aria-label"));
+        popover.open(source, actions2()[0] ?? panel, more, pointer);
       }
-      more.addEventListener("click", () => open(more));
+      more.popoverTargetElement = panel;
+      more.addEventListener("click", (event) => {
+        event.preventDefault();
+        if (more.getAttribute("aria-expanded") === "true") popover.close(true);
+        else open(more);
+      });
       wrapper.addEventListener("contextmenu", (event) => {
         event.preventDefault();
-        open(more.contains(event.target) ? more : primary);
+        open(more.contains(event.target) ? more : primary, event.button === 2 ? event : void 0);
       });
       wrapper.addEventListener("keydown", (event) => {
         if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") {
@@ -7100,18 +7247,16 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       wrapper.append(primary, more);
       return wrapper;
     }
-    let expanded = null;
-    panel.addEventListener("toggle", () => {
-      if (expanded) setAttribute(expanded, "aria-expanded", "false");
-      expanded = panel.matches(":popover-open") ? trigger?.parentElement?.querySelector(".directory-more") ?? null : null;
-      if (expanded) setAttribute(expanded, "aria-expanded", "true");
-    });
-    return { item, close };
+    return { item, close: popover.close };
   }
 
   // src/ui/pages/sites/site-actions.ts
   function createSiteActions(panel, options, view2, page2) {
-    const element2 = within(panel), actions2 = directoryActions(panel);
+    const element2 = within(panel);
+    const actions2 = directoryActions(panel, () => {
+      const list = document.getElementById("sites-list");
+      return list?.checkVisibility() ? list : document.getElementById("sites-search");
+    });
     const text2 = (id, value) => setProperty(element2(id), "textContent", value);
     const { begin, inspect, stageRemoval, entries, notice } = page2;
     let iconTarget = null;
@@ -7203,36 +7348,24 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
   // src/ui/pages/sites/site-dialog.ts
   function createSiteDialog(dialog, closeDetails, keepEdit) {
     const element2 = within(dialog);
-    let opener = null;
+    const modal = nativeDialog(dialog, () => element2("keep-site-edit").disabled, keepEdit);
     element2("sites-back").addEventListener("click", closeDetails);
-    element2("keep-site-edit").addEventListener("click", keepEdit);
-    dialog.addEventListener("cancel", (event) => {
-      event.preventDefault();
-      keepEdit();
-    });
+    element2("keep-site-edit").addEventListener("click", modal.requestClose);
     dialog.addEventListener("click", (event) => {
       if (event.target !== dialog) return;
       const r = dialog.getBoundingClientRect();
-      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) keepEdit();
+      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) modal.requestClose();
     });
     return {
       render(open, editing) {
         setAttribute(dialog, "aria-labelledby", editing ? "site-draft-title" : "site-detail-title");
-        if (open && !dialog.open) {
-          opener = document.activeElement;
-          dialog.showModal?.();
-        }
-        if (!open && dialog.open) dialog.close();
+        if (open) modal.show();
+        else if (dialog.open) modal.close();
       },
-      close() {
-        if (dialog.open) dialog.close();
-      },
+      close: modal.close,
       restoreFocus(visible, fallback) {
-        const previous = opener;
         queueMicrotask(() => {
-          if (!visible()) return;
-          if (previous?.isConnected && previous !== document.body && previous.getClientRects().length) previous.focus({ preventScroll: true });
-          else fallback();
+          if (visible()) modal.restoreFocus(fallback);
         });
       }
     };
@@ -7778,6 +7911,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
   // src/ui/pages/sites/site-editor-fields.ts
   function editorFields(root, options) {
     const element2 = within(root);
+    const error = fieldError(element2("site-field-error"));
     const input = (id) => element2(id);
     const text2 = (id, value) => setProperty(element2(id), "textContent", value);
     const json2 = (value) => JSON.stringify(value);
@@ -7806,7 +7940,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         return;
       }
       if (json2(editor) === editorKey) return;
-      clearFieldError();
+      error.clear();
       editorKey = json2(editor);
       setProperty(root, "hidden", false);
       text2("site-draft-title", editor.id ? `Edit ${editor.name || "destination"}` : "Add a site");
@@ -7842,16 +7976,11 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       setProperty(input("site-pin"), "disabled", locked || !meaningfulPin);
       setProperty(element2("save-site-display"), "hidden", !options.editor()?.id || access !== "PRESERVE" || options.hasOtherEdits());
     }
-    function clearFieldError() {
-      for (const id of ["site-name", "site-hostname", "site-extra", "site-category"])
-        if (input(id).getAttribute("aria-invalid") === "true") setAttribute(input(id), "aria-invalid", "false");
-      renderFeedback(element2("site-field-error"), { tone: "status", message: "" });
-    }
     return {
       read: currentEditor,
       restore: restoreEditor,
       scope,
-      clearError: clearFieldError,
+      error,
       remember(editor) {
         editorKey = json2(editor);
       },
@@ -7883,8 +8012,8 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     const element2 = within(dialog), input = (id) => element2(id);
     const text2 = (id, value) => setProperty(element2(id), "textContent", value);
     const { notice, closeDetails, showView, view: view2 } = page2;
-    let stagingValue = null;
-    const savingForm = () => stagingValue !== null && stagingValue === workflow.session?.value;
+    let pending = null;
+    const savingForm = () => !!pending && (!pending.value || pending.value === workflow.session?.value);
     const editorControls = editorFields(element2("site-draft"), {
       editor: () => workflow.session?.value.draft?.editor,
       policy: () => workflow.session?.value.draft?.baseline.policy,
@@ -7894,7 +8023,28 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         return draft?.changes.some((change) => change.id !== draft.editor?.id) ?? false;
       }
     });
-    const { read: currentEditor, restore: restoreEditor, scope, clearError: clearFieldError } = editorControls;
+    const { read: currentEditor, restore: restoreEditor, scope } = editorControls;
+    async function saveEditor(action, next, retained) {
+      const session = workflow.session;
+      if (!session || savingForm()) return false;
+      const operation = { action };
+      pending = operation;
+      const saving = session.setDraft(next);
+      operation.value = session.value;
+      const saved = await saving;
+      if (pending === operation) pending = null;
+      if (page2.disposed() || session.value !== operation.value) return false;
+      if (!saved) {
+        session.value = { ...session.value, draft: retained };
+        if (retained?.editor) editorControls.remember(retained.editor);
+        notice("Your edits could not be saved. Keep this page open and retry.", session.conflict ? "error" : "uncertain");
+        options.changed();
+        queueMicrotask(() => {
+          if (dialog.open && !savingForm()) element2("keep-site-edit").focus();
+        });
+      }
+      return saved;
+    }
     async function keepEdit() {
       if (savingForm()) return;
       if (view2.infoOnly || !workflow.session?.value.draft?.editor) {
@@ -7914,9 +8064,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     async function clearIdleEditor() {
       const draft = workflow.session?.value.draft;
       if (!workflow.session || !draft?.editor || meaningfulEditor()) return false;
-      const save = workflow.session.setDraft(draft.changes.length ? { ...draft, editor: null } : null);
-      const published = workflow.session.value;
-      if (!await save || published !== workflow.session.value) return false;
+      if (!await saveEditor("keep-site-edit", draft.changes.length ? { ...draft, editor: null } : null, draft)) return false;
       restoreEditor();
       return true;
     }
@@ -7925,7 +8073,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       const website = input("site-hostname");
       if (event?.target === website) {
         const pastedLink = /^https?:\/\//i.test(website.value) && editorHostname(website.value);
-        if (pastedLink) text2("site-address-note", `Applies to all pages and ports on ${pastedLink}.`);
+        text2("site-address-note", pastedLink ? `Applies to all pages and ports on ${pastedLink}.` : "");
         setProperty(element2("site-address-note"), "hidden", !pastedLink);
       }
       if (event?.target === website && /^https?:\/\//i.test(website.value) && (event.type === "change" || event.inputType !== "insertText")) {
@@ -7940,7 +8088,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         const { error } = siteFieldsForReview(editor);
         if (error && input(error.field).getAttribute("aria-invalid") === "true") {
           renderFeedback(feedback2, { message: error.message, tone: "error" });
-        } else clearFieldError();
+        } else editorControls.error.clear();
       }
       editorControls.remember(editor);
       workflow.session.setEditor(editor);
@@ -7988,6 +8136,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         }
       }
       setProperty(element2("site-address-note"), "hidden", true);
+      text2("site-address-note", "");
       const initial = initialEditor(draft, id);
       const noMatches = !page2.entries().some((entry) => matchesSite(entry, page2.search()));
       const editor = !id && noMatches ? { ...initial, ...siteSearchPrefill(page2.search()) } : initial;
@@ -8011,17 +8160,14 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     }
     async function stage(immediateDisplay = false) {
       const state = page2.getViewSnapshot(), editor = currentEditor(), draft = workflow.session?.value.draft;
-      if (!state || !editor || !draft || !workflow.session || workflow.submitting || workflow.session.conflict || workflow.activeReceipt()) return;
+      if (!state || !editor || !draft || !workflow.session || savingForm() || !options.canEdit() || workflow.submitting || workflow.session.conflict || workflow.session.failure || workflow.activeReceipt()) return;
       const { hosts, name, error } = siteFieldsForReview(editor);
       if (error) {
-        clearFieldError();
         const field = input(error.field);
-        setAttribute(field, "aria-invalid", "true");
-        renderFeedback(element2("site-field-error"), { message: error.message, tone: "error" });
         const disclosure = field.closest("details");
         if (disclosure) disclosure.open = true;
-        field.closest("label")?.after?.(element2("site-field-error"));
-        field.focus();
+        (field.closest(".columns") ?? field.closest("label"))?.after(element2("site-field-error"));
+        editorControls.error.show(field, error.message);
         return;
       }
       const suggestions = categorySuggestions(workflow.preferences.destinations.map((d) => d.category), draft.changes.flatMap((c) => c.after ? [c.after.metadata.category] : []));
@@ -8033,21 +8179,9 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         ...editor.includeSubdomains && editor.access !== "BLACKLIST" ? { includeSubdomains: true } : {}
       };
       const staged = stageDestination(draft, id, after);
+      const action = immediateDisplay ? "save-site-display" : "propose-site";
       immediateDisplay = immediateDisplay && staged.changes.every((change) => change.id === id) && !assessDraft(staged, workflow.baseline(state)).policyChanged;
-      const saving = workflow.session.setDraft(staged), published = workflow.session.value;
-      stagingValue = published;
-      const saved = await saving;
-      if (stagingValue === published) stagingValue = null;
-      if (!saved) {
-        if (workflow.session.value === published) {
-          workflow.session.value = { ...workflow.session.value, draft: { ...staged, editor } };
-          editorControls.remember(editor);
-        }
-        notice("Your edits could not be saved. Keep this page open and retry.", workflow.session.conflict ? "error" : "uncertain");
-        options.changed();
-        return;
-      }
-      if (published !== workflow.session.value) return;
+      if (!await saveEditor(action, staged, { ...staged, editor })) return;
       restoreEditor();
       closeDetails();
       notice("");
@@ -8077,16 +8211,13 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       void stage();
     });
     element2("save-site-display").addEventListener("click", () => void stage(true));
-    element2("cancel-site-draft").addEventListener("click", () => {
-      if (workflow.session?.value.draft && !workflow.activeReceipt() && !workflow.submitting) {
-        void workflow.session.setDraft({ ...workflow.session.value.draft, editor: null }).then((saved) => {
-          restoreEditor();
-          if (saved) {
-            closeDetails();
-            notice("");
-          }
-        });
-      }
+    element2("cancel-site-draft").addEventListener("click", async () => {
+      const draft = workflow.session?.value.draft;
+      if (!draft?.editor || workflow.activeReceipt() || workflow.submitting || savingForm()) return;
+      if (!await saveEditor("cancel-site-draft", { ...draft, editor: null }, draft)) return;
+      restoreEditor();
+      closeDetails();
+      notice("");
     });
     for (const id of ["site-name", "site-hostname", "site-category", "site-access", "site-www", "site-extra", "site-pin", "site-subdomains"]) element2(id).addEventListener("input", persistEditor);
     function setCategories(categories) {
@@ -8113,12 +8244,14 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         const issue = session?.conflict ? "A newer draft exists. Close this dialog to review the conflict." : session?.failure === "UNCERTAIN" ? "Save not verified. Keep this page open. Close this dialog to check the saved draft." : session?.failure ? "Edits could not be saved. Keep this page open. Close this dialog to retry saving." : "";
         text2("keep-edit-note", issue || (savingForm() ? "Saving changes\u2026" : "Close keeps your unfinished edit for later."));
         setAttribute(element2("keep-edit-note"), "data-tone", issue ? "uncertain" : "status");
+        for (const id of ["propose-site", "save-site-display", "keep-site-edit", "cancel-site-draft"])
+          setAttribute(element2(id), "aria-busy", savingForm() && pending?.action === id ? "true" : null);
         for (const id of ["propose-site", "save-site-display"]) {
-          setProperty(element2(id), "disabled", locked || savingForm());
+          setProperty(element2(id), "disabled", locked || !!session?.failure || savingForm());
         }
         setProperty(element2("keep-site-edit"), "disabled", savingForm());
         setProperty(element2("cancel-site-draft"), "disabled", savingForm() || workflow.submitting || !!workflow.activeReceipt());
-        setProperty(element2("cancel-site-draft"), "hidden", !unfinished);
+        setProperty(element2("cancel-site-draft"), "hidden", !unfinished && !(savingForm() && pending?.action === "cancel-site-draft"));
         editorControls.lock(savingForm() || workflow.submitting || !!workflow.activeReceipt() || !!workflow.session?.conflict);
       }
     };
@@ -8514,6 +8647,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     const { showView, notice } = page2;
     const { baseline, activeReceipt } = workflow;
     let batchKey = "";
+    let discardTarget = null, discarding = false;
     let reconciliation = null;
     const draftRows = /* @__PURE__ */ new Map();
     const renderProblem = createDraftProblem(problemRoot, workflow, () => {
@@ -8523,7 +8657,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     function renderBatch(state, unfinished) {
       renderProblem();
       const { session, loadFailure, submitting, preferences, displayFailed, legacyFailed, displaying } = workflow;
-      const draft = session?.value.draft, receipt = session?.value.receipt;
+      const draft = discarding ? discardTarget?.draft : session?.value.draft, receipt = session?.value.receipt;
       const workspace = session?.loaded && !draft && (!receipt || ["DONE", "KEPT"].includes(receipt.phase)) && !session.unsaved && !session.failure && !session.conflict && !loadFailure ? "empty" : "work";
       if (element2("destination-draft-panel").dataset.workspace !== workspace) setProperty(element2("destination-draft-panel").dataset, "workspace", workspace);
       const current2 = draft ? state ? baseline(state) : draft.baseline : void 0;
@@ -8553,21 +8687,19 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
             actions2.className = "actions";
             const edit = document.createElement("button");
             edit.type = "button";
-            edit.className = "secondary size-small";
+            edit.className = "size-small";
             edit.dataset.draftAction = "EDIT";
             edit.addEventListener("click", () => begin(change.id));
             const remove = document.createElement("button");
             remove.type = "button";
             remove.textContent = "Remove from draft";
-            remove.className = "text-button destructive";
+            remove.className = "text-button destructive size-small";
             remove.dataset.draftAction = "REMOVE";
-            remove.addEventListener("click", () => {
-              if (session?.value.draft) void session.setDraft(unstageDestination(session.value.draft, change.id));
-            });
+            remove.addEventListener("click", () => void discardChanges(remove, change.id));
             const removeRule = document.createElement("button");
             removeRule.type = "button";
             removeRule.textContent = "Stage removal";
-            removeRule.className = "text-button destructive";
+            removeRule.className = "text-button destructive size-small";
             removeRule.dataset.draftAction = "REMOVE_RULE";
             removeRule.addEventListener("click", () => void stageRemoval(change.id));
             actions2.append(edit, remove, removeRule);
@@ -8612,10 +8744,12 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         }));
         text2("draft-reconciliation-conflicts", preview?.conflicts.map((c) => `${c.id}: ${c.message}`).join("\n") ?? "");
       }
-      const locked = submitting || !state || !session?.loaded || !!session?.conflict || !!activeReceipt();
+      const locked = submitting || discarding || !state || !session?.loaded || !!session?.conflict || !!activeReceipt();
       for (const button of element2("destination-draft-items").querySelectorAll("[data-draft-action]")) {
-        setProperty(button, "disabled", submitting || !!activeReceipt() || !!session?.conflict || button.dataset.draftAction !== "REMOVE" && !state);
+        setProperty(button, "disabled", submitting || discarding || !!activeReceipt() || !!session?.conflict || button.dataset.draftAction !== "REMOVE" && !state);
       }
+      for (const id of ["continue-destination-editing", "resume-reviewed-edit"])
+        setProperty(element2(id), "disabled", discarding);
       setProperty(element2("draft-reconciliation"), "hidden", reconciliation === null);
       setProperty(element2("reconcile-destination-draft"), "disabled", locked || !assessment?.stale.length);
       setProperty(element2("reconcile-destination-draft"), "hidden", !assessment?.stale.length);
@@ -8626,7 +8760,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       setAttribute(element2("submit-destination-draft"), "aria-busy", String(submitting));
       text2("submit-destination-draft", submitting ? "Saving\u2026" : removal ? "Apply removal" : assessment?.policyChanged ? "Send to Vault" : "Save details");
       text2("draft-submit-help", activeReceipt() ? "Review the waiting change in Vault before editing." : state?.vaultState.pendingProposal && !removal ? "Finish or cancel the change already in Vault first." : session?.unsaved || session?.failure ? "Retry saving your edits before continuing." : !state ? "Your saved rules are unavailable. Open Troubleshooting to recover them." : draft?.editor ? "Finish or discard your unfinished edit first." : !reviewOpen && draft?.changes.length ? "Review your changes before applying them." : assessment?.stale.length ? "Review the newer saved changes first." : conflicts.length ? "Resolve the conflicting changes above first." : removal ? "You can apply this removal now." + (state?.vaultState.pendingProposal ? " The change waiting in Vault will need a new review." : "") : assessment?.policyChanged ? `Wait ${vaultWait(state.configuration.vaultTiming.waitMs, 0).replace(" left", "")} in Vault, then confirm here.` : "Names, categories and pins save without waiting.");
-      setProperty(element2("discard-destination-draft"), "disabled", submitting || !draft || !!activeReceipt());
+      setProperty(element2("discard-destination-draft"), "disabled", submitting || discarding || !draft || !!activeReceipt() || !!session?.conflict);
       setProperty(element2("destination-receipt"), "hidden", !receipt || ["DONE", "KEPT"].includes(receipt.phase));
       setProperty(element2("destination-draft-panel"), "hidden", !reviewOpen && !assessment?.stale.length && !conflicts.length && !displayFailed && !legacyFailed && !reconciliation && !status.trim() && (!receipt || ["DONE", "KEPT"].includes(receipt.phase)));
       const receiptPanel = element2("destination-receipt");
@@ -8662,15 +8796,65 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     });
     element2("resume-reviewed-edit").addEventListener("click", revealEditor);
     element2("submit-destination-draft").addEventListener("click", () => void workflow.submit());
-    element2("discard-destination-draft").addEventListener("click", () => {
-      if (!workflow.session || workflow.activeReceipt() || workflow.submitting || !window.confirm(uiText.discardDraftQuestion)) return;
-      void workflow.session.setDraft(null).then((saved) => {
-        reconciliation = null;
-        view2.reviewOpen = false;
-        restoreEditor();
-        notice(saved ? uiText.draftDiscarded : uiText.draftDiscardUncertain, saved ? "status" : "uncertain");
-      });
+    const keep = element2("keep-destination-draft");
+    const discard = element2("confirm-discard-draft");
+    const dialog = element2("discard-draft-dialog");
+    const confirmation = nativeDialog(dialog, () => discarding, () => {
+      discardTarget = null;
+      confirmation.close();
+      confirmation.restoreFocus();
     });
+    keep.addEventListener("click", confirmation.requestClose);
+    element2("discard-destination-draft").addEventListener("click", () => {
+      if (!workflow.session?.value.draft || workflow.activeReceipt() || workflow.submitting || discarding || dialog.open) return;
+      discardTarget = workflow.session.value;
+      confirmation.show(element2("discard-destination-draft"));
+      keep.focus();
+    });
+    discard.addEventListener("click", () => void discardChanges(discard));
+    async function discardChanges(button, id) {
+      const session = workflow.session, all = id === void 0;
+      const before = all ? discardTarget : session?.value;
+      if (discarding || all !== !!dialog.open || !before?.draft || !session) return;
+      if (session.value !== before || session.conflict || workflow.activeReceipt() || workflow.submitting) {
+        if (all) confirmation.requestClose();
+        notice("The draft changed. Review it again before discarding.", "uncertain");
+        return;
+      }
+      const next = all ? null : unstageDestination(before.draft, id);
+      if (next?.changes.length === before.draft.changes.length) return;
+      discardTarget = before;
+      discarding = keep.disabled = button.disabled = true;
+      setAttribute(button, "aria-busy", "true");
+      const saving = session.setDraft(next), published = session.value;
+      const saved = await saving;
+      discarding = keep.disabled = button.disabled = false;
+      setAttribute(button, "aria-busy", null);
+      discardTarget = null;
+      if (all) confirmation.close();
+      if (session.value !== published) {
+        options.changed();
+        return;
+      }
+      if (!saved) {
+        session.value = before;
+        restoreEditor();
+        options.changed();
+        notice(uiText.draftDiscardUncertain, "uncertain");
+        queueMicrotask(() => within(problemRoot)(session.conflict ? "reload-shared-draft" : "retry-destination-draft").focus());
+        return;
+      }
+      reconciliation = null;
+      if (next?.changes.length) {
+        options.changed();
+        queueMicrotask(() => element2("draft-review-title").focus());
+        return;
+      }
+      restoreEditor();
+      showView("browse");
+      notice(all ? uiText.draftDiscarded : "");
+      queueMicrotask(page2.focusBrowse);
+    }
     element2("reconcile-destination-draft").addEventListener("click", () => {
       void (async () => {
         const draft = workflow.session?.value.draft, state = await workflow.verifiedSnapshot();
@@ -8788,41 +8972,46 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     const activeReceipt = () => session?.value.receipt && !["DONE", "KEPT", "RESOLVED"].includes(session.value.receipt.phase) ? session.value.receipt : null;
     async function submit() {
       if (submitting || !session?.loaded) return;
-      await session.idle();
-      const state = await verifiedSnapshot(), draft = session.value.draft;
-      preferences = readPreferences();
-      if (submitting) return;
-      if (!state) {
-        notice("Atlas couldn\u2019t check your saved sites. Recover your rules in Troubleshooting, then review your edits again.", "error");
-        return;
-      }
-      if (!options.canEdit() || !preferencesAvailable || !view2.reviewOpen() || !draft || draft.editor || !draft.changes.length || session.unsaved || session.failure || session.conflict || activeReceipt()) {
-        notice("Finish saving your edits and resolve any conflicting changes before continuing.", "error");
-        return;
-      }
-      const assessment = validateDraftCandidate(draft, baseline(state), state);
-      if (!assessment.candidatePolicy || assessment.stale.length || assessment.conflicts.length) {
-        notice("Review the changes that differ from your saved sites.", "error");
-        return;
-      }
-      const removal = isWhitelistRemoval(state.policy, assessment.candidatePolicy);
-      if (assessment.policyChanged && !removal && state.vaultState.pendingProposal || preferences.pending) {
-        notice("Finish the waiting change or retry saving its details first.");
-        return;
-      }
+      const draft = session.value.draft;
       submitting = true;
       options.changed();
-      const receipt = {
-        kind: removal ? "REMOVAL" : assessment.policyChanged ? "POLICY" : "DISPLAY",
-        draft: structuredClone(draft),
-        candidatePolicy: assessment.candidatePolicy,
-        expectedProposalId: state.vaultState.nextProposalId,
-        proposalId: null,
-        baseConfigurationRevision: state.configurationRevision,
-        phase: "PREPARED",
-        owner: null
-      };
       try {
+        await session.idle();
+        const state = await verifiedSnapshot();
+        if (disposed2) return;
+        if (session.value.draft !== draft) {
+          notice("Your edits changed. Review them again before continuing.", "error");
+          return;
+        }
+        preferences = readPreferences();
+        if (!state) {
+          notice("Atlas couldn\u2019t check your saved sites. Recover your rules in Troubleshooting, then review your edits again.", "error");
+          return;
+        }
+        if (!options.canEdit() || !preferencesAvailable || !view2.reviewOpen() || !draft || draft.editor || !draft.changes.length || session.unsaved || session.failure || session.conflict || activeReceipt()) {
+          notice("Finish saving your edits and resolve any conflicting changes before continuing.", "error");
+          return;
+        }
+        const assessment = validateDraftCandidate(draft, baseline(state), state);
+        if (!assessment.candidatePolicy || assessment.stale.length || assessment.conflicts.length) {
+          notice("Review the changes that differ from your saved sites.", "error");
+          return;
+        }
+        const removal = isWhitelistRemoval(state.policy, assessment.candidatePolicy);
+        if (assessment.policyChanged && !removal && state.vaultState.pendingProposal || preferences.pending) {
+          notice("Finish the waiting change or retry saving its details first.");
+          return;
+        }
+        const receipt = {
+          kind: removal ? "REMOVAL" : assessment.policyChanged ? "POLICY" : "DISPLAY",
+          draft: structuredClone(draft),
+          candidatePolicy: assessment.candidatePolicy,
+          expectedProposalId: state.vaultState.nextProposalId,
+          proposalId: null,
+          baseConfigurationRevision: state.configurationRevision,
+          phase: "PREPARED",
+          owner: null
+        };
         if (!await session.set({ ...session.value, receipt })) {
           notice("Atlas couldn\u2019t save your edits. Retry saving before continuing.", "error");
           return;
@@ -9195,7 +9384,12 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     });
     const directory = createSiteDirectory(root, options, workflow, view2, actions2, { openSite, display, render: render2 });
     const pending = createPendingChanges(element2("directory-status"), openReview, editor.reveal, options.vault);
-    const review = createSiteReview(element2("destination-draft-panel"), element2("draft-problem"), options, workflow, editor, view2, { showView, notice, focusPending: pending.focusReview });
+    const review = createSiteReview(element2("destination-draft-panel"), element2("draft-problem"), options, workflow, editor, view2, {
+      showView,
+      notice,
+      focusPending: pending.focusReview,
+      focusBrowse: () => element2("add-site").focus()
+    });
     element2("add-site").addEventListener("click", () => editor.begin());
     function openSite(id) {
       if (disposed2 || !options.canEdit() || !workflow.snapshot()) return;

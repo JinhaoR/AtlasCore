@@ -1,0 +1,46 @@
+{
+  "version": "0.4.1",
+  "channel": "unlisted",
+  "unsignedSha256": "981729ae71be73c5ac56d36c8083a6b6ff09b5fa9b074e2cc45a3e51c81aea32",
+  "sourceSha256": "bf79f3d53722cd69c92133663bb8d759d456ed34bb6bf4cc77025b0ebc62f7b8",
+  "submitted": false,
+  "build": {
+    "node": "24.19.0",
+    "npm": "11.17.0",
+    "webExt": "10.7.0",
+    "runtimeFiles": 44,
+    "sourceFiles": 377
+  },
+  "lint": {
+    "errors": 0,
+    "notices": 0,
+    "warnings": 1,
+    "warningCodes": [
+      "KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION"
+    ]
+  },
+  "automatedTests": {
+    "corePassed": 264,
+    "extensionPassed": 717,
+    "failures": 0,
+    "typeChecksPassed": [
+      "Core",
+      "Firefox"
+    ]
+  },
+  "sourceReproduction": "Extracted the source ZIP into an empty directory on Windows. Installed both dependency trees with npm ci offline and ran release:build and release:validate. Both ZIPs and release.json matched byte for byte.",
+  "integrity": "Both archive inventories and all file hashes matched the receipt. No source maps or map references shipped. The manifest differs from signed 0.4.0 only in version. All 382 previously retained files matched their pre-build SHA-256 hashes.",
+  "firefox": {
+    "version": "162.0",
+    "profiles": "Disposable Windows profiles with synthetic data",
+    "upgradeBaselines": [
+      "signed 0.2.8",
+      "signed 0.3.5",
+      "signed 0.4.0"
+    ],
+    "upgradeChecks": "Verified each retained XPI offline. Each baseline passed three Firefox restarts covering temporary 0.4.1 overlay, candidate restart and rollback. Policy, settings, drafts, pins, category state, bookmark connection, named pages, pending proposal, request and grant deadlines survived.",
+    "uiAudit": "69 views across Celestial, Parchment and Oppenheimer, including real popups, keyboard navigation, Greylist controls, failed cancellation, explicit confirmation, reflow and forced colors.",
+    "home": "Celestial and Parchment compass and restart checks passed on an instrumented disposable copy. Oppenheimer passed layout, pins, keyboard, camera, motion and WebGL fallback checks on the staged candidate."
+  },
+  "limits": "Unsigned preparation only. A permanent signed 0.4.1 install and the everyday profile were not tested."
+}

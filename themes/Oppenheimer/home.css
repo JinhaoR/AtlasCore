@@ -53,8 +53,15 @@
     gap: 0;
     max-height: calc(2 * var(--pin-row));
     overflow: hidden auto;
+    /* Preserve native scrolling and the grid width while the thumb is idle. */
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
     transform: none;
     pointer-events: auto;
+  }
+  #pinned-primary:where(:hover, :focus-visible, :has(:focus-visible)) { scrollbar-color: var(--muted) transparent; }
+  @media (forced-colors: active) {
+    #pinned-primary { scrollbar-color: auto; scrollbar-width: auto; }
   }
   #pinned-primary .compass-pin {
     position: relative; inset: auto; transform: none;

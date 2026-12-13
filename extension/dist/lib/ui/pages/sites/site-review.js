@@ -1,4 +1,5 @@
 import { createDraftProblem } from './draft-problem.js';
+import { nativeDialog } from '../../components/dialog.js';
 import { isWhitelistRemoval } from '@atlas/core';
 import { within, reconcileChildren, setAttribute, setProperty } from '../../dom.js';
 import { assessDraft, destinationChangeSummary, reconcileDraft, unstageDestination, validateDraftCandidate } from '../../destinations/destination-draft.js';
@@ -14,6 +15,7 @@ export function createSiteReview(root, problemRoot, options, workflow, editor, v
     const { showView, notice } = page;
     const { baseline, activeReceipt } = workflow;
     let batchKey = '';
+    let discardTarget = null, discarding = false;
     let reconciliation = null;
     const draftRows = new Map();
     const renderProblem = createDraftProblem(problemRoot, workflow, () => {
@@ -23,7 +25,7 @@ export function createSiteReview(root, problemRoot, options, workflow, editor, v
     function renderBatch(state, unfinished) {
         renderProblem();
         const { session, loadFailure, submitting, preferences, displayFailed, legacyFailed, displaying } = workflow;
-        const draft = session?.value.draft, receipt = session?.value.receipt;
+        const draft = discarding ? discardTarget?.draft : session?.value.draft, receipt = session?.value.receipt;
         // Empty is a verified local presentation state, never a substitute for authority.
         const workspace = session?.loaded && !draft && (!receipt || ['DONE', 'KEPT'].includes(receipt.phase))
             && !session.unsaved && !session.failure && !session.conflict && !loadFailure ? 'empty' : 'work';
@@ -64,20 +66,19 @@ export function createSiteReview(root, problemRoot, options, workflow, editor, v
                     actions.className = 'actions';
                     const edit = document.createElement('button');
                     edit.type = 'button';
-                    edit.className = 'secondary size-small';
+                    edit.className = 'size-small';
                     edit.dataset.draftAction = 'EDIT';
                     edit.addEventListener('click', () => begin(change.id));
                     const remove = document.createElement('button');
                     remove.type = 'button';
                     remove.textContent = 'Remove from draft';
-                    remove.className = 'text-button destructive';
+                    remove.className = 'text-button destructive size-small';
                     remove.dataset.draftAction = 'REMOVE';
-                    remove.addEventListener('click', () => { if (session?.value.draft)
-                        void session.setDraft(unstageDestination(session.value.draft, change.id)); });
+                    remove.addEventListener('click', () => void discardChanges(remove, change.id));
                     const removeRule = document.createElement('button');
                     removeRule.type = 'button';
                     removeRule.textContent = 'Stage removal';
-                    removeRule.className = 'text-button destructive';
+                    removeRule.className = 'text-button destructive size-small';
                     removeRule.dataset.draftAction = 'REMOVE_RULE';
                     removeRule.addEventListener('click', () => void stageRemoval(change.id));
                     actions.append(edit, remove, removeRule);
@@ -111,11 +112,13 @@ export function createSiteReview(root, problemRoot, options, workflow, editor, v
             }));
             text('draft-reconciliation-conflicts', preview?.conflicts.map(c => `${c.id}: ${c.message}`).join('\n') ?? '');
         }
-        const locked = submitting || !state || !session?.loaded || !!session?.conflict || !!activeReceipt();
+        const locked = submitting || discarding || !state || !session?.loaded || !!session?.conflict || !!activeReceipt();
         for (const button of element('destination-draft-items').querySelectorAll('[data-draft-action]')) {
-            setProperty(button, 'disabled', submitting || !!activeReceipt() || !!session?.conflict
+            setProperty(button, 'disabled', submitting || discarding || !!activeReceipt() || !!session?.conflict
                 || button.dataset.draftAction !== 'REMOVE' && !state);
         }
+        for (const id of ['continue-destination-editing', 'resume-reviewed-edit'])
+            setProperty(element(id), 'disabled', discarding);
         setProperty(element('draft-reconciliation'), 'hidden', reconciliation === null);
         setProperty(element('reconcile-destination-draft'), 'disabled', locked || !assessment?.stale.length);
         setProperty(element('reconcile-destination-draft'), 'hidden', !assessment?.stale.length);
@@ -135,7 +138,7 @@ export function createSiteReview(root, problemRoot, options, workflow, editor, v
                             : assessment?.stale.length ? 'Review the newer saved changes first.' : conflicts.length ? 'Resolve the conflicting changes above first.'
                                 : removal ? 'You can apply this removal now.' + (state?.vaultState.pendingProposal ? ' The change waiting in Vault will need a new review.' : '')
                                     : assessment?.policyChanged ? `Wait ${vaultWait(state.configuration.vaultTiming.waitMs, 0).replace(' left', '')} in Vault, then confirm here.` : 'Names, categories and pins save without waiting.');
-        setProperty(element('discard-destination-draft'), 'disabled', submitting || !draft || !!activeReceipt());
+        setProperty(element('discard-destination-draft'), 'disabled', submitting || discarding || !draft || !!activeReceipt() || !!session?.conflict);
         setProperty(element('destination-receipt'), 'hidden', !receipt || ['DONE', 'KEPT'].includes(receipt.phase));
         setProperty(element('destination-draft-panel'), 'hidden', !reviewOpen && !assessment?.stale.length && !conflicts.length
             && !displayFailed && !legacyFailed && !reconciliation && !status.trim() && (!receipt || ['DONE', 'KEPT'].includes(receipt.phase)));
@@ -182,16 +185,71 @@ export function createSiteReview(root, problemRoot, options, workflow, editor, v
     });
     element('resume-reviewed-edit').addEventListener('click', revealEditor);
     element('submit-destination-draft').addEventListener('click', () => void workflow.submit());
-    element('discard-destination-draft').addEventListener('click', () => {
-        if (!workflow.session || workflow.activeReceipt() || workflow.submitting || !window.confirm(uiText.discardDraftQuestion))
-            return;
-        void workflow.session.setDraft(null).then(saved => {
-            reconciliation = null;
-            view.reviewOpen = false;
-            restoreEditor();
-            notice(saved ? uiText.draftDiscarded : uiText.draftDiscardUncertain, saved ? 'status' : 'uncertain');
-        });
+    const keep = element('keep-destination-draft');
+    const discard = element('confirm-discard-draft');
+    const dialog = element('discard-draft-dialog');
+    const confirmation = nativeDialog(dialog, () => discarding, () => {
+        discardTarget = null;
+        confirmation.close();
+        confirmation.restoreFocus();
     });
+    keep.addEventListener('click', confirmation.requestClose);
+    element('discard-destination-draft').addEventListener('click', () => {
+        if (!workflow.session?.value.draft || workflow.activeReceipt() || workflow.submitting || discarding || dialog.open)
+            return;
+        discardTarget = workflow.session.value;
+        confirmation.show(element('discard-destination-draft'));
+        keep.focus();
+    });
+    discard.addEventListener('click', () => void discardChanges(discard));
+    async function discardChanges(button, id) {
+        const session = workflow.session, all = id === undefined;
+        const before = all ? discardTarget : session?.value;
+        if (discarding || all !== !!dialog.open || !before?.draft || !session)
+            return;
+        if (session.value !== before || session.conflict || workflow.activeReceipt() || workflow.submitting) {
+            if (all)
+                confirmation.requestClose();
+            notice('The draft changed. Review it again before discarding.', 'uncertain');
+            return;
+        }
+        // setDraft publishes immediately. Keep the reviewed rows until storage answers.
+        const next = all ? null : unstageDestination(before.draft, id);
+        if (next?.changes.length === before.draft.changes.length)
+            return;
+        discardTarget = before;
+        discarding = keep.disabled = button.disabled = true;
+        setAttribute(button, 'aria-busy', 'true');
+        const saving = session.setDraft(next), published = session.value;
+        const saved = await saving;
+        discarding = keep.disabled = button.disabled = false;
+        setAttribute(button, 'aria-busy', null);
+        discardTarget = null;
+        if (all)
+            confirmation.close();
+        if (session.value !== published) {
+            options.changed();
+            return;
+        }
+        if (!saved) {
+            session.value = before;
+            restoreEditor();
+            options.changed();
+            notice(uiText.draftDiscardUncertain, 'uncertain');
+            queueMicrotask(() => within(problemRoot)(session.conflict ? 'reload-shared-draft' : 'retry-destination-draft').focus());
+            return;
+        }
+        reconciliation = null;
+        if (next?.changes.length) {
+            options.changed();
+            queueMicrotask(() => element('draft-review-title').focus());
+            return;
+        }
+        restoreEditor();
+        showView('browse');
+        notice(all ? uiText.draftDiscarded : '');
+        queueMicrotask(page.focusBrowse);
+    }
     element('reconcile-destination-draft').addEventListener('click', () => {
         void (async () => {
             const draft = workflow.session?.value.draft, state = await workflow.verifiedSnapshot();

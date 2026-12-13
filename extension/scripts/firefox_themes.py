@@ -86,7 +86,7 @@ def verify(c,h,shot):
     # A thrown presentation save cannot claim success or discard the requested choice.
     js('window.__setItem=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==="atlas-theme-v1")throw Error("synthetic");return window.__setItem.call(this,k,v);};')
     choose('celestial')
-    assert js('return document.documentElement.dataset.theme==="parchment" && !document.querySelector("#theme-retry").hidden && document.querySelector("#atlas-theme").value==="celestial";')
+    assert js('return document.documentElement.dataset.theme==="parchment" && !document.querySelector("#theme-retry").hidden && document.querySelector("#theme-retry").textContent==="Retry saving Celestial" && document.querySelector("#atlas-theme").value==="parchment";')
     shot('save-failure');js('Storage.prototype.setItem=window.__setItem;');click('#theme-retry')
     assert js('return document.documentElement.dataset.theme==="celestial" && document.querySelector("#theme-retry").hidden;')
     choose('parchment');click('#show-home')

@@ -1,38 +1,30 @@
 import { within, setAttribute } from '../../dom.js';
+import { nativeDialog } from '../../components/dialog.js';
 export function createSiteDialog(dialog, closeDetails, keepEdit) {
     const element = within(dialog);
-    let opener = null;
+    const modal = nativeDialog(dialog, () => element('keep-site-edit').disabled, keepEdit);
     element('sites-back').addEventListener('click', closeDetails);
-    element('keep-site-edit').addEventListener('click', keepEdit);
-    dialog.addEventListener('cancel', event => { event.preventDefault(); keepEdit(); });
+    element('keep-site-edit').addEventListener('click', modal.requestClose);
     dialog.addEventListener('click', event => {
         if (event.target !== dialog)
             return;
         const r = dialog.getBoundingClientRect();
         if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom)
-            keepEdit();
+            modal.requestClose();
     });
     return {
         render(open, editing) {
             setAttribute(dialog, 'aria-labelledby', editing ? 'site-draft-title' : 'site-detail-title');
-            if (open && !dialog.open) {
-                opener = document.activeElement;
-                dialog.showModal?.();
-            }
-            if (!open && dialog.open)
-                dialog.close();
+            if (open)
+                modal.show();
+            else if (dialog.open)
+                modal.close();
         },
-        close() { if (dialog.open)
-            dialog.close(); },
+        close: modal.close,
         restoreFocus(visible, fallback) {
-            const previous = opener;
             queueMicrotask(() => {
-                if (!visible())
-                    return;
-                if (previous?.isConnected && previous !== document.body && previous.getClientRects().length)
-                    previous.focus({ preventScroll: true });
-                else
-                    fallback();
+                if (visible())
+                    modal.restoreFocus(fallback);
             });
         },
     };

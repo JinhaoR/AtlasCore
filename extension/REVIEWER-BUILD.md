@@ -43,8 +43,11 @@ self-referential source-archive hash.
 
 ## Current source and compatibility
 
-Version 0.4.0 carries the same runtime as 0.3.6 apart from the manifest version.
-It includes Celestial, Parchment and Oppenheimer. The latter bundles
+Version 0.4.3 updates Firefox controls and draft recovery. The build assembles
+the control page from local HTML fragments and combines the styles in the order
+listed in `extension/build.mjs`. Development source maps and the offline preview
+are excluded from the runtime. The extension includes Celestial, Parchment
+and Oppenheimer. The latter bundles
 the local particle-field sources listed in `extension/scripts/oppenheimer-sources.mjs`
 into one Home script. Its static fallback is included in the reviewer source. Parchment's
 paper, survey border, bearings and painted compass are static local assets. The

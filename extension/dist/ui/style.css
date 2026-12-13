@@ -148,7 +148,10 @@ main:focus-visible, :is(h1, h2)[tabindex="-1"]:focus-visible { outline: none; }
   justify-content: flex-end;
   max-width: 1586px;
   margin: 0 auto;
-  padding: 22px 56px;
+  padding-inline: 56px;
+  /* Parchment's survey ticks reach 38/1440 of the viewport height. Reserve
+     focus clearance in every theme so switching never moves titles or pins. */
+  padding-block: max(var(--space-4), 2.7dvh + var(--space-2)) var(--space-3);
   gap: var(--space-3) var(--space-5);
 }
 
@@ -180,28 +183,20 @@ body[data-section="home"] .sidebar-heading { display: none; }
   gap: var(--space-2);
   min-height: var(--control-large);
   padding: var(--space-2) var(--space-1);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  color: var(--ink);
-  background: transparent;
   font: 400 21px/1.4 var(--font-title);
   overflow-wrap: normal;
 }
 
-.sidebar-nav button:hover:enabled { background: var(--hover); }
-.sidebar-nav button[aria-current="page"] { color: var(--accent); border-bottom-color: currentColor; }
 .sidebar-nav .icon { color: var(--accent); }
 .nav-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--accent-muted); }
 
 @media (min-width: 1200px) and (min-height: 800px) {
-  .sidebar { flex: none; width: 100%; padding-block: 18px; }
+  .sidebar { flex: none; width: 100%; }
 }
 @media (max-width: 1200px) {
   .sidebar { padding-inline: var(--space-6); }
 }
 @media (max-width: 1000px) {
-  .sidebar { padding-block: var(--space-4); }
   .sidebar-nav { gap: var(--space-2) var(--space-4); }
   .sidebar-nav button { font: 17px/1.4 var(--font-body); min-height: var(--control-normal); }
   .brand { font-size: 23px; }
@@ -221,7 +216,6 @@ body[data-section="home"] .sidebar-heading { display: none; }
   .sidebar-nav .icon { display: none; }
 }
 @media (forced-colors: active) {
-  .sidebar-nav button:not([aria-current="page"]) { border-bottom: 0; }
   .nav-dot { border: 1px solid ButtonText; }
 }
 
@@ -789,7 +783,7 @@ body[data-section="home"][data-mode="control"] #workspace, #destinations { displ
 
 .bookmark-edit-row label { margin: 0; }
 
-.bookmark-row-actions { grid-column: 1 / -1; margin: 0; }
+.bookmark-row-actions, #bookmark-page-error { grid-column: 1 / -1; margin: 0; }
 
 /* Reserve space for the footer so it cannot cover focused fields. Short
    windows scroll the whole dialog, including the actions, in document order. */
@@ -909,17 +903,8 @@ body[data-section="home"][data-mode="control"] #workspace, #destinations { displ
 }
 .directory-navigation button {
   padding: var(--space-1) var(--space-2);
-  border: 0;
-  border-radius: 0;
-  border-block-end: 2px solid transparent;
-  color: var(--muted);
-  background: transparent;
+  --nav-ink: var(--muted);
   font: var(--weight-heading) 1.125rem/1.3 var(--font-title);
-}
-.directory-navigation button:hover:enabled { background: var(--hover); }
-.directory-navigation button[aria-pressed="true"] { color: var(--accent); border-block-end-color: currentColor; }
-@media (forced-colors: active) {
-  .directory-navigation button[aria-pressed="false"] { border-block-end: 0; }
 }
 
 /* Preserve the directory's own offset while opening and closing an editor. */
@@ -1213,8 +1198,6 @@ body[data-section="home"][data-mode="control"] #workspace, #destinations { displ
   border-inline-end: var(--border-width) solid var(--border);
 }
 
-.directory-status .text-button { font-size: var(--text-control); font-weight: 600; }
-
 .vault-page {
   width: 100%;
   max-width: var(--reading-width);
@@ -1411,7 +1394,8 @@ body[data-section="home"][data-mode="control"] #workspace, #destinations { displ
 
 .category-icon-picker {
   display: none;
-  grid-template-columns: repeat(4, 48px);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: min(236px, calc(100vw - var(--space-4)));
   gap: 6px;
   padding: 12px;
   border: var(--border-width) solid var(--accent-muted);
@@ -1421,7 +1405,7 @@ body[data-section="home"][data-mode="control"] #workspace, #destinations { displ
 
 .category-icon-picker:popover-open { display: grid; }
 
-.category-icon-picker { max-height: calc(100dvh - 24px); overflow-y: auto; }
+.category-icon-picker { max-height: calc(100dvh - var(--space-4)); overflow-y: auto; scroll-padding: var(--space-2); }
 
 .icon-option {
   display: grid;
@@ -1435,7 +1419,7 @@ body[data-section="home"][data-mode="control"] #workspace, #destinations { displ
 
 .icon-option .icon { width: 28px; height: 28px; }
 
-.icon-option:hover:enabled {
+.icon-option:hover:enabled:not([aria-pressed="true"]) {
   border-color: var(--accent-muted);
   background: var(--surface);
 }
@@ -1475,7 +1459,7 @@ body[data-section="home"][data-mode="control"] #workspace, #destinations { displ
   font: 600 1.125rem/1 var(--font-body);
 }
 
-.directory-item .directory-more:is(:hover:enabled, :focus-visible, [aria-expanded="true"]) {
+.directory-item .directory-more:where(:hover:enabled, :focus-visible) {
   color: var(--accent);
   background: var(--hover);
 }
@@ -1492,8 +1476,8 @@ body[data-section="home"][data-mode="control"] #workspace, #destinations { displ
   padding: var(--space-1);
   box-sizing: border-box;
   width: max-content;
-  max-width: 100vw;
-  max-height: 100dvh;
+  max-width: min(30rem, calc(100vw - var(--space-4)));
+  max-height: calc(100dvh - var(--space-4));
   overflow: auto;
   background: var(--surface);
   border: var(--border-width) solid color-mix(in srgb, var(--border) 75%, var(--surface));
@@ -1517,12 +1501,18 @@ body[data-section="home"][data-mode="control"] #workspace, #destinations { displ
   padding-block-start: var(--space-2);
   border-block-start: var(--border-width) solid var(--border);
   border-radius: 0;
-  color: var(--error);
+  color: var(--cancel-ink);
 }
 
 .directory-actions button:is(:hover:enabled, :focus-visible) { background: var(--hover); }
-.directory-actions button:enabled:active, .directory-item .directory-more[aria-expanded="true"] { background: var(--selected); }
+.directory-actions button:enabled:active { background: var(--selected); }
+.directory-item .directory-more[aria-expanded="true"] {
+  color: var(--accent);
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
 .directory-actions button.destructive:hover:enabled { background: var(--cancel-surface); }
+.directory-actions button.destructive:active:enabled { background: var(--cancel-hover); }
 
 .directory-actions button:focus-visible { outline-offset: -2px; }
 
@@ -1581,8 +1571,15 @@ body[data-section="home"][data-mode="control"] #workspace, #destinations { displ
     gap: 0;
     max-height: calc(2 * var(--pin-row));
     overflow: hidden auto;
+    /* Preserve native scrolling and the grid width while the thumb is idle. */
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
     transform: none;
     pointer-events: auto;
+  }
+  #pinned-primary:where(:hover, :focus-visible, :has(:focus-visible)) { scrollbar-color: var(--muted) transparent; }
+  @media (forced-colors: active) {
+    #pinned-primary { scrollbar-color: auto; scrollbar-width: auto; }
   }
   #pinned-primary .compass-pin {
     position: relative; inset: auto; transform: none;

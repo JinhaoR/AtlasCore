@@ -10,7 +10,7 @@
 
 .bookmark-edit-row label { margin: 0; }
 
-.bookmark-row-actions { grid-column: 1 / -1; margin: 0; }
+.bookmark-row-actions, #bookmark-page-error { grid-column: 1 / -1; margin: 0; }
 
 /* Reserve space for the footer so it cannot cover focused fields. Short
    windows scroll the whole dialog, including the actions, in document order. */
