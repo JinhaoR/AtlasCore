@@ -2,6 +2,7 @@ import { createAtlasController } from '@atlas/core';
 import { IDBFactory } from 'fake-indexeddb';
 import { openRepository } from '../dist/lib/storage/indexeddb-repository.js';
 import { configuration } from '../dist/lib/background/configuration.js';
+import { initializeTopNavigation } from '../dist/lib/ui/app/top-navigation.js';
 import { initializeSites } from '../dist/lib/ui/pages/sites/sites-page.js';
 import { initializeVault } from '../dist/lib/ui/pages/vault/vault.js';
 import { initializeWaitingTimes } from '../dist/lib/ui/pages/settings/panels/waiting-times.js';
@@ -27,6 +28,18 @@ function mount(parent, selector) {
   return node;
 }
 mount(document.body, '.icon-library');
+const pendingExample = byId('pending-example');
+let route = 'home';
+const navigation = initializeTopNavigation(mount(byId('navigation-example'), '#atlas-sidebar'), next => {
+  route = next;
+  renderNavigation();
+});
+function renderNavigation() {
+  navigation.render(route, pendingExample.value !== '', pendingExample.value === 'settings');
+}
+pendingExample.addEventListener('change', renderNavigation);
+renderNavigation();
+
 const directory = mount(byId('directory'), '#sites-section');
 const form = mount(byId('fields'), '#timing-settings');
 const review = mount(byId('review'), '#vault-section');

@@ -80,7 +80,8 @@ for (const id of themeIds) {
   await cp(`../themes/${folder}/assets`, `${themeOutput}/${id}`, { recursive: true });
 }
 const orbitalCode=await Promise.all(orbitalSources.map(path=>readFile(resolve('..',path),'utf8')));
-await build({stdin:{contents:["import {savePresentation} from './src/ui/presentation/presentation-storage.ts';",...orbitalCode].join('\n'),
+await build({stdin:{contents:["import {savePresentation} from './src/ui/presentation/presentation-storage.ts';",
+  "import {mountHomeArt} from '../themes/Oppenheimer/layers/home-art.js';",...orbitalCode].join('\n'),
   resolveDir:resolve('.'),sourcefile:'oppenheimer-home.js'},outfile:`${themeOutput}/oppenheimer/home.js`,
   bundle:true,platform:'browser',format:'iife',target:'firefox140'});
 // The static shell is complete before Firefox starts. Feature markup and CSS

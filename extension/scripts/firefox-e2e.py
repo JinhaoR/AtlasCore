@@ -141,7 +141,7 @@ def main():
     parser.add_argument("--startup-layout-only", action="store_true", help="Measure control-page startup/icons and viewport scroll regions in isolation")
     parser.add_argument("--startup-layout-baseline", action="store_true", help="Record old startup/layout without asserting repaired geometry")
     parser.add_argument("--release-upgrade-only", action="store_true", help="Signed baseline upgrade and rollback in this isolated profile")
-    parser.add_argument("--release-baseline-version", choices=['0.1.19', '0.2.0', '0.2.1', '0.2.2', '0.2.3', '0.2.4', '0.2.5', '0.2.6', '0.2.7', '0.2.8', '0.3.1', '0.3.2', '0.3.3', '0.3.4', '0.3.5', '0.4.0', '0.4.1'], default='0.2.8', help="Signed upgrade/rollback baseline (older versions require externally retained artifacts)")
+    parser.add_argument("--release-baseline-version", choices=['0.1.19', '0.2.0', '0.2.1', '0.2.2', '0.2.3', '0.2.4', '0.2.5', '0.2.6', '0.2.7', '0.2.8', '0.3.1', '0.3.2', '0.3.3', '0.3.4', '0.3.5', '0.4.0', '0.4.1', '0.4.3'], default='0.2.8', help="Signed upgrade/rollback baseline (older versions require externally retained artifacts)")
     parser.add_argument("--visual-redesign-only", action="store_true", help="0.2.0 presentation screenshots, stable pins and responsive native checks")
     parser.add_argument("--management-ux-only", action="store_true", help="0.2.0 directory, draft review, Vault and Settings presentation workflows")
     parser.add_argument("--visual-redesign-baseline", action="store_true", help="Run matched checks against the preserved prior UI")
@@ -807,10 +807,8 @@ def main():
             client.script("document.getElementById(arguments[0]).click();", identity)
 
         wait_for(lambda: displayed("root.localhost"), "root page arrival")
-        client.script("""
-            const select = document.getElementById('context'); select.value = String(arguments[0]);
-            select.dispatchEvent(new Event('change'));
-        """, tab_id)
+        # Access selection now belongs to the tab-specific route.
+        client.call("WebDriver:Navigate", url=f"{UI_URL}?view=access&tab={tab_id}")
         assert journey()["endReason"] == "REACHED", journey()
         click("login")
         wait_for(lambda: displayed("login.localhost"), "provider page arrival")
@@ -852,37 +850,37 @@ def main():
 
         # Exercise real UI actions. Time availability alone must leave the page blocked.
         client.call("WebDriver:SwitchToWindow", handle=journey_handle)
-        wait_for(lambda: client.script("const b=document.getElementById('start-access');return b?.hidden === false && !b.disabled;"), "prepared request button")
-        client.script("document.getElementById('start-access').click();")
+        wait_for(lambda: client.script("return !!document.querySelector('[data-action=request-access]:enabled:not([hidden])');"), "prepared request button")
+        client.script("document.querySelector('[data-action=request-access]').click();")
         request = wait_for(lambda: next((item for item in view()["controller"]["snapshot"]["accessState"]["pendingRequests"]
                                         if item["hostname"] == "identity.localhost"), None), "request saved from UI")
         request_id = request["id"]
         early = client.message({"kind": "CONFIRM_ACCESS", "requestId": request_id})
         assert early["result"]["reason"] == "NOT_READY"
         client.call("WebDriver:SwitchToWindow", handle=journey_handle)
-        wait_for(lambda: client.script("return document.getElementById('deadline').textContent.startsWith('Wait ');"), "visible countdown")
-        client.script("document.getElementById('context').focus();")
-        wait_for(lambda: client.script("return document.getElementById('status').textContent.includes('Atlas is ready');"), "verified waiting view")
+        wait_for(lambda: client.script("return !!document.querySelector('.access-status[data-phase=waiting] .access-countdown')?.textContent;"), "visible countdown")
+        client.script("document.querySelector('[data-action=cancel-request]').focus();")
+        wait_for(lambda: client.script("return document.querySelector('#pending-access-list').textContent.includes('identity.localhost');"), "verified waiting view")
         mutations = client.script("""
             const done = arguments[arguments.length - 1];
             const count = {major: 0, controls: 0, countdown: 0};
             const observers = [];
-            for (const id of ['status', 'access-title', 'access-description', 'destination-list']) {
+            for (const id of ['access-announcement', 'access-title', 'temporary-title', 'pending-access-list']) {
                 const observer = new MutationObserver(records => { count.major += records.length; });
-                observer.observe(document.getElementById(id), {childList: true, characterData: true, subtree: id !== 'destination-list'});
+                observer.observe(document.getElementById(id), {childList: true, characterData: true, subtree: id !== 'pending-access-list'});
                 observers.push(observer);
             }
             const buttons = new MutationObserver(records => { count.controls += records.length; });
-            buttons.observe(document.getElementById('access-panel'), {subtree: true, attributes: true, attributeFilter: ['disabled']});
+            buttons.observe(document.getElementById('access-section'), {subtree: true, attributes: true, attributeFilter: ['disabled']});
             observers.push(buttons);
             const clock = new MutationObserver(records => { count.countdown += records.length; });
-            clock.observe(document.getElementById('deadline'), {childList: true, subtree: true, characterData: true});
+            clock.observe(document.querySelector('.access-status[data-phase=waiting] .access-countdown'), {childList: true, subtree: true, characterData: true});
             observers.push(clock);
             setTimeout(() => { observers.forEach(observer => observer.disconnect()); done(count); }, 2500);
         """, asynchronous=True)
         assert mutations["major"] == 0 and mutations["controls"] == 0, mutations
         assert mutations["countdown"] > 0, mutations
-        assert client.script("return document.activeElement.id === 'context';"), "polling must preserve focus"
+        assert client.script("return document.activeElement.matches('[data-action=cancel-request]');"), "polling must preserve focus"
         print("PASS countdown updates without replacing destination rows or blinking headings/buttons", flush=True)
         shot = client.call("WebDriver:TakeScreenshot", id=None, highlights=[], full=True)
         (run / "waiting.png").write_bytes(base64.b64decode(shot))
@@ -890,17 +888,24 @@ def main():
                  ["latest"].get("decision", {}).get("outcome") == "REQUIRE_CONFIRMATION", "Access cooldown", 15)
         assert view()["controller"]["snapshot"]["accessState"]["grants"] == []
         client.call("WebDriver:SwitchToWindow", handle=journey_handle)
-        wait_for(lambda: client.script("return document.getElementById('confirm-access')?.hidden === false && !document.getElementById('confirm-access').disabled;"), "confirmation button")
-        client.script("document.getElementById('confirm-access').click();")
-        wait_for(lambda: displayed("identity.localhost"), "saved confirmation opens homepage")
+        wait_for(lambda: client.script("return !!document.querySelector('[data-action=allow-access]:enabled:not([hidden])');"), "confirmation button")
+        client.script("document.querySelector('[data-action=allow-access]').click();")
+        # Allow access only commits the grant. Open the original fixture origin
+        # separately so Firefox reaches its loopback port instead of HTTPS 443.
+        wait_for(lambda: client.script("return !!document.querySelector('.temporary-row:has([data-phase=active]) [data-action=open-site]:enabled');"),
+                 "active grant with a separate Open site action")
+        assert any(g['requestId'] == request_id for g in view()['controller']['snapshot']['accessState']['grants'])
+        assert not displayed("identity.localhost")
+        client.message({"kind": "OPEN_HOME", "tabId": tab_id})
+        wait_for(lambda: displayed("identity.localhost"), "explicit open reaches the granted homepage")
         assert client.message({"kind": "CONFIRM_ACCESS", "requestId": request_id})["result"]["type"] == "REJECTED"
         assert ("identity.localhost", "/after") not in hits[counts:]
-        client.script("document.getElementById('show-settings').click(); document.getElementById('diagnostics').open = true; document.getElementById('diagnostics').scrollIntoView({block:'start'});")
+        client.script("document.getElementById('show-settings').click(); document.querySelector('[data-settings-panel=diagnostics]').click();")
         wait_for(lambda: client.script("return document.querySelectorAll('#diagnostic-rows tr').length > 0;"), "visible diagnostics")
         entries = client.message({"kind": "GET_DIAGNOSTICS", "tabId": tab_id})["entries"]
         assert any(item["event"] == "REDIRECT" and item["hostname"] == "identity.localhost" for item in entries)
         assert all('url' not in item for item in entries)
-        print("PASS native UI: countdown, focus, explicit Confirm and open, duplicate rejection, diagnostics", flush=True)
+        print("PASS native countdown, focus, explicit Allow access, separate open, duplicate rejection, diagnostics", flush=True)
 
         # Keep the selected identity after closure; never target another live tab silently.
         extra = client.message({"kind": "OPEN_JOURNEY", "url": f"http://root.localhost:{port}/"})
@@ -910,21 +915,24 @@ def main():
         wait_for(lambda: any(c['tabId'] == extra_id and c.get('displayedHostname') == 'root.localhost'
                             for c in view()['contexts']), 'extra destination arrived')
         client.call("WebDriver:SwitchToWindow", handle=ui_handle)
-        wait_for(lambda: client.script("return [...document.getElementById('context').options].some(item => item.value === String(arguments[0]));", extra_id), "new context option")
-        client.script("""
-            const select = document.getElementById('context'); select.value = String(arguments[0]);
-            select.dispatchEvent(new Event('change'));
-            const done = arguments[arguments.length - 1]; browser.tabs.remove(arguments[0]).then(() => done(true));
-        """, extra_id, asynchronous=True)
-        wait_for(lambda: client.script("return document.getElementById('hostname').textContent === 'Tab unavailable';"), "closed selected context")
-        assert client.script("return document.getElementById('context').value === String(arguments[0]);", extra_id)
-        assert client.script("return document.getElementById('confirm-access').hidden && document.getElementById('open-home').hidden;")
+        client.call("WebDriver:Navigate", url=f"{UI_URL}?view=access&tab={extra_id}")
+        wait_for(lambda: client.script("return document.getElementById('access-section').checkVisibility();"), "selected tab route")
+        client.script("const done=arguments[1]; browser.tabs.remove(arguments[0]).then(() => done(true));", extra_id, asynchronous=True)
+        wait_for(lambda: client.script("return document.querySelector('#pending-access-list .temporary-name')?.textContent === 'Tab unavailable';"), "closed selected context")
+        assert client.script("return new URLSearchParams(location.search).get('tab') === String(arguments[0]);", extra_id)
+        assert client.script("""
+            const closed = document.querySelector('#pending-access-list .temporary-row');
+            return !closed.querySelector('button:not([hidden])') &&
+                !document.querySelector('#pending-access-list :is([data-action=allow-access],[data-action=request-access],[data-action=retry-site]):not([hidden])');
+        """), "closing the selected tab must not transfer its actions"
         print("PASS closed tab remains selected without transferring actions to another context", flush=True)
 
         client.call("WebDriver:SwitchToWindow", handle=ui_handle)
-        client.script('document.getElementById("show-home").click();')
-        wait_for(lambda: client.script('return document.querySelectorAll("#destination-list .service-group").length>0;'), 'current Home categories')
-        restored_categories = client.script('return [...document.querySelectorAll("#destination-list .service-group")].map(g=>g.dataset.categoryKey);')
+        def directory_categories():
+            client.script("document.getElementById('show-sites').click();")
+            return wait_for(lambda: client.script("return [...document.querySelectorAll('#sites-categories .category-shortcut')].map(g=>g.dataset.categoryKey).sort();"), "current Sites categories")
+
+        restored_categories = directory_categories()
 
         # Keep both a grant and a pending request across a real background reload.
         client.call("WebDriver:SwitchToWindow", handle=journey_handle)
@@ -969,10 +977,10 @@ def main():
         assert view()["managed"]["lastAttemptAt"] == managed["lastAttemptAt"]
         print("PASS real background reload: pending/grant deadlines preserved; old Journey binding ended", flush=True)
         client.call("WebDriver:SwitchToWindow", handle=ui_handle)
-        # Preserve this fixture's actual pre-restart categories, including custom
-        # destinations, without hardcoding obsolete versions of the preset.
-        wait_for(lambda: client.script("return [...document.querySelectorAll('#destination-list .service-group')].map(g=>g.dataset.categoryKey).sort().join('|') === arguments[0].slice().sort().join('|') && document.getElementById('managed-status').textContent.startsWith('Status: active');", restored_categories),
-                 "restored curated/custom groups and managed status in UI")
+        assert directory_categories() == restored_categories, "restored curated and custom categories"
+        client.script("document.getElementById('show-settings').click(); document.querySelector('[data-settings-panel=managed-section]').click();")
+        wait_for(lambda: client.script("const status=document.getElementById('managed-status'); return status.checkVisibility() && status.textContent.startsWith('Active');"),
+                 "restored managed status in UI")
         shot = client.call("WebDriver:TakeScreenshot", id=None, highlights=[], full=True)
         (run / "ui.png").write_bytes(base64.b64decode(shot))
         report = {"firefox": version, "journey": journey(), "requests": hits, "managed": view()["managed"],
@@ -1004,16 +1012,15 @@ def main():
             try:
                 client.call("WebDriver:SwitchToWindow", handle=journey_handle)
                 print("Fixture UI state:", json.dumps(client.script("""
-                    return { status: document.getElementById('status')?.textContent,
-                        selected: document.getElementById('context')?.value,
-                        confirmHidden: document.getElementById('confirm-access')?.hidden,
-                        confirmDisabled: document.getElementById('confirm-access')?.disabled,
-                        feedback: document.getElementById('feedback')?.textContent };
+                    const confirm = document.querySelector('[data-action=allow-access]');
+                    return { phase: document.querySelector('.access-status')?.dataset.phase,
+                        selected: new URLSearchParams(location.search).get('tab'),
+                        confirmVisible: !!confirm?.checkVisibility(), confirmDisabled: confirm?.disabled };
                 """)), flush=True)
                 client.call("WebDriver:SwitchToWindow", handle=ui_handle)
-                diagnostic = client.message({"kind": "GET_VIEW"})
-                print("Last adapter view:", json.dumps(diagnostic), flush=True)
-                print("Fixture server requests:", json.dumps(hits), flush=True)
+                diagnostic = client.message({"kind": "GET_VIEW"})["view"]
+                print("Controller status:", (diagnostic.get("controller") or {}).get("status"), flush=True)
+                print("Fixture server request count:", len(hits), flush=True)
             except Exception:
                 pass
         raise

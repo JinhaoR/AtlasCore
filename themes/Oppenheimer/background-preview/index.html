@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Oppenheimer · Background study</title>
+  <link rel="stylesheet" href="background.css">
+  <link rel="stylesheet" href="preview.css">
+  <script defer src="background.js"></script>
+  <script defer src="preview.js"></script>
+</head>
+<body>
+  <div class="plot-surface" aria-hidden="true"></div>
+  <details id="panel">
+    <summary>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+        <path d="M1 4.5h3m4 0h7M1 11.5h7m4 0h3"/>
+        <circle cx="6" cy="4.5" r="2"/><circle cx="10" cy="11.5" r="2"/>
+      </svg>
+      Adjust background
+    </summary>
+    <form autocomplete="off">
+      <label for="cell">Square size</label><output for="cell"></output>
+      <input id="cell" type="range" min="99" max="253" step="11">
+      <label for="dots">Grid-dot brightness</label><output for="dots"></output>
+      <input id="dots" type="range" min="0" max="40">
+      <label for="junctions">Junction emphasis</label><output for="junctions"></output>
+      <input id="junctions" type="range" min="0" max="50">
+      <label for="glow">Glow strength</label><output for="glow"></output>
+      <input id="glow" type="range" min="0" max="100">
+      <label for="fade">Fade extent</label><output for="fade"></output>
+      <input id="fade" type="range" min="40" max="160">
+      <div class="actions">
+        <button type="reset">Reset</button>
+        <button type="button" id="hide" aria-keyshortcuts="h">Hide controls <kbd>H</kbd></button>
+      </div>
+      <small>Press H to hide or restore the controls.</small>
+    </form>
+  </details>
+</body>
+</html>

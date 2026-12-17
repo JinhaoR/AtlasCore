@@ -7,7 +7,6 @@ type Section = typeof sections[number];
 export function initializeTopNavigation(root: HTMLElement, navigate: (section: Section) => void) {
   const element = within(root);
   for (const section of sections) element(`show-${section}`).addEventListener('click', () => navigate(section));
-  element('brand-home').addEventListener('click', event => { event.preventDefault(); navigate('home'); });
 
   function render(section: Section, hasProposal: boolean, timingPending: boolean): void {
     for (const name of sections) {

@@ -93,6 +93,15 @@ test('0.3.6 adds only the Oppenheimer palette, Home renderer and static orbital'
   }
 });
 
+test('the plot is required after 0.4.3 and never accepted in the retained inventory', () => {
+  const plot = 'ui/themes/oppenheimer/plot.svg';
+  const retained = runtimeFilesFor('0.4.3');
+  assert.deepEqual(retained, runtimeFilesFor('0.3.6'));
+  assert.deepEqual(runtimeFilesFor('0.4.4'), [...retained, plot].sort());
+  assert.throws(() => checkRuntimeFiles(retained, { version: '0.4.4' }), /UNEXPECTED_RUNTIME_FILES/);
+  assert.throws(() => checkRuntimeFiles([...retained, plot], { version: '0.4.3' }), /UNEXPECTED_RUNTIME_FILES/);
+});
+
 test('release typography is explicit and older signed runtime allowlists stay frozen', () => {
   assert.equal(fontFiles.length, 9);
   assert.ok(fontFiles.every(file => runtimeFilesFor('0.2.0').includes(file)));

@@ -77,7 +77,7 @@ def bearings(seed, roughness):
         stroke(ink,points,stream(seed,name),color=INK,width=width,opacity=alpha,
                wobble=.18*roughness,pressure=.17*roughness,wavelength=19,taper=tail)
 
-    # Interrupted arcs keep the cardinals and pins legible. The axes pass under the rose.
+    # Interrupted arcs keep the cardinals and pins legible. Keep the translucent rose clear of crosshairs.
     for quadrant in range(4):
         for radius, start, end, width, alpha in ((264,11,77,.95,.40),(272,23,63,.7,.25)):
             points = []
@@ -85,8 +85,6 @@ def bearings(seed, roughness):
                 angle = math.radians(deg+90*quadrant)
                 points.append((300+radius*math.sin(angle),300-radius*math.cos(angle)))
             mark(f"arc-{quadrant}-{radius}",points,width,alpha,(8,13))
-    for name,start,end in (("meridian",(300,31),(300,569)),("parallel",(31,300),(569,300))):
-        mark(name,sample((start,end)),1,.44,(4,4))
     letters = ET.SubElement(svg,"g",id="cardinals",fill=INK,opacity=".80",
                             attrib={"text-anchor":"middle","font-family":"Georgia, serif","font-size":"13"})
     for char,x,y in (("N",300,24),("E",583,304),("S",300,585),("W",18,304)):

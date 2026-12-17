@@ -70,7 +70,7 @@ def run_release_upgrade(client, ui_handle, ui_url, port, wait_for, restart_brows
     assert client.message({'kind': 'CONFIRM_POLICY', 'proposalId': proposal['id']})['result']['type'] == 'COMMITTED'
     client.script('document.getElementById("show-sites").click();')
     fields({'sites-search': 'root.localhost'})
-    directory_menu = baseline_version in ('0.3.5', '0.4.0', '0.4.1')
+    directory_menu = baseline_version in ('0.3.5', '0.4.0', '0.4.1', '0.4.3')
     has_directory_order = directory_menu or baseline_version in ('0.3.1', '0.3.2', '0.3.3', '0.3.4')
     wait_for(lambda: client.script('const r=document.querySelector("#sites-list .site-row");if(r){(arguments[0]?r.nextElementSibling:r).click();return !document.getElementById("edit-site").disabled;}return false;', directory_menu), 'selected custom host')
     client.script('document.getElementById("edit-site").click();')
@@ -208,7 +208,7 @@ def run_release_upgrade(client, ui_handle, ui_url, port, wait_for, restart_brows
             if test_orbital:
                 assert client.script('return JSON.parse(localStorage.getItem("atlas-oppenheimer-v1"));') == saved_orbital, label
                 if not overlay:
-                    rollback_theme = 'oppenheimer' if baseline_version in ('0.4.0', '0.4.1') else 'celestial'
+                    rollback_theme = 'oppenheimer' if baseline_version in ('0.4.0', '0.4.1', '0.4.3') else 'celestial'
                     assert client.script('return document.documentElement.dataset.theme;') == rollback_theme, label
             if overlay:
                 assert client.script('return document.documentElement.dataset.theme;') == theme_choice, label

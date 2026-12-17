@@ -6,9 +6,7 @@ function particleRenderer(canvas, loop=false, {transparent=false, grainScale=1, 
   if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('Floating-point color buffers are unavailable.');
   const {size, extent, forms, volume} = OrbitalFields;
   const selected=loop ? orbitals : [orbitals[4]];
-  const volumes=selected.map(([,l,m])=>volume(forms.findIndex(([a,b])=>l===a && m===b)));
   const maximum = 100000;
-  const initial = sampleOrbital(volumes[0], size, extent, maximum);
 
   function program(vertex, fragment, feedback) {
     const result = gl.createProgram();
@@ -192,12 +190,12 @@ function particleRenderer(canvas, loop=false, {transparent=false, grainScale=1, 
   function densityAndGradient(values) {
     const volumeData = new Float32Array(values.length*4);
     // Texel centers, equal axis spacing. The supplied field is zero on its borders.
-    const stride = [1,size,size*size], derivative = size/(4*extent*255);
+    const plane=size*size, derivative=size/(4*extent*255);
     for (let i=0; i<values.length; i++) {
       volumeData[4*i] = values[i]/255;
-      for (let axis=0; axis<3; axis++) {
-        volumeData[4*i+1+axis] = ((values[i+stride[axis]]||0) - (values[i-stride[axis]]||0))*derivative;
-      }
+      volumeData[4*i+1] = ((values[i+1] ?? 0) - (values[i-1] ?? 0))*derivative;
+      volumeData[4*i+2] = ((values[i+size] ?? 0) - (values[i-size] ?? 0))*derivative;
+      volumeData[4*i+3] = ((values[i+plane] ?? 0) - (values[i-plane] ?? 0))*derivative;
     }
     return volumeData;
   }
@@ -209,12 +207,29 @@ function particleRenderer(canvas, loop=false, {transparent=false, grainScale=1, 
     for (const p of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D,p,gl.CLAMP_TO_EDGE);
     return texture;
   }
-  const fields=volumes.map(v=>texture3d(densityAndGradient(v),size));
-  const masses=loop ? volumes.map(v=>texture3d(orbitalMassTable(v,size),massBins+1)) : [];
+  // Only the first pair is needed for startup. Prepare later forms between
+  // frames, with synchronous binding as a fallback if there was no idle time.
+  const fields=[], masses=[];
+  function prepare(index) {
+    const [,l,m]=selected[index];
+    const values=volume(forms.findIndex(([a,b])=>l===a && m===b));
+    // Keep the four bound simulation samplers intact during idle uploads.
+    gl.activeTexture(gl.TEXTURE4);
+    fields[index]=texture3d(densityAndGradient(values),size);
+    if (loop) masses[index]=texture3d(orbitalMassTable(values,size),massBins+1);
+    gl.bindTexture(gl.TEXTURE_3D,null);
+    return values;
+  }
+  function prepareNext() {
+    if (fields.length<selected.length) prepare(fields.length);
+    return fields.length<selected.length;
+  }
+  const initial=sampleOrbital(prepare(0),size,extent,maximum);
   let bound=-1;
   function bindPair(index) {
     if (bound===index) return;
-    const next=(index+1)%fields.length;
+    const next=(index+1)%selected.length;
+    if (!fields[next]) prepare(next);
     const textures=[fields[index],fields[next],masses[index]||fields[index],masses[next]||fields[next]];
     textures.forEach((tex,i)=>{
       gl.activeTexture(gl.TEXTURE0+i); gl.bindTexture(gl.TEXTURE_3D,tex);
@@ -344,5 +359,5 @@ function particleRenderer(canvas, loop=false, {transparent=false, grainScale=1, 
     gl.bindBuffer(gl.COPY_READ_BUFFER,null);
     return result;
   }
-  return {draw,advance,configure,gl,snapshot,get seconds(){return sequenceTime;}};
+  return {draw,advance,configure,prepareNext,gl,snapshot,get seconds(){return sequenceTime;}};
 }

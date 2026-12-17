@@ -33,6 +33,9 @@
   background: var(--selected);
   box-shadow: inset 3px 0 var(--accent);
 }
+@media (forced-colors: active) {
+  .search-dropdown [role="option"][aria-selected="true"] { border-inline-start: 3px solid Highlight; }
+}
 .search-dropdown .empty-state { margin: var(--space-2); }
 .search-dropdown .directory-result:focus-visible { outline-offset: -2px; }
 

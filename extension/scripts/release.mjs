@@ -5,7 +5,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { unzipSync, zipSync } from 'fflate';
 import { verifyDistribution } from './verify-bundle.mjs';
-import { orbitalSources } from './oppenheimer-sources.mjs';
+import { orbitalSources, homeArtSources } from './oppenheimer-sources.mjs';
 
 export const addonId = 'atlas-development@atlas.invalid';
 const extension = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -35,11 +35,13 @@ const foundationFiles = [...everydayFiles, ...themeRuntimeFiles].sort();
 const parchmentArt = ['bearings.svg', 'border.svg', 'paper.webp'].map(name => `ui/themes/parchment/${name}`);
 const parchmentFiles = [...foundationFiles, ...parchmentArt].sort();
 const orbitalFiles = ['ui/themes/oppenheimer.css','ui/themes/oppenheimer/home.js','ui/themes/oppenheimer/still.webp'];
-export const runtimeFiles = [...parchmentFiles,...orbitalFiles].sort();
+const orbitalRuntimeFiles = [...parchmentFiles,...orbitalFiles].sort();
+export const runtimeFiles = [...orbitalRuntimeFiles, 'ui/themes/oppenheimer/plot.svg'].sort();
 export function runtimeFilesFor(version) {
   if (!validVersion(version)) fail('INVALID_RELEASE_VERSION');
   const [major, minor, patch] = version.split('.').map(Number);
-  if (major > 0 || minor > 3 || minor === 3 && patch >= 6) return runtimeFiles;
+  if (major > 0 || minor > 4 || minor === 4 && patch >= 4) return runtimeFiles;
+  if (minor === 4 || minor === 3 && patch >= 6) return orbitalRuntimeFiles;
   if (minor === 3 && patch === 5) return parchmentFiles;
   if (minor === 3 && patch === 4) return foundationFiles;
   if (minor === 3 && patch >= 1) return [...foundationFiles.filter(file => file !== 'ui/foundation.css'),
@@ -50,8 +52,8 @@ export function runtimeFilesFor(version) {
 const sourceDirectories = ['packages/core/src', 'packages/core/tests', 'extension/src', 'extension/tests',
   'themes/shared', 'themes/celestial/assets', 'themes/parchment/assets'];
 const sourceFiles = [
-  ...orbitalSources, 'extension/scripts/oppenheimer-sources.mjs','themes/Oppenheimer/theme.css',
-  'themes/Oppenheimer/home.css','themes/Oppenheimer/assets/still.webp',
+  ...orbitalSources, ...homeArtSources, 'extension/scripts/oppenheimer-sources.mjs','themes/Oppenheimer/theme.css',
+  'themes/Oppenheimer/home.css','themes/Oppenheimer/assets/still.webp','themes/Oppenheimer/assets/plot.svg',
   'themes/celestial/theme.css', 'themes/parchment/theme.css', 'themes/ARTWORK.md', 'themes/README.md', 'docs/themes.md', 'docs/ui-design.md',
   'packages/core/package.json', 'packages/core/package-lock.json', 'packages/core/tsconfig.json',
   'extension/package.json', 'extension/package-lock.json', 'extension/tsconfig.json',
@@ -223,7 +225,7 @@ async function collectSource() {
   if (names.some(name => /(^|\/)(\.env[^/]*|node_modules|dist|release|profiles?|credentials?|secrets?)(\/|$)/i.test(name)
     || !/\.(ts|mjs|json|md|txt|html|css|svg)$/.test(name) && !name.endsWith('/hosts')
       && name !== 'extension/scripts/auth-evidence-observer.js'
-      && !orbitalSources.includes(name) && name !== 'themes/Oppenheimer/assets/still.webp'
+      && !orbitalSources.includes(name) && !homeArtSources.includes(name) && name !== 'themes/Oppenheimer/assets/still.webp'
       && !/^themes\/(celestial|parchment)\/assets\/[a-z-]+\.webp$/.test(name)
       && !fontFiles.map(file => `themes/shared/${file.slice(3)}`).includes(name))) fail('UNEXPECTED_SOURCE_FILE');
   return fileMap(root, names);

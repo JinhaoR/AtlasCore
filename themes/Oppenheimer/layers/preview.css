@@ -1,0 +1,34 @@
+#exposure-panel { visibility: hidden; display: none; }
+:root[data-theme="oppenheimer"] body[data-section="home"][data-mode="control"] #exposure-panel {
+  visibility: visible;
+  &:not([hidden]) { display: block; }
+}
+
+#exposure-panel {
+  position: fixed;
+  z-index: 20;
+  bottom: 12px;
+  right: 12px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  border: 1px solid #6b4631;
+  border-radius: 12px;
+  background: #1a110efa;
+  color: #ffe3c3;
+  font: 14px/1.35 system-ui, sans-serif;
+  accent-color: #fa9b51;
+  summary { padding: 8px 13px; font-weight: 600; cursor: pointer; }
+  fieldset { margin: 0; padding: 5px 14px 12px; border: 0; min-width: 0; }
+  label { margin: 0; font: inherit; }
+  .visibility { margin: 0 14px 10px; }
+  input[type=checkbox] { width: 16px; height: 16px; }
+  .visibility label { display: flex; align-items: center; gap: 7px; color: #ffb773; font-weight: 600; }
+  fieldset > label { display: grid; align-items: center; grid-template-columns: 86px minmax(0, 130px) 50px; gap: 6px; min-height: 28px; }
+  input { margin: 0; padding: 0; min-width: 0; min-height: 0; }
+  input[type=range] { width: 100%; cursor: pointer; }
+  input[type=checkbox], .visibility label { cursor: pointer; }
+  output { text-align: right; color: #dac2ae; font-variant-numeric: tabular-nums; }
+  footer { display: flex; justify-content: space-between; padding: 0 12px 12px; }
+  button { font: inherit; color: inherit; border: 1px solid #704f35; border-radius: 7px; background: #30221a; padding: 6px 12px; }
+}

@@ -3247,10 +3247,6 @@
   function initializeTopNavigation(root, navigate3) {
     const element2 = within(root);
     for (const section2 of sections) element2(`show-${section2}`).addEventListener("click", () => navigate3(section2));
-    element2("brand-home").addEventListener("click", (event) => {
-      event.preventDefault();
-      navigate3("home");
-    });
     function render2(section2, hasProposal, timingPending) {
       for (const name of sections) {
         const button = element2(`show-${name}`);
@@ -9981,7 +9977,8 @@ Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : pol
     requestAnimationFrame(() => {
       if (page !== name) return;
       if (saved) viewportScrollSurface(page, sites.view()).scrollTop = saved.scroll;
-      else target.scrollIntoView({ block: "start" });
+      else if (name === "vault") target.scrollIntoView({ block: "start" });
+      else window.scrollTo(0, 0);
       if (name === "settings" && document.activeElement === initialFocus && !fromHistory) {
         element("settings-workspace").querySelector(".settings-card:not([hidden]) > summary")?.focus();
       }

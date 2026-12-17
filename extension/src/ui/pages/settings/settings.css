@@ -19,18 +19,20 @@
   color: var(--ink);
   background: transparent;
   border: 0;
-  border-inline-start: 2px solid transparent;
+  padding-inline-start: calc(var(--space-3) + 2px);
   border-radius: 0;
 }
 
 .settings-navigation nav button:focus-visible { outline-offset: -2px; }
-.settings-navigation nav button:enabled:hover { background: var(--hover); }
+.settings-navigation nav button:where(:enabled:hover) { color: var(--accent); }
 
 .settings-navigation nav button[aria-current="page"] {
-  border-inline-start-color: var(--accent-muted);
-  background: var(--surface);
+  padding-inline-start: var(--space-3);
+  border-inline-start: 2px solid var(--accent-muted);
   color: var(--accent);
 }
+.settings-navigation nav button[aria-current="page"]:where(:enabled:hover) { color: var(--ink); }
+.settings-navigation nav button:enabled:active { color: var(--accent-hover); }
 
 #settings-pending { display: block; font-size: var(--text-small); color: var(--accent); }
 

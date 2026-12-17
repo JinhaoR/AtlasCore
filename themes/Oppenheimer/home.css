@@ -1,4 +1,4 @@
-#orbital-center, #orbital-settings { display: none; }
+#orbital-center, #orbital-settings, .home-exposure { display: none; }
 :root[data-theme="oppenheimer"] #orbital-settings { display: block; }
 #orbital-settings { max-width: var(--settings-field-width); margin-block: var(--space-5); }
 #orbital-settings .orbital-colours { display: flex; gap: var(--space-3); }
@@ -8,11 +8,22 @@
 :root[data-theme="oppenheimer"] body[data-section="home"][data-mode="control"] {
   --pin-row: clamp(5rem, 11dvh, 7rem);
   --page-gutter: clamp(20px, 4.5vw, 72px);
-  background-attachment: scroll;
+
+  position: relative;
+  isolation: isolate;
+  .home-exposure:not([hidden]) { display: block; }
+  .home-exposure {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: -1;
+  }
 
   .app-shell { display: flex; flex-direction: column; }
-  .sidebar { width: 100%; padding-inline: var(--page-gutter); }
-  .sidebar-heading, .home-intro img, #compass-handle, #pin-compass { display: none; }
+  .home-intro img, #compass-handle, #pin-compass { display: none; }
   main {
     display: flex;
     flex-direction: column;
@@ -33,12 +44,15 @@
   #destinations { display: block; width: 100%; margin: 0; padding-block-end: 8dvh; }
   .destination-state-slot { min-height: 0; }
   .destination-state-slot:has(.pending-notice:not([hidden])) { margin-bottom: var(--space-4); }
-  #destinations .home-intro { justify-content: start; margin: 0 0 var(--space-5); }
+  #destinations .home-intro { margin: 0 0 var(--space-5); }
   #destinations .home-intro h1 {
-    margin: 0; font-size: clamp(44px, 4.6vw, 72px); letter-spacing: .28em;
+    margin: 0; font-size: clamp(44px, 4.6vw, 72px);
+    /* Balance the letter spacing after the final S. */
+    --wordmark-spacing: .28em;
+    text-indent: var(--wordmark-spacing);
   }
   #destinations #search-form { margin: 0 0 var(--space-5); }
-  .search-field { border-radius: 2rem; background: var(--orbital-search-surface); }
+  .search-field { border-radius: 2rem; background: var(--search-surface); }
   #destinations #destination-search { font-size: 1.125rem; padding-block: var(--space-3); }
   .home-launchers { display: block; padding: 0; }
   .home-launchers::before, .compass-composition::before { content: none; }
@@ -73,11 +87,6 @@
   #pinned-primary .compass-pin:hover:enabled,
   #pinned-primary .compass-pin[aria-expanded="true"] { background: var(--orbital-pin-hover); }
   #pinned-primary .compass-pin:focus-visible { outline-offset: -3px; }
-  .compass-pin::before, .compass-pin::after {
-    content: ""; position: absolute; pointer-events: none; background: var(--orbital-rule);
-  }
-  .compass-pin:not(:nth-child(3n + 1))::before { inset: var(--space-2) auto var(--space-2) 0; width: 1px; }
-  .compass-pin:nth-child(n + 4)::after { inset: 0 var(--space-2) auto; height: 1px; }
   #pinned-primary .service-mark {
     border: 0; background: transparent; width: 32px; height: 32px; color: var(--accent);
   }
@@ -95,9 +104,10 @@
     display: block; justify-self: center;
     width: min(100%, max(20rem, calc(100dvh - 9rem)));
     aspect-ratio: 1;
-    background: var(--orbital-still) center / contain no-repeat;
+    /* Soften the paper at the moving field, following it when Home stacks. */
+    background: var(--orbital-still) center / contain no-repeat, var(--orbital-ground);
   }
-  #orbital-center:has(canvas:not([hidden])) { background: none; }
+  #orbital-center:has(canvas:not([hidden])) { background: var(--orbital-ground); }
   #orbital-center canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
   #orbital-center canvas:active { cursor: grabbing; }
 
@@ -111,6 +121,5 @@
   @media (max-width: 420px) {
     --pin-row: 5rem;
     #pinned-primary { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: calc(3 * var(--pin-row)); }
-    .compass-pin::before, .compass-pin::after { display: none; }
   }
 }

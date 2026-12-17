@@ -1,18 +1,30 @@
 // Shared by the study and Atlas Home. The camera only affects projection.
 function particlePlayer(canvas,renderer,view,count,draw,afterStep) {
-  let frame=0,previous=null,drag=null;
+  let frame=0,idle=0,previous=null,drag=null;
   const events=new AbortController(), listen=(name,fn)=>canvas.addEventListener(name,fn,{signal:events.signal});
   function tick(stamp) {
     const dt=previous===null ? 0 : Math.min(.09,(stamp-previous)/1000);
     previous=stamp;
     const steps=Math.ceil(dt*45);
     for (let i=0;i<steps;i++) renderer.advance(count(),dt/steps);
-    afterStep?.(dt);
+    afterStep?.(dt,drag!==null);
     draw();frame=requestAnimationFrame(tick);
   }
+  function prepare() {
+    idle=renderer.prepareNext() ? requestIdleCallback(prepare) : 0;
+  }
   function running(active) {
-    if (active && !frame) {previous=null;frame=requestAnimationFrame(tick);}
-    if (!active && frame) {cancelAnimationFrame(frame);frame=0;previous=null;}
+    if (active && !frame) {
+      previous=null;
+      frame=requestAnimationFrame(tick);
+      if (typeof requestIdleCallback === 'function') idle=requestIdleCallback(prepare);
+    }
+    if (!active && frame) {
+      cancelAnimationFrame(frame);
+      if (idle) cancelIdleCallback(idle);
+      frame=idle=0;
+      previous=null;
+    }
   }
   function rotate(dx,dy) {
     view[0]+=dx;view[1]=Math.max(-Math.PI/2,Math.min(Math.PI/2,view[1]+dy));

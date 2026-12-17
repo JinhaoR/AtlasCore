@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { runInNewContext } from 'node:vm';
 import { themeId, themeIds, themeKey, readTheme, saveTheme, initializeTheme } from '../../../dist/lib/ui/theme/theme.js';
 
 function fixture() {
@@ -86,23 +88,26 @@ test('all bundled themes use the same acknowledged preference and restart path',
  }
 });
 
-test('compass artwork is small, static, bundled and resolves from the consuming UI stylesheet',()=>{
+test('theme artwork is small, static, bundled and resolves from the consuming UI stylesheet',()=>{
   const base=new URL('../../../dist/ui/',import.meta.url);
   let paintedBytes=0;
   const visited=new Set();
-  for(const id of ['celestial','parchment']){
+  for(const id of themeIds){
     const css=readFileSync(new URL(`themes/${id}.css`,base),'utf8');
     const paths=[...css.matchAll(/url\("([^"]+)"\)/g)].map(m=>m[1]);
     assert.ok(paths.length>=2);
-    assert.deepEqual(readdirSync(new URL(`themes/${id}/`,base)).sort(), paths.map(path=>path.split('/').at(-1)).sort());
+    const files=paths.map(path=>path.split('/').at(-1));
+    if(id==='oppenheimer')files.push('home.js');
+    assert.deepEqual(readdirSync(new URL(`themes/${id}/`,base)).sort(), files.sort());
     for(const path of paths){
       assert.ok(path.startsWith(`themes/${id}/`) && /\.(svg|jpg|webp)$/.test(path));
       assert.ok(!path.includes('..'));
       if(visited.has(path))continue;
       visited.add(path);
       const data=readFileSync(new URL(path,base));
-      assert.deepEqual(data,readFileSync(new URL(`../../../../themes/${id}/assets/${path.split('/').at(-1)}`,import.meta.url)));
-      if(paths.includes(path))paintedBytes+=data.length;
+      const source = id === 'oppenheimer' ? 'Oppenheimer' : id;
+      assert.deepEqual(data,readFileSync(new URL(`../../../../themes/${source}/assets/${path.split('/').at(-1)}`,import.meta.url)));
+      paintedBytes+=data.length;
       if(path.endsWith('.webp')){
         assert.equal(data.toString('ascii',0,4),'RIFF');
         assert.equal(data.toString('ascii',8,12),'WEBP');
@@ -111,7 +116,7 @@ test('compass artwork is small, static, bundled and resolves from the consuming 
       }
       const svg=data.toString('utf8');
       assert.match(svg,/<svg\s/);
-      // The dry-brush rose stamps its four local paint swatches using SVG <use>.
+      // The compass and dotted grid reuse local groups within each SVG.
       const ids = new Set([...svg.matchAll(/\bid="([^"]+)"/g)].map(match=>match[1]));
       const withoutLocalUses = svg.replace(/<use\s+href="#([\w-]+)"/g, (_, target)=>{
         assert.ok(ids.has(target), `Unknown local SVG reference: ${target}`);
@@ -126,4 +131,13 @@ test('compass artwork is small, static, bundled and resolves from the consuming 
   const provenance=readFileSync(new URL('themes/ARTWORK.md',base),'utf8');
   assert.match(provenance,/Public Domain Mark/);
   for(const file of ['rose.svg','instrument.svg'])assert.ok(provenance.includes(file));
+});
+
+test('mirroring one octant preserves all ten full-resolution orbital densities', () => {
+  const path = new URL('../../../../themes/Oppenheimer/orbital-gallery/fields.js', import.meta.url);
+  const { forms, volume } = runInNewContext(readFileSync(path, 'utf8') + '\nOrbitalFields;', { Math });
+  const digest = createHash('sha256');
+  for (const index of forms.keys()) digest.update(volume(index));
+  // Original full-grid sampling, in gallery order.
+  assert.equal(digest.digest('hex'), '552b0058943d9ccb7512482098c951ed4df5a58da370121ef91644c544d03941');
 });

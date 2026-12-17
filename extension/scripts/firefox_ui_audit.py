@@ -6,6 +6,7 @@ TAB, ENTER, ESCAPE, UP, DOWN = '\ue004', '\ue007', '\ue00c', '\ue013', '\ue015'
 
 def check_ui_audit(result):
     """Keep the original captures available with --visual-baseline for a matched comparison."""
+    assert result['forcedNavigation'], 'Keep the route and selected view distinct without text underlines'
     assert all(result['search'].values()), result['search']
     for theme, popup in result['popup'].items():
         assert popup['overflow'] <= 1 and popup['controls'] > 0 and popup['targets'], (theme, popup)
@@ -477,4 +478,10 @@ def run_ui_audit(client, wait_for, run, ui_url):
         parseFloat(getComputedStyle(e).transitionDuration) === 0)""")
     click('#continue-destination-editing')
     menu('forced-colors')
-    return {'catalog': catalog, 'states': states, 'popup': popup, 'captures': captures, 'lists': lists, 'search': search}
+    forced_navigation = js("""return [...document.querySelectorAll('body, body *')].every(e =>
+        [null,'::before','::after'].every(p=>!getComputedStyle(e,p).textDecorationLine.includes('underline')))
+        && getComputedStyle(document.querySelector('.sidebar-nav [aria-current=page]'),'::before').visibility==='visible'
+        && getComputedStyle(document.querySelector('.directory-navigation [aria-pressed=true]')).borderInlineStartStyle==='solid'
+        && getComputedStyle(document.querySelector('.directory-navigation [aria-pressed=false]')).borderInlineStartStyle==='none'""")
+    return {'catalog': catalog, 'states': states, 'popup': popup, 'captures': captures, 'lists': lists,
+            'search': search, 'forcedNavigation': forced_navigation}

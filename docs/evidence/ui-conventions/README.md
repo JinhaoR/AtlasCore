@@ -1,4 +1,82 @@
-# Firefox 0.4.3 UI verification
+# Firefox UI verification
+
+## 0.4.4 signing candidate
+
+The [verification record](release-0.4.4.json) covers the unsigned package,
+independent reviewer build and Firefox 162.0.1 checks on Windows. The [Home
+captures](../../screenshots/README.md) show the final grid and centred title.
+The candidate ran temporarily over each retained test baseline, including
+signed 0.4.3. Restarting without the temporary extension restored the baseline.
+Permanent installation of 0.4.4 requires a Mozilla signature.
+
+Use the [release procedure](../../firefox-private-release.md#obtain-the-signature)
+to submit the validated candidate when authorised. Preserve the existing
+archives and receipt.
+
+## Shared navigation in development
+
+These are matched views from Firefox 162.0 on Windows in disposable profiles.
+Compare across a row. Each row keeps the viewport and browser zoom fixed.
+The development build reported 0.4.3 when these images were taken. The signed
+0.4.3 package has the earlier header. These measurements predate the
+[Oppenheimer grid](../../screenshots/README.md#firefox-screenshots).
+
+| Theme and CSS viewport | Home | Sites | Greylist & Journeys | Settings |
+| --- | --- | --- | --- | --- |
+| Oppenheimer, 1440 × 960 at 100% | [Home](nav-oppenheimer-desktop-home.png) | [Sites](nav-oppenheimer-desktop-sites.png) | [Access](nav-oppenheimer-desktop-access.png) | [Settings](nav-oppenheimer-desktop-settings.png) |
+| Parchment, 540 × 800 at 100% | [Home](nav-parchment-compact-home.png) | [Sites](nav-parchment-compact-sites.png) | [Access](nav-parchment-compact-access.png) | [Settings](nav-parchment-compact-settings.png) |
+| Celestial, 720 × 480 at 200% | [Home](nav-celestial-zoom-home.png) | [Sites](nav-celestial-zoom-sites.png) | [Access](nav-celestial-zoom-access.png) | [Settings](nav-celestial-zoom-settings.png) |
+
+[Measured geometry and pointer states](nav-development.json) cover **every**
+theme and route at those three sizes and 320 × 480 at 200%. Each geometry
+entry contains the button, label and icon rectangles in x, y, width, height
+order. Within each viewport all twelve layouts matched exactly after local
+fonts settled. The center was within 0.01 CSS px of the viewport midpoint.
+Revealing either pending dot in the DOM left every rectangle
+unchanged. Oppenheimer's canvas was RGB (8, 15, 24) throughout. The Parchment
+frame check also ran at 1024 and 2560 pixels wide.
+
+A first visit to Waiting times at 540 × 800 previously scrolled 125.6 CSS px
+past the header. First visits now start at the page top. Saved positions and
+Vault focus still use their existing paths. At 320 × 458 the [focused summary](nav-reflow-appearance.png)
+fits under the wrapped header. In [forced colors](nav-forced-colors-menu.png)
+only the selected local view has a side marker. The open menu, focus ring
+and route diamond remain distinct.
+
+The [appearance probe](../../../extension/scripts/firefox_appearance_conventions.py)
+uses DOM activation for the route matrix and WebDriver for pointer and keyboard
+checks. Pointer arrays record rest, hover, held press and release off target.
+They cover all four routes, current and inactive Settings destinations and
+Export JSON. Tab and Enter exercised Home, Settings and skip-to-content.
+The editor and menu scenarios covered ordinary and primary buttons, quiet
+discard, busy and disabled actions, expanded menus and focus return.
+The 69-capture audit checked forced colors, reduced motion and keyboard reflow.
+The Settings scenario passed panel geometry, keyboard, protected timing,
+bookmarks and restart. Home checks passed for both compass themes and
+Oppenheimer, including pin scrolling and the WebGL-disabled fallback.
+The offline preview exercised its real navigation renderer with synthetic
+pending states at four widths in all three themes. These observations cover
+headless Firefox on this machine. They do not measure cold font paint,
+other operating systems’ scrollbar preferences or screen reader speech.
+
+Run against a fresh development build from the repository root.
+
+```powershell
+python -B extension/scripts/firefox-e2e.py --appearance-conventions-only extension/dist
+python -B extension/scripts/firefox-e2e.py --ui-audit-only --addon-dir extension/dist
+python -B extension/scripts/firefox-e2e.py --conventions-only extension/dist
+python -B extension/scripts/firefox-e2e.py --menu-conventions-only extension/dist
+python -B extension/scripts/firefox-e2e.py --site-workflow-only --addon-dir extension/dist
+python -B extension/scripts/firefox-e2e.py --settings-only --addon-dir extension/dist
+python -B extension/scripts/firefox_compact_home.py --theme-prototypes-only --signed-baseline 0.2.8 --addon-dir extension/dist
+python -B themes/Oppenheimer/check_home.py --addon extension/dist
+```
+
+## Historical 0.4.3 candidate
+
+The remaining sections record the earlier release comparison. Use the probes
+from `78f3039` to reproduce its marker and hover checks. The [current design
+guide](../../ui-design.md) supersedes those styling decisions.
 
 The three owner examples reproduced on the retained signed 0.4.1 XPI in a fresh profile. We used the requested Kosmos workflow in the existing **Atlas** extension. No rename, permission change, signing, upload, deployment or everyday profile access occurred.
 
@@ -128,6 +206,6 @@ Get-FileHash extension/release/0.4.3/*.zip, extension/release/0.4.3/release.json
 Pop-Location
 ```
 
-## What still needs a signed build
+## Status at the time of the 0.4.3 checks
 
-0.4.3 is **unsigned**. A permanent 0.4.3 XPI install, a normal signed 0.4.1 → signed 0.4.3 replacement with existing data, restart on that signed version and signed rollback remain unverified. After authorized signing, run `npm.cmd --prefix extension run release:verify-signed -- 0.4.3`, repeat the three package scenarios on that XPI without baseline mode, and verify those installation paths in isolated profiles before deployment. No test establishes behavior on an unknown personal profile, other Firefox versions, physical assistive technology or screen-reader speech. No product decision is blocking the tested changes.
+0.4.3 was **unsigned** during these checks. A signed 0.4.3 XPI was subsequently retained and used as a 0.4.4 upgrade baseline. A permanent 0.4.3 XPI install, a normal signed 0.4.1 → signed 0.4.3 replacement with existing data, restart on that signed version and signed rollback remain unverified. Offline verification of the signed archive is separate from checking a permanent upgrade with an existing profile. No test establishes behavior on an unknown personal profile, other Firefox versions, physical assistive technology or screen-reader speech. No product decision is blocking the tested changes.

@@ -100,7 +100,7 @@ Open the native Firefox captures at [1920 × 1080](proof/home-1920x1080.png), [2
 | --- | --- |
 | [Corner](generated/corner.svg) | A transparent 2560 × 1440 sheet. The frame and four contours are named groups. Each contour follows the same hand-drawn hillside. The distance between neighboring contours widens and narrows along the slope. |
 | [Compass points](generated/compass-pair.svg) | A transparent 600 × 600 sheet centered at (300, 300). The blue and ochre points have their own groups. Each contains two washes and its ink outlines. Place it at the same size and center as the [original rose](original-rose.svg). |
-| [Stationary bearings](generated/bearings.svg) | A separate 600 × 600 sheet for the compass assembly. It carries the interrupted arcs, crosshair and cardinal letters. In Home, the assembly is larger than the rose inside it. |
+| [Stationary bearings](generated/bearings.svg) | A separate 600 × 600 sheet for the compass assembly. It carries the interrupted arcs and cardinal letters around a clear centre. In Home, the assembly is larger than the rose inside it. |
 
 Photoshop can place the SVGs as separate Smart Objects with **File → Place Embedded**. For the Home document, use the [layout guide](../../home-layout-guide.svg) to locate the live interface. The SVGs contain transparent areas for your paper. The proof uses the existing flat Parchment background.
 

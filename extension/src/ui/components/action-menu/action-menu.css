@@ -20,10 +20,8 @@
   font: 600 1.125rem/1 var(--font-body);
 }
 
-.directory-item .directory-more:where(:hover:enabled, :focus-visible) {
-  color: var(--accent);
-  background: var(--hover);
-}
+.directory-item .directory-more:where(:hover:enabled, :focus-visible) { color: var(--accent); }
+.directory-item .directory-more:where(:active:enabled) { color: var(--ink); }
 
 @media (pointer: coarse) {
   .directory-item .directory-more { width: var(--control-normal); min-height: var(--control-normal); }
@@ -74,5 +72,9 @@
 }
 .directory-actions button.destructive:hover:enabled { background: var(--cancel-surface); }
 .directory-actions button.destructive:active:enabled { background: var(--cancel-hover); }
+
+@media (forced-colors: active) {
+  .directory-item .directory-more[aria-expanded="true"] { border: 1px solid ButtonText; }
+}
 
 .directory-actions button:focus-visible { outline-offset: -2px; }

@@ -67,8 +67,8 @@ def check_control_states(client):
             (picker + ' .icon-option[aria-pressed=true]', '--accent', '--selected'),
             (picker + ' .icon-option[aria-pressed=false]', '--accent', '--surface'),
             ('#control-state-sample > button:first-child', '--on-accent', '--accent-hover'),
-            ('[data-ordinary]', '--ink', '--hover'), ('.text-button:not(.destructive)', '--accent', '--hover'),
-            ('.destructive', '--cancel-ink', '--cancel-surface'), ('.bookmark-open', '--ink', '--hover'),
+            ('[data-ordinary]', '--ink', '--hover'), ('.text-button:not(.destructive)', '--ink', None),
+            ('.text-button.destructive', '--ink', None), ('.bookmark-open', '--ink', '--hover'),
             ('button.destructive:not(.text-button)', '--cancel-ink', '--cancel-surface'), ('.directory-result', '--ink', None),
         ]
         for palette in client.script("return [...document.querySelector('#atlas-theme').options].map(o=>o.value);"):
@@ -164,8 +164,7 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
         wait_for(category_ready, 'settled category directory')
         if not baseline:
             check_directory_buttons(c, ('#add-site', '--selected', '--accent'),
-                ('#show-sites', None, '--accent', '2px'),
-                ('#sites-categories-back', None, '--accent', '2px'))
+                ('#show-sites', None), ('#sites-categories-back', None))
         # Reordering uses the wrapper's grid slot and preserves the primary tile.
         points=c.script("""window.firstTile=document.querySelector('#sites-categories .category-shortcut');
           window.categoryDragProbe=[];

@@ -4,14 +4,14 @@ import base64
 ENTER, ESCAPE, TAB = '\ue007', '\ue00c', '\ue004'
 
 # Explicit role expectations for production consumers, independent of their classes.
-# Ink, fill and bottom border in rest, hover and held-pointer order.
+# Ink, fill and inline-start border in rest, hover and held-pointer order.
 ROLES = {
     'ordinary': [('ink', fill, edge) for fill, edge in
                  [('surface', 'control-border'), ('hover', 'control-border'), ('selected', 'accent')]],
     'primary': [('on-accent', fill, edge) for fill, edge in
                 [('accent', 'accent'), ('accent-hover', 'accent'), ('accent', 'on-accent')]],
-    'discard': [('cancel-ink', fill, None) for fill in ('transparent', 'cancel-surface', 'cancel-hover')],
-    'selected': [(ink, 'transparent', 'accent') for ink in ('accent', 'ink', 'accent')],
+    'discard': [(ink, 'transparent', None) for ink in ('cancel-ink', 'ink', 'cancel-ink')],
+    'selected': [(ink, 'transparent', 'accent') for ink in ('accent', 'ink', 'accent-hover')],
 }
 
 
@@ -57,7 +57,7 @@ def run_conventions(client, wait_for, run, baseline):
         return js("""const n = document.querySelector(arguments[0]), s = getComputedStyle(n);
             return {hover:n.matches(':hover'), active:n.matches(':active'), disabled:n.disabled,
                 focus:n.matches(':focus-visible'), outline:s.outlineStyle, ring:s.outlineWidth,
-                ink:s.color, fill:s.backgroundColor, edge:s.borderBottomColor, width:s.borderBottomWidth,
+                ink:s.color, fill:s.backgroundColor, edge:s.borderInlineStartColor, width:s.borderInlineStartWidth,
                 opacity:s.opacity, busy:n.getAttribute('aria-busy'), cursor:s.cursor, line:s.textDecorationLine}""", selector)
 
     def probe(selector, role):
@@ -89,8 +89,7 @@ def run_conventions(client, wait_for, run, baseline):
         assert not rest['hover'] and hover['hover'] and held['active'], (name, rest, hover, held)
         states[name] = {'rest': rest, 'hover': hover, 'held': held}
         if not baseline:
-            if role == 'selected':
-                assert rest['line'] == hover['line'] == 'none' and held['line'] == 'underline', (name, states[name])
+            assert all(state['line'] == 'none' for state in states[name].values()), (name, states[name])
             for state, (ink, fill, edge) in zip((rest, hover, held), expected):
                 assert (state['ink'], state['fill']) == (ink, fill), (name, state, ink, fill)
                 assert state['width'] == ('2px' if role == 'selected' else '1px' if edge else '0px'), (name, state)

@@ -14,7 +14,7 @@ def verify(c,h,shot):
     c.call('WebDriver:SetWindowRect',width=1752,height=1202)
     time.sleep(.5)
     assert js('return document.querySelector(".home-intro h1").textContent;')=='Atlas'
-    assert js('return getComputedStyle(document.querySelector(".sidebar-heading")).visibility;')=='hidden'
+    assert js('return !document.querySelector(".sidebar-heading, #brand-home") && document.querySelector("#show-home").checkVisibility();')
     geometry=js('const m=document.querySelector("main").getBoundingClientRect(),w=document.querySelector("#workspace").getBoundingClientRect();return {topGap:w.top-m.top,bottomGap:m.bottom-w.bottom};')
     assert abs(geometry['topGap']-geometry['bottomGap'])<8,geometry
     shot('home-empty')

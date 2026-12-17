@@ -32,33 +32,27 @@ button {
 .primary:where(:enabled:hover) { background: var(--accent-hover); }
 .primary:where(:enabled:active) { background: var(--accent); border-color: var(--on-accent); }
 
-.text-button { color: var(--accent); border: 0; background: transparent; }
-.text-button:where(:enabled:hover) { background: var(--hover); }
-.text-button:where(:enabled:active) { background: var(--selected); }
 .destructive { color: var(--cancel-ink); border-color: var(--cancel-border); }
-.destructive:where(:enabled:hover) { background: var(--cancel-surface); }
-.destructive:where(:enabled:active) { background: var(--cancel-hover); }
+.destructive:where(:enabled:hover:not(.text-button)) { background: var(--cancel-surface); }
+.destructive:where(:enabled:active:not(.text-button)) { background: var(--cancel-hover); }
 
-/* Horizontal routes and view choices share paint, not keyboard semantics.
-   Keep the page artwork visible and reserve the line for the current view. */
+/* Blended actions change ink only. Keep destructive meaning on quiet discard. */
+.text-button { border: 0; background: transparent; }
+.text-button:where(:not(.destructive)) { color: var(--accent); }
+.text-button:where(:enabled:hover) { color: var(--ink); }
+.text-button:where(:enabled:active) { color: var(--accent-hover); }
+.text-button:where(.destructive:enabled:active) { color: var(--cancel-ink); }
+
+/* Horizontal groups share ink. Each group owns its persistent marker. */
 .line-navigation button {
   background: transparent;
   color: var(--nav-ink, var(--ink));
   border: 0;
-  border-block-end: 2px solid transparent;
   border-radius: 0;
 }
-.line-navigation button:where(:enabled:hover) { color: var(--accent); }
-.line-navigation button:where([aria-current="page"], [aria-pressed="true"]) {
-  border-block-end-color: var(--accent);
-  color: var(--accent);
-}
+.line-navigation button:where(:enabled:hover, [aria-current="page"], [aria-pressed="true"]) { color: var(--accent); }
 .line-navigation button:where([aria-current="page"], [aria-pressed="true"]):where(:enabled:hover) { color: var(--ink); }
-.line-navigation button:where(:enabled:active) {
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: .15em;
-}
+.line-navigation button:where(:enabled:active) { color: var(--accent-hover); }
 
 label { overflow-wrap: anywhere; display: block; font-size: var(--text-label); font-weight: var(--weight-control); margin-bottom: var(--space-4); }
 input, textarea, select {
@@ -95,8 +89,8 @@ button:disabled[aria-busy="true"] {
 }
 input:disabled, textarea:disabled, select:disabled { background: var(--surface-disabled); color: var(--muted); }
 
-a { color: var(--link); text-underline-offset: .16em; }
-a:hover { text-decoration-thickness: 2px; }
+a { color: var(--link); font-weight: var(--weight-control); text-decoration: none; }
+a:where(:hover) { color: var(--accent); }
 summary { cursor: pointer; font-size: var(--text-control); min-height: var(--control-small); overflow-wrap: anywhere; }
 summary:hover { color: var(--accent); }
 details[open] > summary { margin-bottom: var(--space-2); }
@@ -108,8 +102,4 @@ textarea { resize: vertical; font: var(--text-small)/1.7 var(--font-mono); }
   :focus-visible { outline-color: Highlight; }
   button, input, select, textarea { border-color: ButtonText; }
   button:disabled { opacity: 1; color: GrayText; }
-  .line-navigation button:not([aria-current="page"], [aria-pressed="true"]) { border-block-end: 0; }
-  :is(button, [role="option"]):is([aria-pressed="true"], [aria-current="page"], [aria-selected="true"]) {
-    text-decoration: underline;
-  }
 }

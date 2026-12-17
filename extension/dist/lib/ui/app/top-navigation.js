@@ -5,7 +5,6 @@ export function initializeTopNavigation(root, navigate) {
     const element = within(root);
     for (const section of sections)
         element(`show-${section}`).addEventListener('click', () => navigate(section));
-    element('brand-home').addEventListener('click', event => { event.preventDefault(); navigate('home'); });
     function render(section, hasProposal, timingPending) {
         for (const name of sections) {
             const button = element(`show-${name}`);

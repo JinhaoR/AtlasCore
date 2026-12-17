@@ -25,9 +25,26 @@ The accessibility table gives our WCAG 2.2 AA targets.
 
 Default height is a 40 px minimum. Use `size-small` (32) in dense rows and
 `size-large` (44) for a prominent task. Height and consequence are independent.
-Hover feedback is temporary. Keep the selected marker and keyboard outline visible
-together. Use a short press treatment only while activated. Preserve legible text
-when disabled. Use native `disabled` and guard in-flight operations in code.
+
+Choose the family from the resting appearance and purpose.
+
+- **Blended controls** include global and Settings navigation, quiet text
+  actions and the ellipsis. Change text or icon color while hovering and
+  pressing. Keep the underlying page visible. An open menu may mark its
+  trigger with a persistent surface.
+- **Surfaced controls** include Add site, Save and confirmations. Vary an
+  existing surface or border modestly. Keep bounds and label positions stable.
+  Compass pins keep opaque faces and highlight the rim. Oppenheimer shortcuts
+  use a faint grid-cell tint. Menu rows, results and pickers retain feedback
+  across the whole target and an independent selected state.
+
+Never underline application text, including links, held presses, selection
+and forced colors. Keep dividers, input borders and focus outlines. Hover
+ends on exit and press feedback ends on release. Current, selected and
+expanded indicators last as long as their state. The keyboard outline stays
+visible alongside them.
+
+Preserve legible text when disabled. Use native `disabled` and guard in-flight operations in code.
 Use `aria-busy` for busy actions such as bookmark sync, with nearby Working or
 Saving feedback. Disable only for a real constraint such as unavailable
 authority, an active save or a protected wait.
@@ -44,9 +61,9 @@ source is lost. Pickers mark the saved choice. Retain unsaved work for retry.
 
 | Pattern | Semantics and variants | Interaction and state |
 | --- | --- | --- |
-| Link | `a[href]` for a location, including skip and brand links | Tab and Enter. Inline links keep underline cues. The brand is a wordmark with a focus ring. |
-| Action | Native button with an explicit type. Ordinary has a neutral surface. Use `.primary` for the decision’s commit, `.text-button` for quiet commands and `.destructive` for loss. Combine the last two for quiet discard. Size separately. | Enter or Space. Hover uses fill, press uses the active treatment. Retain the action verb, including **End access** and **Cancel request**. Avoid blanket underlines or glow. |
-| Navigation and views | Top and Settings buttons carry `aria-current="page"`. The Categories / All sites pair uses `aria-pressed`. | Tab between buttons and activate normally. Horizontal groups use `.line-navigation` for ink-only hover, a momentary text underline on press and a persistent bottom edge. Settings keeps its side marker. These are independent navigation buttons. No tablist or tab-widget arrow model. |
+| Link | Native `a[href]` for a location, including Skip to content | Tab and Enter. Use distinctive link color and weight, a clear destination and visible focus. |
+| Action | Native button with an explicit type. Ordinary has a neutral surface. Use `.primary` for the decision’s commit, `.text-button` for quiet commands and `.destructive` for loss. Combine the last two for quiet discard. Size separately. | Enter or Space. Use the family's feedback and retain the action verb, including **End access** and **Cancel request**. |
+| Navigation and views | Global and Settings buttons carry `aria-current="page"`. The Categories / All sites pair uses `aria-pressed`. | Tab between buttons and activate normally. The global diamond marks the current route. Settings and directory views use a leading edge. These are independent buttons with native keyboard behavior. |
 | Field and choice | Labelled input, select, checkbox or pressed icon button. Use `.checkbox-label` to enlarge the clickable area. | Native editing, arrows and Space as appropriate. Show invalid field, associated explanation and focus. A selected icon keeps its heavier border under focus. |
 | Search | Home combobox and listbox use `aria-activedescendant` and `aria-selected`. Sites needs real buttons because each result also has a menu. | Up/Down choose, Enter opens, Escape closes and returns to search. Tab out dismisses. Allow Tab into Sites actions. Retain the query. |
 | [Menu button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/) | Named `⋯` sibling, `aria-haspopup="menu"`, `aria-expanded`, native popover and menu items | Enter, Space or Shift+F10 opens. Up/Down, Home/End move to available items. Escape restores the opener, Tab continues and outside clicks dismiss. No hover-only actions. |
@@ -84,11 +101,20 @@ destructive **Cancel request**, **End access** or **End Journey**.
 
 ## Settings and navigation
 
-The brand returns Home within the same document. The shared header reserves
-space for Parchment’s scaled survey border and the keyboard ring in every
-theme so titles and compass pins stay put when the palette changes. The
-Oppenheimer pin grid reveals its native scrollbar on pointer entry or visible
-keyboard focus. It keeps the same width when the pointer leaves.
+Home owns the prominent Atlas wordmark. Every page starts with the same
+compact group of four centered destinations. Home is the first button.
+Keep headings and task controls aligned to their content. The header alone
+owns wrapping, gaps and clearance for Parchment’s survey frame and the focus
+ring. Reserve a leading slot for the current diamond and a trailing slot for
+the solid Sites or Settings pending dot. Neither may shift a label.
+
+Keep the canvas and related surfaces consistent across routes. Each theme
+owns `--page-background` and its Home and workspace treatments in
+`theme.css`. Oppenheimer derives both from `--page` in
+[its palette](../themes/Oppenheimer/theme.css). Its asymmetric Home layout
+and orbital stay local to Home. The Oppenheimer pin grid reveals its native
+scrollbar on pointer entry or visible keyboard focus. It keeps the same width
+when the pointer leaves.
 
 Opening a category browses it. Opening a site goes through the gate. Use its sibling menu for management.
 Keep [site drafts and review](destination-polish.md) in Sites. One Vault

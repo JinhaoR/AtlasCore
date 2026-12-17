@@ -1,7 +1,10 @@
 # Making backgrounds for Atlas
 
-[Oppenheimer](Oppenheimer/README.md) keeps its navy Home background and edge tracks in
-`Oppenheimer/theme.css` and the Home orbital composition in `Oppenheimer/home.css`.
+[Oppenheimer](Oppenheimer/README.md) uses [plot.svg](Oppenheimer/assets/plot.svg)
+over the near-black base in `Oppenheimer/theme.css`. The dotted grid and amber
+light are shared across pages and the popup. On Home the [granular grid](Oppenheimer/layers/README.md)
+covers the fallback SVG. `Oppenheimer/home.css` positions it behind the pins
+and orbital.
 
 Parchment's [approved Home](parchment/artwork/studies/bordered-home/home.webp)
 uses the original 2560 × 1440 Photoshop paper. The extension loads the finished

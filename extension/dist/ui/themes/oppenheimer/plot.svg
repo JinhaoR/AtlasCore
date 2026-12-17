@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">
+  <!-- Static version of background-preview. No viewBox: the grid uses CSS
+       pixels while the lighting and visibility envelope follow the viewport. -->
+  <defs>
+    <radialGradient id="lower" cx="0" cy="0" r="1" gradientTransform="translate(.5 1.08) scale(1.1 1)">
+      <stop stop-color="#da5e1f" stop-opacity=".106"/>
+      <stop offset="1" stop-color="#da5e1f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="left" cx="0" cy="0" r="1" gradientTransform="translate(-.03 1.08) scale(.29 .42)">
+      <stop stop-color="#ff993a" stop-opacity=".851"/>
+      <stop offset=".4" stop-color="#ff871b" stop-opacity=".275"/>
+      <stop offset=".7" stop-color="#e76213" stop-opacity=".055"/>
+      <stop offset="1" stop-color="#e76213" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="right" cx="0" cy="0" r="1" gradientTransform="translate(1.04 1.11) scale(.35 .44)">
+      <stop stop-color="#ff9736" stop-opacity=".788"/>
+      <stop offset=".4" stop-color="#f07518" stop-opacity=".231"/>
+      <stop offset=".7" stop-color="#e76213" stop-opacity=".055"/>
+      <stop offset="1" stop-color="#e76213" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="dot">
+      <stop stop-color="#f8ac61"/>
+      <stop offset=".27" stop-color="#f8ac61" stop-opacity=".85"/>
+      <stop offset=".62" stop-color="#ee873e" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#ee873e" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="junction">
+      <stop stop-color="#ffbc75"/>
+      <stop offset=".21" stop-color="#ffaf60" stop-opacity=".84"/>
+      <stop offset=".4" stop-color="#f59342" stop-opacity=".31"/>
+      <stop offset=".64" stop-color="#ed7c33" stop-opacity=".09"/>
+      <stop offset="1" stop-color="#ed7c33" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Each tile owns one junction. Seams fall midway between dots. -->
+    <g id="arm" fill="url(#dot)">
+      <circle cx="14" r="3.75"/>
+      <circle cx="28" r="3.75"/>
+      <circle cx="42" r="3.75"/>
+      <circle cx="56" r="3.75"/>
+      <circle cx="70" r="3.75"/>
+    </g>
+    <pattern id="grid" patternUnits="userSpaceOnUse" x="50%" y="100%"
+             width="154" height="154" patternTransform="translate(-77 -99)">
+      <g transform="translate(77 77)">
+        <g opacity=".11">
+          <use href="#arm"/>
+          <use href="#arm" transform="rotate(90)"/>
+          <use href="#arm" transform="rotate(180)"/>
+          <use href="#arm" transform="rotate(270)"/>
+        </g>
+        <circle r="8" fill="url(#junction)" opacity=".19"/>
+      </g>
+    </pattern>
+    <linearGradient id="rise" x1="0" y1="1" x2="0" y2="0">
+      <stop stop-opacity=".6"/>
+      <stop offset=".36" stop-opacity=".467"/>
+      <stop offset=".6" stop-opacity=".067"/>
+      <stop offset=".9" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="edge" cx="0" cy="0" r="1" gradientTransform="translate(0 1) scale(.46 .78)">
+      <stop stop-opacity=".667"/>
+      <stop offset="1" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="fade" mask-type="alpha" maskContentUnits="objectBoundingBox">
+      <rect width="1" height="1" fill="url(#rise)"/>
+      <rect width="1" height="1" fill="url(#edge)"/>
+      <rect width="1" height="1" fill="url(#edge)" transform="translate(1 0) scale(-1 1)"/>
+    </mask>
+  </defs>
+  <g opacity=".31">
+    <rect width="100%" height="100%" fill="url(#lower)"/>
+    <rect width="100%" height="100%" fill="url(#left)"/>
+    <rect width="100%" height="100%" fill="url(#right)"/>
+  </g>
+  <rect width="100%" height="100%" fill="url(#grid)" mask="url(#fade)"/>
+</svg>

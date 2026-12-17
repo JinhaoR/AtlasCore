@@ -287,8 +287,11 @@ function navigate(name, preserveFeedback = false, fromHistory = false) {
             return;
         if (saved)
             viewportScrollSurface(page, sites.view()).scrollTop = saved.scroll;
-        else
+        else if (name === 'vault')
             target.scrollIntoView({ block: 'start' });
+        // Align first visits with the shared header, including in document flow.
+        else
+            window.scrollTo(0, 0);
         if (name === 'settings' && document.activeElement === initialFocus && !fromHistory) {
             element('settings-workspace').querySelector('.settings-card:not([hidden]) > summary')?.focus();
         }

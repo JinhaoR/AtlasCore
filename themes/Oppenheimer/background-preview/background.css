@@ -1,0 +1,31 @@
+.plot-surface {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: #0d0705;
+}
+
+/* The light sources sit below the frame. Only their falloff reaches the page. */
+.plot-surface::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: var(--glow);
+  background:
+    radial-gradient(ellipse 29% 42% at -3% 108%, #ff993ad9, #ff871b46 40%, #e762130e 70%, transparent),
+    radial-gradient(ellipse 35% 44% at 104% 111%, #ff9736c9, #f075183b 40%, #e762130e 70%, transparent),
+    radial-gradient(ellipse 110% 100% at 50% 108%, #da5e1f1b, transparent);
+}
+
+/* Only the visibility envelope scales. The SVG repeats in CSS pixels. */
+.plot-surface > svg {
+  position: absolute;
+  inset: 0;
+  mask-image:
+    linear-gradient(to top, #0009, #0007 36%, #0001 60%, transparent 90%),
+    radial-gradient(ellipse 46% 78% at 0 100%, #000a, transparent),
+    radial-gradient(ellipse 46% 78% at 100% 100%, #000a, transparent);
+  mask-size: 100% var(--fade);
+  mask-position: bottom;
+  mask-repeat: no-repeat;
+}

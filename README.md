@@ -31,6 +31,16 @@ Mozilla-signed `.xpi` supplied by the project maintainer.
 
 ## Start here to change the UI
 
+On Windows, double-click [Preview Atlas.cmd](<Preview Atlas.cmd>) in the repository
+root. It rebuilds the current checkout and opens Home with Oppenheimer selected
+in a fresh Firefox profile. Leave the console open while you explore. Close the
+preview Firefox window to discard the session, then double-click again after
+editing. No signature or changes to your everyday profile are needed.
+
+For a new checkout, use a current Node 24 (24.4 or newer) and Firefox 140+
+and run the two [dependency installation commands](extension/README.md#build-and-load)
+once. The launcher uses the project's local `web-ext`.
+
 Follow [Add site from its label to its handler](docs/ui-editing.md) or
 [look up a control](docs/ui-map.md). The [interactive preview](extension/preview/README.md)
 uses the production controls at desktop and narrow widths. See the

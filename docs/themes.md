@@ -13,7 +13,7 @@ ownership explicit without changing runtime paths or appearance.
 | `themes/shared/fonts.css`, `fonts/` | `ui/fonts.css`, `ui/fonts/` (including licences and source hashes) |
 | `themes/celestial/theme.css`, `assets/` | `ui/themes/celestial.css`, `ui/themes/celestial/` |
 | `themes/parchment/theme.css`, `assets/` | `ui/themes/parchment.css`, `ui/themes/parchment/` |
-| `themes/Oppenheimer/theme.css`, `assets/`, Home and particle-field sources | `ui/themes/oppenheimer.css`, `ui/themes/oppenheimer/{still.webp,home.js}`; Home rules join `ui/style.css` |
+| `themes/Oppenheimer/theme.css`, `assets/`, Home, layer and particle-field sources | `ui/themes/oppenheimer.css`, `ui/themes/oppenheimer/{plot.svg,still.webp,home.js}`; Home rules join `ui/style.css` |
 | `themes/ARTWORK.md` | `ui/themes/ARTWORK.md` |
 
 `extension/build.mjs` uses the existing closed IDs in `ui/theme/theme.ts`. It replaces
@@ -63,8 +63,9 @@ Compass pin faces keep the same opaque `--pin-surface` when hovered. Shared CSS
 uses a border highlight and excludes backgrounds from pin transitions. Dragging
 does not add an outline; keyboard focus indicators remain visible. Disabled
 authority and temporary busy-state styling keep their existing meanings.
-The Atlas brand defaults to the original local logo; a bundled theme can substitute
-local artwork within the same image box and accessible name. Browser chrome/native popup dimensions
+Home and the toolbar popup can substitute bundled artwork for the local
+Atlas logo. The shared navigation contains only the four destinations.
+Browser chrome, native popup dimensions
 and the small indicator injected into websites are outside the control-page
 contract. The content indicator remains self-contained so website CSS cannot
 alter it. They are not alternate application layouts.
@@ -101,9 +102,11 @@ Startup reads the preference once before visual content. Unknown/missing IDs use
 Celestial; an unavailable read uses Celestial and exposes the read failure in
 Appearance. Subsequent failed reads retain the last verified appearance. The
 module updates only the root attribute and its selector/feedback. Oppenheimer Home
-places the shared pins in a native scrolling grid beside the orbital. The compass
+places the shared pins in a native scrolling grid without divider lines beside the orbital. The compass
 themes retain their ring capacity and More button. The visible
-orbital uses the same WebGL player as the standalone study. Offscreen and
+orbital uses the same WebGL player as the standalone study. Home turns the
+camera once per 96 seconds of simulation while the pointer is released.
+Space pauses both the turn and the particles. Offscreen and
 background views pause. Reduced motion keeps a static view, with a bundled still
 available if WebGL is unavailable. Oppenheimer-specific settings use a separate
 local presentation preference, `atlas-oppenheimer-v1`.
@@ -116,7 +119,17 @@ Firefox bookmark sync do not carry it. Removing this key resets appearance only.
 Celestial keeps its midnight blue palette, brass compass and orbit. Parchment
 uses the artist's parchment paper and a survey border across its pages and
 toolbar popup. Desktop Home adds the saturated dry-brush rose and stationary
-bearings. At widths of 1000 CSS px or less, Home keeps the paper and rose.
+bearings. The arcs and cardinal letters leave the centre clear so lines never
+show through the rose. At widths of 1000 CSS px or less, Home keeps the paper and rose.
+
+[Oppenheimer](../themes/Oppenheimer/theme.css) shares the near-black
+`--page` (#0d0705), warm control surfaces and [dotted grid](../themes/Oppenheimer/assets/plot.svg)
+across Home, Sites, Greylist & Journeys, Settings and the toolbar popup.
+The grid stays fixed as pages scroll. Its lighting scales with the viewport
+while the dots remain 14 CSS px apart. Home centres the Atlas wordmark over the search field
+and draws a [granular grid](../themes/Oppenheimer/layers/README.md) over the fallback SVG. The
+orbital's radial background softens the grain behind both its live and still
+views. Only Preview Layers adds the adjustment controls.
 
 The [theme folder guide](../themes/README.md) describes the source artwork,
 shipped assets and background properties. The build copies the finished assets.
@@ -125,6 +138,21 @@ shipped assets and background properties. The build copies the finished assets.
 The font licences and source hashes stay in `themes/shared/fonts/`.
 
 ## Evidence and limits
+
+[Firefox captures](screenshots/README.md) show the grid on Home and Sites.
+Before the corner tracks were removed, headless Firefox 162.0.1 on Windows
+recorded the following startup times. The median time from reload to the
+first animation callback after attaching the live orbital changed from 632 ms
+to 417 ms in the development build and from 1,077 ms to 533 ms in Preview Layers.
+Each median uses three reloads of an instrumented temporary copy with six fixture
+pins at 1440 × 900, WebGL enabled and motion on. The original build used the
+SVG alone and the earlier preview included the wave. One intermediate preview
+run timed out waiting for the orbital. The final runs completed. This measures
+local startup on one machine and excludes Firefox launch.
+
+The earlier SVG background at 1440 × 900 in Firefox 162.0, measured with
+page content hidden, matched the [study](../themes/Oppenheimer/background-preview/background-1440x900.png)
+within two levels per 8-bit colour channel.
 
 [Cleanup and validation](https://github.com/JinhaoR/AtlasCore/blob/1e74f0e16ab5b08b4e7a6c310cc93440c53d5cd5/docs/repository-cleanup.md) records this simplification.
 The existing native theme harness checks switching, saved preferences, compass

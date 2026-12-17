@@ -1,4 +1,10 @@
 (() => {
+  var __defProp = Object.defineProperty;
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+
   // src/ui/presentation/presentation-storage.ts
   function savePresentation(source, key, value) {
     let storage;
@@ -24,6 +30,192 @@
         return "UNCERTAIN";
       }
     }
+  }
+
+  // ../themes/Oppenheimer/layers/dotted-grid.js
+  var dotted_grid_exports = {};
+  __export(dotted_grid_exports, {
+    draw: () => draw,
+    ground: () => ground,
+    settings: () => settings
+  });
+
+  // ../themes/Oppenheimer/layers/deposition.js
+  function generator(seed2) {
+    return () => (seed2 = seed2 * 16807 % 2147483647) / 2147483647;
+  }
+  var clamp = (value) => Math.max(0, Math.min(1, value));
+  function grain(ctx, x, y, radius, colour, opacity) {
+    if (opacity <= 0) return;
+    ctx.globalAlpha = clamp(opacity);
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+  function halo(ctx, x, y, radius, opacity) {
+    if (opacity <= 0) return;
+    const light = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    light.addColorStop(0, "#ff8736");
+    light.addColorStop(0.38, "#ff671488");
+    light.addColorStop(1, "#fd540000");
+    ctx.globalAlpha = clamp(opacity);
+    ctx.fillStyle = light;
+    ctx.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
+  }
+
+  // ../themes/Oppenheimer/layers/dotted-grid.js
+  var settings = {
+    x: 0,
+    y: 0,
+    scale: 100,
+    size: 94,
+    density: 100,
+    contrast: 88,
+    variation: 92,
+    core: 112,
+    halo: 14,
+    radius: 4,
+    opacity: 100
+  };
+  var cell = 154;
+  var intervals = 11;
+  var seed = 1942;
+  function field(seed2, pitch, side) {
+    const rand = generator(seed2);
+    const cells = Math.round(side / pitch), columns = cells + 1;
+    const samples = new Float32Array(columns * columns);
+    for (let j = 0; j < cells; ++j) {
+      const start = j * columns;
+      for (let i = 0; i < cells; ++i) samples[start + i] = rand();
+      samples[start + cells] = samples[start];
+    }
+    samples.copyWithin(cells * columns, 0, columns);
+    return (x, y) => {
+      x *= cells / side;
+      y *= cells / side;
+      const i = Math.floor(y) * columns + Math.floor(x), a = x % 1, b = y % 1;
+      return (1 - b) * (samples[i] * (1 - a) + samples[i + 1] * a) + b * (samples[i + columns] * (1 - a) + samples[i + columns + 1] * a);
+    };
+  }
+  function surface(ctx, width, height, s) {
+    const side = 448;
+    const tile = document.createElement("canvas");
+    tile.width = tile.height = Math.round(side * Math.min(devicePixelRatio, 2));
+    const paper = tile.getContext("2d");
+    const plate = paper.createImageData(tile.width, tile.height);
+    const speck = field(seed, 1.08 * s.size / 100, side);
+    const clusters = field(seed + 11, 3.35 * s.size / 100, side);
+    const patches = field(seed + 51, 89, side);
+    const fleck = generator(seed + 97);
+    const strength = s.contrast / 100, variation = s.variation / 100;
+    let i = 0;
+    for (let row = 0; row < plate.height; ++row) {
+      const y = row * side / plate.height;
+      for (let col = 0; col < plate.width; ++col) {
+        const x = col * side / plate.width;
+        const patch = clamp(0.64 + (patches(x, y) - 0.5) * 1.25 * variation);
+        const clump = clusters(x, y) - 0.5;
+        const tooth = speck(x, y) - 0.48 + clump * 0.65 + (fleck() - 0.5) * 0.28;
+        const amount = clamp(0.18 + 0.82 * (patch + clump * 0.56 * variation));
+        const mark = fleck() < s.density / 130 ? strength * amount * tooth : 0;
+        const light = mark > 0;
+        plate.data[i++] = light ? 58 : 2;
+        plate.data[i++] = light ? 43 : 1;
+        plate.data[i++] = light ? 31 : 1;
+        plate.data[i++] = Math.abs(mark) * (light ? 156 : 364);
+      }
+    }
+    paper.putImageData(plate, 0, 0);
+    ctx.save();
+    const pattern = ctx.createPattern(tile, "repeat");
+    pattern.setTransform(new DOMMatrix().scale(side / tile.width));
+    ctx.fillStyle = pattern;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
+  function fade(x, y) {
+    const z = 1 - y;
+    const rise = z < 0.36 ? 0.6 - 0.133 * z / 0.36 : z < 0.6 ? 0.467 - 0.4 * (z - 0.36) / 0.24 : 0.067 * clamp((0.9 - z) / 0.3);
+    const edge = clamp(1 - Math.hypot(Math.min(x, 1 - x) / 0.46, z / 0.78)) * 0.667;
+    return rise + edge * (1 - rise);
+  }
+  function grid(ctx, width, height, s) {
+    const pitch = cell / intervals * s.scale / 100;
+    const cx = width / 2 + s.x, cy = height - 22 + s.y;
+    for (let j = Math.floor(-cy / pitch); j <= Math.ceil((height - cy) / pitch); ++j) {
+      for (let i = Math.floor(-cx / pitch); i <= Math.ceil((width - cx) / pitch); ++i) {
+        if (i % intervals && j % intervals) continue;
+        const x = cx + pitch * i, y = cy + pitch * j;
+        const major = !(i % intervals || j % intervals);
+        const rand = generator(7318177 + i * 307 + j * 14591);
+        rand();
+        const weight = fade(x / width, y / height) * (1 + (rand() - 0.5) * 0.58 * s.variation / 100);
+        const exposure = (major ? 0.21 : 0.12) * weight * s.core / 100;
+        halo(ctx, x, y, s.radius * (major ? 1.5 : 1), weight * s.halo / 380);
+        grain(ctx, x, y, major ? 2.45 : 1.42, "#fca25e", exposure * 0.68);
+        for (let n = 0; n < (major ? 14 : 6); ++n) {
+          const a = rand() * 6.283, r = (major ? 3.7 : 2.4) * rand();
+          grain(ctx, x + Math.cos(a) * r, y + Math.sin(a) * r, 0.32 + 0.51 * rand(), "#fabc7f", exposure * 0.68);
+        }
+      }
+    }
+  }
+  var ground = `radial-gradient(ellipse 29% 42% at -3% 108%, #ff993a43, #ff871b16 40%, #e7621304 70%, transparent),
+  radial-gradient(ellipse 35% 44% at 104% 111%, #ff97363e, #f0751812 40%, #e7621304 70%, transparent),
+  radial-gradient(ellipse 110% 100% at 50% 108%, #da5e1f08, transparent), #0d0705`;
+  function draw(ctx, width, height, s) {
+    surface(ctx, width, height, s);
+    grid(ctx, width, height, s);
+  }
+
+  // ../themes/Oppenheimer/layers/home-art.js
+  function mount(id, { ground: ground2, draw: draw2, settings: settings2 }) {
+    const canvas = document.createElement("canvas");
+    canvas.id = id;
+    canvas.className = "home-exposure";
+    canvas.inert = true;
+    canvas.setAttribute("aria-hidden", "true");
+    if (ground2) canvas.style.background = ground2;
+    canvas.style.opacity = settings2.opacity / 100;
+    let values = settings2, pending = false, dirty = true, lastWidth = 0, lastHeight = 0;
+    function invalidate() {
+      if (pending) return;
+      pending = true;
+      requestAnimationFrame(() => {
+        pending = false;
+        const w = canvas.clientWidth, h = canvas.clientHeight;
+        if (!w || !h) return;
+        const density = Math.min(devicePixelRatio, 2);
+        const width = Math.round(w * density), height = Math.round(h * density);
+        if (!dirty && w === lastWidth && h === lastHeight && canvas.width === width && canvas.height === height) return;
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.setTransform(width / w, 0, 0, height / h, 0, 0);
+        draw2(ctx, w, h, values);
+        lastWidth = w;
+        lastHeight = h;
+        dirty = false;
+        canvas.dataset.drawn = "true";
+      });
+    }
+    canvas.exposure = {
+      settings: settings2,
+      configure(next) {
+        canvas.style.opacity = next.opacity / 100;
+        if (Object.keys(settings2).some((key) => key !== "opacity" && values[key] !== next[key])) {
+          values = { ...next };
+          dirty = true;
+          invalidate();
+        }
+      }
+    };
+    document.body.append(canvas);
+    new ResizeObserver(invalidate).observe(canvas);
+  }
+  function mountHomeArt() {
+    mount("plate", dotted_grid_exports);
   }
 
   // oppenheimer-home.js
@@ -54,19 +246,28 @@
     function volume(index) {
       const [l, m] = forms[index], data = new Uint8Array(size ** 3);
       const ridges = l === 3 && m >= 2 ? [[0.69, 0.184, 1.03]] : bands[l];
-      for (let k = 0, i = 0; k < size; k++) for (let j = 0; j < size; j++) for (let h = 0; h < size; h++, i++) {
-        const x = ((h + 0.5) / size * 2 - 1) * extent, y = ((j + 0.5) / size * 2 - 1) * extent, z = ((k + 0.5) / size * 2 - 1) * extent;
-        const xy = Math.hypot(x, y), r = Math.hypot(xy, z);
-        if (r > 1.19) continue;
-        let a = angular(l, m, z / r, xy / r, x / xy);
-        if (l === 3 && m === 3) a = a ** 2.5;
-        const reach = 0.45 + 0.55 * Math.sqrt(a);
-        let sum = 0;
-        for (const [at, width, peak] of ridges) {
-          const q = (r / reach - at) / width;
-          if (Math.abs(q) < 3.3) sum += peak * Math.exp(-q * q);
+      const plane = size * size;
+      for (let k = 0; k < size / 2; k++) {
+        const slice = k * plane;
+        for (let j = 0; j < size / 2; j++) {
+          const row = slice + j * size;
+          for (let h = 0; h < size / 2; h++) {
+            const x = ((h + 0.5) / size * 2 - 1) * extent, y = ((j + 0.5) / size * 2 - 1) * extent, z = ((k + 0.5) / size * 2 - 1) * extent;
+            const xy = Math.hypot(x, y), r = Math.hypot(xy, z);
+            if (r > 1.19) continue;
+            let a = angular(l, m, z / r, xy / r, x / xy);
+            if (l === 3 && m === 3) a = a ** 2.5;
+            const reach = 0.45 + 0.55 * Math.sqrt(a);
+            let sum = 0;
+            for (const [at, width, peak] of ridges) {
+              const q = (r / reach - at) / width;
+              if (Math.abs(q) < 3.3) sum += peak * Math.exp(-q * q);
+            }
+            data[row + h] = data[row + size - 1 - h] = Math.round(235 * Math.min(255 / 235, sum * a ** 1.35));
+          }
+          data.copyWithin(slice + (size - 1 - j) * size, row, row + size);
         }
-        data[i] = Math.round(235 * Math.min(255 / 235, sum * a ** 1.35));
+        data.copyWithin((size - 1 - k) * plane, slice, slice + plane);
       }
       return data;
     }
@@ -92,10 +293,10 @@
         if (cdf[mid] <= mass) lo = mid + 1;
         else hi = mid;
       }
-      let cell = lo;
+      let cell2 = lo;
       for (let axis = 0; axis < 3; axis++) {
-        positions[3 * i + axis] = (cell % size + 0.5 + random() - random()) * spacing - extent;
-        cell = Math.floor(cell / size);
+        positions[3 * i + axis] = (cell2 % size + 0.5 + random() - random()) * spacing - extent;
+        cell2 = Math.floor(cell2 / size);
       }
     }
     return positions;
@@ -133,7 +334,7 @@
     const n = massBins, side = n + 1;
     const radial = new Float32Array(n * n * side), azimuth = new Float32Array(n * side);
     const polar = new Float32Array(side);
-    function grid(x, y, z) {
+    function grid2(x, y, z) {
       const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
       const dx = x - ix, dy = y - iy, dz = z - iz;
       let value = 0;
@@ -150,7 +351,7 @@
         const ray = side * (a + n * t);
         for (let r = n - 1; r >= 0; r--) {
           const radius = (r + 0.5) / n, s = radius * size / 2, c = (size - 1) / 2;
-          const density = grid(c + s * x, c + s * y, c + s * ct);
+          const density = grid2(c + s * x, c + s * y, c + s * ct);
           radial[ray + r] = radial[ray + r + 1] + density * radius * radius * st;
         }
         azimuth[t * side + a] = azimuth[t * side + a + 1] + radial[ray];
@@ -175,9 +376,7 @@
     if (!gl.getExtension("EXT_color_buffer_float")) throw new Error("Floating-point color buffers are unavailable.");
     const { size, extent, forms, volume } = OrbitalFields;
     const selected = loop ? orbitals : [orbitals[4]];
-    const volumes = selected.map(([, l, m]) => volume(forms.findIndex(([a, b]) => l === a && m === b)));
     const maximum = 1e5;
-    const initial = sampleOrbital(volumes[0], size, extent, maximum);
     function program(vertex, fragment, feedback) {
       const result = gl.createProgram();
       for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
@@ -356,12 +555,12 @@
     }`);
     function densityAndGradient(values) {
       const volumeData = new Float32Array(values.length * 4);
-      const stride = [1, size, size * size], derivative = size / (4 * extent * 255);
+      const plane = size * size, derivative = size / (4 * extent * 255);
       for (let i = 0; i < values.length; i++) {
         volumeData[4 * i] = values[i] / 255;
-        for (let axis = 0; axis < 3; axis++) {
-          volumeData[4 * i + 1 + axis] = ((values[i + stride[axis]] || 0) - (values[i - stride[axis]] || 0)) * derivative;
-        }
+        volumeData[4 * i + 1] = ((values[i + 1] ?? 0) - (values[i - 1] ?? 0)) * derivative;
+        volumeData[4 * i + 2] = ((values[i + size] ?? 0) - (values[i - size] ?? 0)) * derivative;
+        volumeData[4 * i + 3] = ((values[i + plane] ?? 0) - (values[i - plane] ?? 0)) * derivative;
       }
       return volumeData;
     }
@@ -373,12 +572,26 @@
       for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.CLAMP_TO_EDGE);
       return texture;
     }
-    const fields = volumes.map((v) => texture3d(densityAndGradient(v), size));
-    const masses = loop ? volumes.map((v) => texture3d(orbitalMassTable(v, size), massBins + 1)) : [];
+    const fields = [], masses = [];
+    function prepare(index) {
+      const [, l, m] = selected[index];
+      const values = volume(forms.findIndex(([a, b]) => l === a && m === b));
+      gl.activeTexture(gl.TEXTURE4);
+      fields[index] = texture3d(densityAndGradient(values), size);
+      if (loop) masses[index] = texture3d(orbitalMassTable(values, size), massBins + 1);
+      gl.bindTexture(gl.TEXTURE_3D, null);
+      return values;
+    }
+    function prepareNext() {
+      if (fields.length < selected.length) prepare(fields.length);
+      return fields.length < selected.length;
+    }
+    const initial = sampleOrbital(prepare(0), size, extent, maximum);
     let bound = -1;
     function bindPair(index) {
       if (bound === index) return;
-      const next = (index + 1) % fields.length;
+      const next = (index + 1) % selected.length;
+      if (!fields[next]) prepare(next);
       const textures = [fields[index], fields[next], masses[index] || fields[index], masses[next] || fields[next]];
       textures.forEach((tex, i) => {
         gl.activeTexture(gl.TEXTURE0 + i);
@@ -414,16 +627,16 @@
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
     let front = 0, time = 0, sequenceTime = 0, hold = HOLD_SECONDS, morph = MORPH_SECONDS;
     const morphSpeed = gl.getUniformLocation(advection, "morphSpeed");
-    function configure(settings) {
+    function configure(settings2) {
       const beat = Math.floor(sequenceTime / (hold + morph)), local = sequenceTime - beat * (hold + morph);
-      sequenceTime = beat * (settings.hold + settings.morph) + (local < hold ? local / hold * settings.hold : settings.hold + (local - hold) / morph * settings.morph);
-      hold = settings.hold;
-      morph = settings.morph;
+      sequenceTime = beat * (settings2.hold + settings2.morph) + (local < hold ? local / hold * settings2.hold : settings2.hold + (local - hold) / morph * settings2.morph);
+      hold = settings2.hold;
+      morph = settings2.morph;
       gl.useProgram(advection);
       gl.uniform1f(morphSpeed, 3.2 / morph);
       gl.useProgram(points);
       for (const key of ["cool", "amber", "highlight"])
-        gl.uniform3fv(gl.getUniformLocation(points, key + "Ink"), settings[key] ?? orbitalPalette[key]);
+        gl.uniform3fv(gl.getUniformLocation(points, key + "Ink"), settings2[key] ?? orbitalPalette[key]);
     }
     configure(orbitalDefaults);
     const elapsed = gl.getUniformLocation(advection, "time"), interval = gl.getUniformLocation(advection, "dt");
@@ -478,7 +691,7 @@
     const zoomLocation = gl.getUniformLocation(points, "zoom");
     const drawTime = gl.getUniformLocation(points, "time"), redistribution = gl.getUniformLocation(points, "redistribution");
     const drawBlend = gl.getUniformLocation(points, "blend"), camera = gl.getUniformLocation(points, "camera");
-    function draw(count, zoom = 1, moving = false, evolution = 0, view = defaultView) {
+    function draw2(count, zoom = 1, moving = false, evolution = 0, view = defaultView) {
       const state = loop ? orbitalBeat(sequenceTime, hold, morph) : { index: 0, blend: 0 };
       bindPair(state.index);
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -511,41 +724,46 @@
       gl.bindBuffer(gl.COPY_READ_BUFFER, null);
       return result;
     }
-    return { draw, advance, configure, gl, snapshot, get seconds() {
+    return { draw: draw2, advance, configure, prepareNext, gl, snapshot, get seconds() {
       return sequenceTime;
     } };
   }
-  function particlePlayer(canvas, renderer, view, count, draw, afterStep) {
-    let frame = 0, previous = null, drag = null;
+  function particlePlayer(canvas, renderer, view, count, draw2, afterStep) {
+    let frame = 0, idle = 0, previous = null, drag = null;
     const events = new AbortController(), listen = (name, fn) => canvas.addEventListener(name, fn, { signal: events.signal });
     function tick(stamp) {
       const dt = previous === null ? 0 : Math.min(0.09, (stamp - previous) / 1e3);
       previous = stamp;
       const steps = Math.ceil(dt * 45);
       for (let i = 0; i < steps; i++) renderer.advance(count(), dt / steps);
-      afterStep?.(dt);
-      draw();
+      afterStep?.(dt, drag !== null);
+      draw2();
       frame = requestAnimationFrame(tick);
+    }
+    function prepare() {
+      idle = renderer.prepareNext() ? requestIdleCallback(prepare) : 0;
     }
     function running(active) {
       if (active && !frame) {
         previous = null;
         frame = requestAnimationFrame(tick);
+        if (typeof requestIdleCallback === "function") idle = requestIdleCallback(prepare);
       }
       if (!active && frame) {
         cancelAnimationFrame(frame);
-        frame = 0;
+        if (idle) cancelIdleCallback(idle);
+        frame = idle = 0;
         previous = null;
       }
     }
     function rotate(dx, dy) {
       view[0] += dx;
       view[1] = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, view[1] + dy));
-      if (!frame) draw();
+      if (!frame) draw2();
     }
     function reset() {
       [view[0], view[1]] = defaultView;
-      if (!frame) draw();
+      if (!frame) draw2();
     }
     listen("pointerdown", (e) => {
       if (!e.isPrimary || e.button !== 0) return;
@@ -639,20 +857,21 @@
     return () => ({ ...saved, ...Object.fromEntries(inks.map((k) => [k, saved[k] === defaults[k] ? homeInks[k] : saved[k].slice(1).match(/../g).map((channel) => parseInt(channel, 16) / 255)])) });
   }
   var homeOrbitalZoom = 0.88;
+  var homeYawPerSecond = 2 * Math.PI / 96;
   var homeOrbitalLight = { transparent: true, grainScale: 0.72, exposure: 2.05, bloom: 0.065 };
   function mountOrbitalHome() {
     const host = document.getElementById("orbital-center"), reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const view = defaultView.slice();
     let renderer, player, canvas, intersects = false, shown = true, paused = false, failed = false;
-    let settings;
-    function draw() {
-      renderer.draw(settings.count, homeOrbitalZoom, true, 0, view);
+    let settings2;
+    function draw2() {
+      renderer.draw(settings2.count, homeOrbitalZoom, true, 0, view);
     }
     const appearance = orbitalAppearance(() => {
       if (renderer) {
-        settings = appearance();
-        renderer.configure(settings);
-        if (visible()) draw();
+        settings2 = appearance();
+        renderer.configure(settings2);
+        if (visible()) draw2();
       }
     });
     function visible() {
@@ -689,10 +908,12 @@
         canvas.setAttribute("aria-label", "Orbital field. Drag or use arrow keys to rotate. Home or double-click resets the view. Space pauses motion.");
         canvas.title = "Drag to rotate \xB7 Double-click to reset";
         try {
-          settings = appearance();
+          settings2 = appearance();
           renderer = particleRenderer(canvas, true, homeOrbitalLight);
-          renderer.configure(settings);
-          player = particlePlayer(canvas, renderer, view, () => settings.count, draw);
+          renderer.configure(settings2);
+          player = particlePlayer(canvas, renderer, view, () => settings2.count, draw2, (dt, dragging) => {
+            if (!dragging) view[0] += homeYawPerSecond * dt;
+          });
           canvas.addEventListener("keydown", (e) => {
             if (e.key === " " && !e.repeat) {
               e.preventDefault();
@@ -717,7 +938,7 @@
             sync();
           });
           host.append(canvas);
-          draw();
+          draw2();
         } catch {
           release();
           failed = true;
@@ -745,5 +966,6 @@
       sync();
     });
   }
+  mountHomeArt();
   mountOrbitalHome();
 })();

@@ -1,6 +1,7 @@
 // The six sampled fields, including interpolation, fit within a radius of 1.233.
 // The orthographic half-width of 1.09 / zoom accommodates every camera angle.
 const homeOrbitalZoom=.88;
+const homeYawPerSecond=2*Math.PI/96;
 const homeOrbitalLight={transparent:true,grainScale:.72,exposure:2.05,bloom:.065};
 
 function mountOrbitalHome() {
@@ -35,7 +36,9 @@ function mountOrbitalHome() {
       try {
         settings=appearance();
         renderer=particleRenderer(canvas,true,homeOrbitalLight);renderer.configure(settings);
-        player=particlePlayer(canvas,renderer,view,()=>settings.count,draw);
+        player=particlePlayer(canvas,renderer,view,()=>settings.count,draw,(dt,dragging)=>{
+          if (!dragging) view[0]+=homeYawPerSecond*dt;
+        });
         canvas.addEventListener('keydown',e=>{if(e.key===' '&&!e.repeat){e.preventDefault();paused=!paused;sync();}});
         canvas.addEventListener('webglcontextlost',e=>{
           if(e.target!==canvas)return;
@@ -59,4 +62,5 @@ function mountOrbitalHome() {
   window.addEventListener('pagehide',event=>{shown=false;if(event.persisted)sync();else release();});
   window.addEventListener('pageshow',()=>{shown=true;sync();});
 }
+mountHomeArt();
 mountOrbitalHome();

@@ -95,6 +95,7 @@ test('distribution checks resources actually used by themes, fonts and parser-ti
   for (const name of ['ui/themes/celestial/instrument.svg', 'ui/themes/parchment/rose.svg',
     'ui/themes/parchment/bearings.svg', 'ui/themes/parchment/border.svg', 'ui/themes/parchment/paper.webp',
     'ui/themes/oppenheimer.css', 'ui/themes/oppenheimer/still.webp', 'ui/themes/oppenheimer/home.js',
+    'ui/themes/oppenheimer/plot.svg',
     'ui/fonts/source-sans-3-normal-latin-ext.woff2', 'ui/theme-startup.js']) {
     const path = join(directory, name), bytes = await readFile(path);
     await rm(path);

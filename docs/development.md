@@ -98,12 +98,14 @@ python extension/scripts/firefox-e2e.py --settings-only --addon-dir extension/di
 python extension/scripts/firefox-e2e.py --release-upgrade-only --release-baseline-version 0.2.8 --addon-dir extension/dist
 ```
 
+For the [current route and pointer matrix](evidence/ui-conventions/README.md#shared-navigation-in-development),
+run `python -B extension/scripts/firefox-e2e.py --appearance-conventions-only extension/dist`.
 For a matched signed/unsigned comparison, use
 `python -B extension/scripts/firefox-e2e.py --appearance-conventions-only PATH`.
 Substitute `--conventions-only` for site editing, failed discard and the real Vault
 wait or `--menu-conventions-only` for anchor invalidation and saved icon choice.
-Pass the signed XPI or unsigned ZIP as PATH. Add `--visual-baseline` only for
-observations of the unrepaired version. Each scenario creates a new profile.
+Pass the signed XPI or unsigned ZIP as PATH. Use `--visual-baseline` for
+observations of older designs, including the 0.4.3 header. Each scenario creates a new profile.
 See [commands and evidence](evidence/ui-conventions/README.md).
 
 The Settings scenario uses retained signed 0.3.4 beneath the development overlay

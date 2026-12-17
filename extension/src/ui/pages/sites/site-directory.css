@@ -33,8 +33,14 @@
 }
 .directory-navigation button {
   padding: var(--space-1) var(--space-2);
+  padding-inline-start: calc(var(--space-2) + 2px);
   --nav-ink: var(--muted);
   font: var(--weight-heading) 1.125rem/1.3 var(--font-title);
+}
+
+.directory-navigation button[aria-pressed="true"] {
+  padding-inline-start: var(--space-2);
+  border-inline-start: 2px solid var(--accent);
 }
 
 /* Preserve the directory's own offset while opening and closing an editor. */

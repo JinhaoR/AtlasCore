@@ -4,7 +4,22 @@ This is the single release-history file. Feature contracts describe the current
 rules; these notes explain how we got here. Core's package version remains 0.1.0.
 The Firefox identity is always `atlas-development@atlas.invalid`.
 
-## 0.4.3 — signing candidate
+## 0.4.4 — signing candidate
+
+- Home, Sites, Greylist & Journeys and Settings share a centred navigation
+  row. The diamond marks the current page. Pending changes have their own
+  markers. First visits keep the header in view on small screens.
+- Oppenheimer uses an amber dotted grid. Home centres Atlas over search,
+  removes the pin dividers and softens the grain behind the orbital.
+  The corner tracks and lower wave stay out of the extension.
+- The orbital opens with the first two fields and prepares later ones during
+  idle time. It turns slowly between drags and respects pause and reduced motion.
+- Parchment keeps its outer compass marks and clears the lines under the rose.
+- The Firefox identity, permissions, policy, storage formats and waits are unchanged.
+
+[Release checks](evidence/ui-conventions/release-0.4.4.json)
+
+## 0.4.3
 
 - Navigation changes text color on hover. The line stays under the current page.
   Parchment gives the Atlas mark and keyboard ring space below its frame.

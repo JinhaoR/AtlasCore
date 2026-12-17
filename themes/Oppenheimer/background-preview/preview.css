@@ -1,0 +1,70 @@
+:root {
+  color-scheme: dark;
+  font: 14px/1.4 system-ui, sans-serif;
+  color: #e7d8c8;
+  background: #0d0705;
+  accent-color: #db995b;
+}
+
+body { margin: 0; }
+
+details {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  box-sizing: border-box;
+  border: 1px solid #473328;
+  border-radius: 10px;
+  background: #17110e;
+}
+
+summary, button {
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+
+summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #c7ad97;
+}
+
+summary svg, output { color: #edb67d; }
+summary::after { content: "+"; margin-left: auto; }
+details[open] { width: 286px; }
+details[open] summary { border-bottom: 1px solid #392920; }
+details[open] summary::after { content: "−"; }
+summary:hover { color: #ffdfb6; }
+summary:focus-visible { outline-offset: -4px; }
+
+form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  padding: 16px;
+  gap: 3px 8px;
+  font-size: 13px;
+}
+
+output { text-align: right; font-variant-numeric: tabular-nums; }
+input, .actions, small { grid-column: 1 / -1; }
+input { width: 100%; min-width: 0; height: 24px; margin: 0 0 8px; background: transparent; cursor: pointer; }
+input::-moz-range-track { height: 3px; background: #514035; border-radius: 2px; }
+input::-moz-range-progress { height: 3px; background: #cf8b4e; border-radius: 2px; }
+input::-moz-range-thumb { width: 12px; height: 12px; border: 1px solid #17110e; background: #edb67d; }
+input:hover::-moz-range-thumb { background: #ffe0ba; }
+.actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 6px; }
+button { padding: 7px 12px; border-radius: 6px; border: 1px solid #614634; background: #281e18; }
+button:hover { background: #37271d; }
+button:active { border-color: #db995b; }
+:focus-visible { outline: 2px solid #ffc684; outline-offset: 2px; }
+kbd { color: #e9b27b; margin-left: 6px; }
+small { font-size: 12px; color: #b7a08e; margin-top: 6px; }

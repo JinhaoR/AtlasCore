@@ -2,7 +2,23 @@
 
 ## Firefox screenshots
 
-Start with [signed 0.4.1 and unsigned 0.4.3](../evidence/ui-conventions/README.md)
+Oppenheimer Home centres Atlas over search on [desktop](oppenheimer-centered.png)
+at 1440 × 900 and in [a smaller window](oppenheimer-centered-small.png) at 1060 × 680.
+[Parchment Home](parchment-clear-centre.png) shows the rose with its centre clear.
+These Firefox 162.0.1 captures use six local sample pins and reduced motion.
+The [artwork guide](../../themes/Oppenheimer/layers/README.md) covers adjustments.
+
+The [earlier corner tracks](oppenheimer-corners.png) are archived for comparison.
+The earlier Oppenheimer grid appears on [desktop Home](oppenheimer-grid-home.png)
+at 1440 × 960, [compact Home](oppenheimer-grid-compact.png) at 540 × 800
+and [Sites](oppenheimer-grid-sites.png) at 1440 × 900. These are development
+captures from headless Firefox 162.0 on Windows. The Sites capture came from
+[Preview Atlas.cmd](<../../Preview Atlas.cmd>) with the fresh catalog.
+
+The [shared header across all four routes](../evidence/ui-conventions/README.md#shared-navigation-in-development)
+shows navigation geometry, zoom and forced colors before the grid change.
+
+See [signed 0.4.1 and unsigned 0.4.3](../evidence/ui-conventions/README.md)
 for navigation, Parchment clearance, Oppenheimer pins, [editor recovery](../evidence/ui-conventions/workflow.md)
 and [menus](../evidence/ui-conventions/menus.md).
 

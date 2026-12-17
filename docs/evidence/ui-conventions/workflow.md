@@ -63,9 +63,10 @@ not tested.
 
 Native pointer probes measured rest, hover and held activation on Add site,
 Close, Discard this edit, Add to changes and selected Categories in each theme.
-The candidate matched explicit roles, including a transparent selected view
-with persistent accent edge, underline only while held, and a 2 px keyboard
-focus outline. In Celestial, Add site moved from `#d7ba7e` to `#102735` at
+The 0.4.3 candidate showed a transparent selected view with a bottom edge,
+temporary text decoration on press and a 2 px keyboard focus outline.
+[Current navigation](README.md#shared-navigation-in-development) replaces
+that treatment with a leading marker and plain text throughout. In Celestial, Add site moved from `#d7ba7e` to `#102735` at
 rest. Add to changes kept `#d7ba7e`. Send to Vault and Save pages matched the
 primary role in Oppenheimer. The screenshots supplement those measurements.
 

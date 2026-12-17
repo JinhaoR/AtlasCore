@@ -1,29 +1,36 @@
 # Oppenheimer
 
-Preview the real Home in a temporary Firefox profile. From the repository root run
+On Windows, double-click [Preview Atlas.cmd](<../../Preview Atlas.cmd>) in
+the repository root to build the extension and open Oppenheimer Home in a
+temporary Firefox profile. Close the preview window to discard the session.
+See [setup](../../README.md#start-here-to-change-the-ui).
 
-```powershell
-npm.cmd --prefix extension run build
-.\extension\node_modules\.bin\web-ext.cmd run --source-dir .\extension\dist --start-url about:newtab
-```
+The development build and both previews centre Atlas over the search field.
+To adjust the [granular grid](layers/README.md) on Home with six sample pins, double-click
+[Preview Layers.cmd](<Preview Layers.cmd>) here. Press **H** for a clean view.
 
-Choose **Settings → Appearance → Oppenheimer**, then
-open **Home**. Home uses the [particle-field player](orbital-gallery/particle-field/README.md).
-Drag the orbital or focus it and use the arrow keys. Double-click or press Home
-to reset the view. Space pauses motion.
+Home uses the [particle-field player](orbital-gallery/particle-field/README.md).
+The view turns once per 96 seconds of playback. Dragging takes over until release.
+Focus the orbital to turn with the arrow keys or pause with Space. Double-click
+or press Home to reset the view. Reduced motion keeps the camera and particles
+still. The WebGL fallback uses the bundled image.
 
 Appearance saves particle count, hold and morph times, and three palette colours
 on this installation. [sequence.js](orbital-gallery/particle-field/sequence.js)
 holds the shared defaults and full palette. [home.js](home.js) attaches the
-player to Home. Its framing, grain size, exposure and bloom are set at the top
+player to Home. Its turn rate, framing, grain size, exposure and bloom are set at the top
 of that file. [appearance.js](appearance.js) supplies the initial Home inks and
 reads the user's saved colours.
 
 [home.css](home.css) sets the 41/59 desktop split, grid row height and responsive
-breakpoints. The shared Home pin buttons fill three columns and scroll vertically
+breakpoints. The shared Home pins fill three columns without divider lines and scroll vertically
 after two rows. At 760 CSS pixels the controls stack above the orbital. At 420
 pixels the pins use two columns and three rows. [theme.css](theme.css) owns
-the navy background, edge tracks and interface colours.
+the shared near-black base, warm control surfaces and interface colours.
+[plot.svg](assets/plot.svg) adds the amber corner light and dotted lattice
+on the other pages and popup and is the fallback on Home. Its 154 CSS px squares stay anchored
+to the bottom centre as the viewport changes. The [adjustable study](background-preview/README.md)
+lets you inspect the background on its own.
 
 To check the built Home in a temporary offline Firefox profile, run this from
 the repository root. The command captures desktop, short laptop, narrow and scrolled views

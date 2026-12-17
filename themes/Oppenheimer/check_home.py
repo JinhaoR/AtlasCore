@@ -46,13 +46,19 @@ def grid(c, count, columns):
     state = c.script("""
         const grid=document.querySelector('#pinned-primary'), pins=[...grid.children];
         const box=grid.getBoundingClientRect();
-        return {count:pins.length, cols:getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+        const title=document.querySelector('.home-intro h1').getBoundingClientRect();
+        const search=document.querySelector('#search-form .search-field').getBoundingClientRect();
+        return {titleOffset:(title.left+title.right-search.left-search.right)/2,
+          above:title.bottom < search.top, count:pins.length, cols:getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+          dividers:pins.some(p=>['::before','::after'].some(pseudo=>
+            !['none','normal'].includes(getComputedStyle(p,pseudo).content))),
           visible:pins.filter(p=>{const r=p.getBoundingClientRect();return r.top>=box.top-.5 && r.bottom<=box.bottom+.5}).length,
           height:grid.clientHeight, overflow:grid.scrollHeight>grid.clientHeight,
           width:innerWidth, heightOfPage:innerHeight, pageWide:document.documentElement.scrollWidth>innerWidth};
     """)
+    assert state['above'] and abs(state['titleOffset']) < 1, state
     assert (state['count'], state['cols'], state['visible']) == (count, columns, min(6, count)), state
-    assert state['overflow'] == (count > 6) and not state['pageWide'], state
+    assert state['overflow'] == (count > 6) and not state['pageWide'] and not state['dividers'], state
     return state
 
 
@@ -133,11 +139,19 @@ def check(addon, screenshot, still=None, fallback=False):
                     use.call(this,program);
                     if (gl.getUniformLocation(program,'zoom')) {
                       const time=gl.getUniformLocation(program,'time');
+                      const camera=gl.getUniformLocation(program,'camera');
                       window.orbitalTime=()=>gl.getUniform(program,time);
+                      window.orbitalYaw=()=>gl.getUniform(program,camera)[0];
                       delete gl.useProgram;
                     }
                 };
             """, canvas)
+            native.wait_for(lambda: c.script("""
+                const plate=document.querySelector('#plate[data-drawn]');
+                return plate?.checkVisibility() && plate.inert && plate.tabIndex<0 &&
+                  getComputedStyle(plate).pointerEvents==='none' && !document.querySelector('#tracks') &&
+                  !!window.orbitalYaw;
+            """), "inert Home grid and live camera")
             wide=grid(c, 6, 3)
             assert c.script("return document.scrollingElement.scrollHeight<=innerHeight+1;"), "desktop Home fits"
             assert c.script("""
@@ -169,13 +183,31 @@ def check(addon, screenshot, still=None, fallback=False):
                 c.call("WebDriver:PerformActions", actions=[{"id":"orbital-keys", "type":"key", "actions":[
                     {"type":"keyDown","value":k},{"type":"keyUp","value":k}]}])
 
+            def pose():
+                return c.script("return [window.orbitalTime(),window.orbitalYaw()]")
+
+            start, yaw = pose()
             assert frame() != frame(), "particles should move"
+            end, rotated = pose()
+            assert end > start and .06 < (rotated-yaw)/(end-start) < .07, "slow idle turn"
+            x,y = c.script("const r=document.querySelector(arguments[0]).getBoundingClientRect();"
+                           "return [Math.round(r.x+r.width/2),Math.round(r.y+r.height/2)];", canvas)
+            c.call("WebDriver:PerformActions", actions=[{"type":"pointer","id":"turn","actions":[
+                {"type":"pointerMove","x":x,"y":y},{"type":"pointerDown","button":0}]}])
+            try:
+                start, yaw = pose()
+                time.sleep(.25)
+                end, held = pose()
+                assert end > start and held == yaw, "drag owns the view while the simulation continues"
+            finally:
+                c.call("WebDriver:PerformActions", actions=[{"type":"pointer","id":"turn","actions":[
+                    {"type":"pointerUp","button":0}]}])
+            native.wait_for(lambda: pose()[1] > held, "idle turn resumes on release")
+
             c.script("document.querySelector(arguments[0]).focus();", canvas)
             key(" ")
             original = frame()
             assert original == frame(), "Space should hold the frame"
-            x,y = c.script("const r=document.querySelector(arguments[0]).getBoundingClientRect();"
-                           "return [Math.round(r.x+r.width/2),Math.round(r.y+r.height/2)];", canvas)
             c.call("WebDriver:PerformActions", actions=[{"type":"pointer","id":"turn","actions":[
                 {"type":"pointerMove","x":x,"y":y},{"type":"pointerDown","button":0},
                 {"type":"pointerMove","x":x+65,"y":y+38,"duration":250},{"type":"pointerUp","button":0}]}])
@@ -306,6 +338,7 @@ def check(addon, screenshot, still=None, fallback=False):
                 select_theme(c, name)
                 c.script("document.querySelector('#show-home').click();")
                 assert c.script("""return document.querySelector('#pin-compass').checkVisibility() &&
+                    [...document.querySelectorAll('.home-exposure')].every(el=>!el.checkVisibility()) &&
                     !document.querySelector('#orbital-center').checkVisibility() &&
                     getComputedStyle(document.querySelector('.compass-pin')).position==='absolute' &&
                     document.querySelectorAll('.compass-pin').length===6;""")

@@ -1,0 +1,128 @@
+{
+  "version": "0.4.4",
+  "addonId": "atlas-development@atlas.invalid",
+  "channel": "unlisted",
+  "unsignedSha256": "004305994a203d5e3a2ee7673b06de9ac69ede1c1a0b9c2bd53fd570e45894d3",
+  "sourceSha256": "84092a3305f5c191df70be18836913007a0d0cb906c3b3ad92f95299278cbfbb",
+  "node": "24.19.0",
+  "webExt": "10.7.0",
+  "receiptSha256": "ded6cd28793be9f3f3c8fbe3205e2afa782ded16997b859971b0674a958feb9b",
+  "submitted": false,
+  "runtimeFiles": 45,
+  "sourceFiles": 384,
+  "typeChecks": [
+    "Core",
+    "Firefox"
+  ],
+  "coreTestsPassed": 264,
+  "extensionTestsPassed": 727,
+  "lint": {
+    "errors": 0,
+    "notices": 0,
+    "warnings": 1
+  },
+  "warnings": [
+    "KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION"
+  ],
+  "sourceReproduction": "Rebuilt and validated the extracted reviewer source after offline npm ci in a new directory. Both ZIPs and release.json matched byte for byte.",
+  "firefox": "162.0.1",
+  "platform": "Windows, disposable profiles",
+  "unsignedZipChecks": [
+    "appearance-conventions",
+    "menu-conventions",
+    "conventions"
+  ],
+  "themes": [
+    "celestial",
+    "parchment",
+    "oppenheimer"
+  ],
+  "stagedChecks": [
+    "ui-audit",
+    "site-workflow",
+    "settings",
+    "theme",
+    "theme-prototypes",
+    "Oppenheimer Home with WebGL enabled and disabled"
+  ],
+  "confirmedBatchSize": 3,
+  "confirmedAccessWaitMs": 60003,
+  "upgradeMechanism": "signed baseline plus temporary candidate overlay; restart without overlay restores the original signed baseline, without uninstalling",
+  "upgrades": [
+    {
+      "signedBaseline": "0.2.8",
+      "xpiSha256": "0a5b008aedf1a6e17cdca05edf725337d305c6bdbc13d61ec49f8a5e5420d201",
+      "restarts": 3,
+      "checks": [
+        "upgrade",
+        "candidate-restart",
+        "rollback"
+      ]
+    },
+    {
+      "signedBaseline": "0.3.5",
+      "xpiSha256": "3a36d9995535f3ffd1b75a57f0d35944caa6c851042bf953930aa490dd2dd7a2",
+      "restarts": 3,
+      "checks": [
+        "upgrade",
+        "candidate-restart",
+        "rollback"
+      ]
+    },
+    {
+      "signedBaseline": "0.4.0",
+      "xpiSha256": "e7ef0b2f9be1eb4dc80e6658ff601a7a99023a28f56275cf3de609239ff60603",
+      "restarts": 3,
+      "checks": [
+        "upgrade",
+        "candidate-restart",
+        "rollback"
+      ]
+    },
+    {
+      "signedBaseline": "0.4.1",
+      "xpiSha256": "c3814f8e0fa3b99ca42bcb036f21cdef3980c9c75c017ce115bb28ff44fe1009",
+      "restarts": 3,
+      "checks": [
+        "upgrade",
+        "candidate-restart",
+        "rollback"
+      ]
+    },
+    {
+      "signedBaseline": "0.4.3",
+      "xpiSha256": "e3b778c9f4442da4a3efd75797f141f919e04bbbebf81a864f68fcccfd2eada4",
+      "restarts": 3,
+      "checks": [
+        "upgrade",
+        "candidate-restart",
+        "rollback"
+      ]
+    }
+  ],
+  "preservedAtEveryStep": [
+    "policySettingsPinsCategoriesDraftsPreserved",
+    "namedPagesPreserved",
+    "pendingProposalRequestGrantDeadlinesPreserved",
+    "categoryIconsPreserved",
+    "bookmarkConnectionPreserved",
+    "themePreferencePreserved"
+  ],
+  "unchangedPriorReleaseFiles": 527,
+  "browserSmoke": [
+    "curated initialization UI",
+    "managed denial",
+    "managed cache restart",
+    "journey",
+    "redirect",
+    "greylist",
+    "confirmation UI",
+    "focus retention",
+    "diagnostics UI",
+    "closed-tab selection",
+    "request withholding",
+    "background restart"
+  ],
+  "testHarness": "The original smoke check expected a retired tab selector and combined confirmation and navigation. The updated check uses a tab-specific route, confirms the grant, then separately opens the fixture origin.",
+  "limits": "Unsigned candidate. Permanent installation, signed upgrade and signed rollback for 0.4.4 remain untested. No deployment or everyday Firefox profile access."
+}

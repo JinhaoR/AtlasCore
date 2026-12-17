@@ -30,6 +30,10 @@
 
 .category-shortcut[aria-pressed="true"] { border-color: var(--accent); background: var(--surface); }
 
+@media (forced-colors: active) {
+  .category-shortcut[aria-pressed="true"]::after { content: '\2713'; }
+}
+
 .category-shortcut:hover:enabled { background: var(--hover); }
 .category-shortcut:active:enabled { background: var(--selected); }
 
