@@ -20,6 +20,9 @@ def select_theme(client, name):
         theme.dispatchEvent(new Event('change', {bubbles:true}));
     """, name)
     native.wait_for(lambda: client.script('return document.documentElement.dataset.theme') == name, name)
+    if name == 'oppenheimer':
+        client.script("""const details = document.querySelector('#animation-options');
+            if (details && !details.open) details.querySelector('summary').click();""")
 
 
 def seed_fixture_icons(c):

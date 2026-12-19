@@ -1,39 +1,40 @@
 import { setAttribute, setProperty, within } from '../../dom.js';
-export const settingsSections = ['timing-settings', 'appearance-settings', 'home-settings', 'vault-section', 'managed-section', 'recovery-section', 'diagnostics'];
+export const settingsSections = ['timing-settings', 'appearance-settings', 'advanced-settings'];
+const disclosures = ['journey-settings', 'home-settings', 'managed-section', 'recovery-section', 'diagnostics'];
 export function settingsSection(value) {
+    if (typeof value === 'string' && disclosures.includes(value))
+        return 'advanced-settings';
     return settingsSections.includes(value) ? value : 'timing-settings';
 }
-/** Only selects existing section nodes. No data loads, timers or saved preferences. */
+/** Keep all controls mounted. Old links to individual panels open the matching disclosure. */
 export function initializeSettingsNavigation(root, options) {
-    let selected = settingsSection(options.initial), active = false, shown = '';
     const element = within(root);
-    const panels = settingsSections.map(id => element(id));
     const buttons = [...root.querySelectorAll('[data-settings-panel]')];
-    function render(visible, override) {
-        const shownPanel = override ?? selected;
-        active = visible;
-        for (const panel of panels)
-            setProperty(panel, 'hidden', panel.id !== shownPanel);
+    let selected = settingsSection(options.initial);
+    function render(_visible) {
+        for (const id of settingsSections)
+            setProperty(element(id), 'hidden', id !== selected);
         for (const button of buttons)
-            setAttribute(button, 'aria-current', button.dataset.settingsPanel === shownPanel ? 'page' : 'false');
-        if (shown !== selected) {
-            shown = selected;
-            setProperty(panels.find(p => p.id === selected), 'open', true);
+            setAttribute(button, 'aria-current', button.dataset.settingsPanel === selected ? 'page' : null);
+    }
+    function restore(value) {
+        selected = settingsSection(value);
+        render(true);
+        if (typeof value === 'string' && disclosures.includes(value)) {
+            const detail = element(value);
+            setProperty(detail, 'open', true);
+            return detail.querySelector('summary');
         }
+        return element(selected).querySelector('h2');
     }
     function choose(value, remember = true) {
-        selected = settingsSection(value);
-        shown = '';
-        render(active);
+        const target = restore(value);
         if (remember)
             options.remember(selected);
-        panels.find(p => p.id === selected)?.querySelector('summary')?.focus();
+        target.focus();
     }
     for (const button of buttons)
         button.addEventListener('click', () => choose(button.dataset.settingsPanel));
-    // Existing recovery/diagnostic links can still reveal their original details node.
-    for (const panel of panels)
-        panel.addEventListener('toggle', () => { if (active && panel.open && panel.hidden)
-            choose(panel.id); });
-    return { render, choose, value: () => selected, restore(value) { selected = settingsSection(value); render(active); } };
+    restore(options.initial);
+    return { render, choose, value: () => selected, restore };
 }

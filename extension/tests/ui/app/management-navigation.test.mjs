@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sitesFixture, original, dom, Node } from '../../support/ui-fixture.mjs';
-import { initializeSettingsNavigation, settingsSection, settingsSections } from '../../../dist/lib/ui/pages/settings/settings-navigation.js';
 import { destinationChangeView, renderDestinationChange } from '../../../dist/lib/ui/components/destination-change/destination-change.js';
-import { hasSettingsChange, vaultWait } from '../../../dist/lib/ui/pages/vault/vault-presentation.js';
+import { decisions, vaultWait } from '../../../dist/lib/ui/pages/vault/vault-presentation.js';
 import { initializeSites } from '../../../dist/lib/ui/pages/sites/sites-page.js';
 
 test('All Sites opens through the ordinary Firefox gate and cannot bypass blocked or unavailable authority', async t => {
@@ -66,7 +65,7 @@ test('Home startup defers hidden directory rows while retaining draft ownership 
 });
 
 test('history review survives asynchronous workspace loading without changing its saved draft', async t => {
-  const f = await sitesFixture(t); f.edit(); f.el('site-name').value = 'History label'; await f.stage();
+  const f = await sitesFixture(t); await f.recover(original.id, { metadata:{...original, label:'History label'}, classification:'PRESERVE', pinned:false });
   const persisted = structuredClone((await f.raw.load()).value); f.clearHandlers();
   const restored = initializeSites(f.el('sites-section'), { ...f.settings, initialView: 'review', initialSelection: original.id });
   restored.render(true); assert.equal(restored.view(), 'review');
@@ -77,8 +76,8 @@ test('history review survives asynchronous workspace loading without changing it
 
 test('browse/detail/review navigation keeps dirty editor, staged changes, filters and authority', async t => {
   const f = await sitesFixture(t), before = structuredClone(f.controller.getView().snapshot);
-  f.edit(); f.el('site-name').value = 'Prepared label'; await f.stage();
-  f.el('add-site').click(); f.el('site-name').value = 'Unfinished'; f.el('site-name').fire('input'); await f.flush();
+  await f.recover(original.id, { metadata:{...original, label:'Prepared label'}, classification:'PRESERVE', pinned:false });
+  f.edit(); f.el('site-name').value = 'Unfinished'; f.el('site-name').fire('input'); await f.flush();
   f.el('sites-search').value = 'Original'; f.el('sites-list').scrollTop = 234;
   const saved = structuredClone((await f.raw.load()).value), writes = f.writes();
   f.el('sites-back').click(); f.sites.render(true); assert.equal(f.sites.view(), 'browse');
@@ -97,14 +96,14 @@ test('failed saves stay visible outside review and explicit retry retains values
   const f = await sitesFixture(t); f.edit(); await f.flush(); f.draftMode('FAILED');
   f.el('site-name').value = 'Retained'; f.el('site-name').fire('input'); await f.flush(); f.sites.render(true);
   f.el('sites-back').click(); f.sites.render(true);
-  assert.equal(f.el('draft-problem').hidden, false); assert.match(f.el('draft-problem-title').textContent, /could not be saved/);
+  assert.equal(f.el('draft-problem').hidden, false); assert.match(f.el('draft-problem-title').textContent, /couldn’t save/);
   assert.equal(f.el('retry-destination-draft').hidden, false);
   f.draftMode('OK'); f.el('retry-destination-draft').click(); await f.flush(); f.sites.render(true);
   assert.equal(f.el('draft-problem').hidden, true); assert.equal((await f.raw.load()).value.draft.editor.name, 'Retained');
 });
 
 test('acknowledged display completion returns focus from review to the selected destination', async t => {
-  const f = await sitesFixture(t); f.edit(); f.el('site-name').value = 'Renamed'; await f.stage();
+  const f = await sitesFixture(t); f.sites.restoreView('browse',original.id); await f.recover(original.id, { metadata:{...original, label:'Renamed'}, classification:'PRESERVE', pinned:false });
   f.el('review-destination-draft').click(); f.sites.render(true); f.sites.focusSelection();
   await f.submit();
   assert.equal(f.sites.session().value.receipt.phase, 'DONE');
@@ -112,25 +111,10 @@ test('acknowledged display completion returns focus from review to the selected 
   assert.equal(f.proposals(), 0);
 });
 
-test('Settings selection uses existing nodes, restores known sections and writes no preferences', t => {
-  const f = dom(t), buttons = settingsSections.map(id => { f.el(id).id = id; const b = new Node(); b.dataset.settingsPanel = id; return b; });
-  f.el('settings').querySelectorAll = () => buttons;
-  for (const id of settingsSections) f.el(id).querySelector = () => f.el(id + '-heading');
-  const selected = [], nav = initializeSettingsNavigation(f.el('settings'), { initial: 'recovery-section', remember: value => selected.push(value) });
-  nav.render(true); assert.equal(f.el('recovery-section').hidden, false);
-  assert.equal(f.el('timing-settings').hidden, true); buttons.find(b => b.dataset.settingsPanel === 'diagnostics').click();
-  assert.equal(nav.value(), 'diagnostics'); assert.deepEqual(selected, ['diagnostics']);
-  assert.equal(document.activeElement, f.el('diagnostics-heading'));
-  nav.restore('timing-settings'); nav.render(true); nav.render(true);
-  assert.equal(f.el('timing-settings').open, true); assert.equal(f.el('diagnostics').hidden, true);
-  assert.equal(f.writes(), 0); assert.equal(settingsSection('invalid'), 'timing-settings');
-  nav.choose('home-settings'); assert.equal(f.el('home-settings').hidden, false);
-});
-
 test('an unknown draft-save outcome does not claim either failure or acknowledgement', async t => {
   const f = await sitesFixture(t); f.edit(); await f.flush(); f.draftMode('UNCERTAIN');
   f.el('site-name').value = 'Unknown outcome'; f.el('site-name').fire('input'); await f.flush(); f.sites.render(true);
-  assert.match(f.el('draft-problem-title').textContent, /could not be verified/);
+  assert.match(f.el('draft-problem-title').textContent, /couldn’t verify/);
   assert.match(f.el('draft-problem-copy').textContent, /outcome is uncertain/);
   assert.equal(f.el('draft-problem-detail').textContent, 'UNCERTAIN');
   assert.equal(f.proposals(), 0);
@@ -172,30 +156,29 @@ test('long Vault waits use hours and minutes without changing readiness rules', 
   assert.equal(vaultWait(10, 11), '0s left');
 });
 
-test('pending navigation distinguishes changed settings from their frozen copy in a site proposal', async t => {
+test('legacy Vault rows distinguish changed settings from unchanged frozen values', async t => {
   const f = await sitesFixture(t), initial = f.controller.getView().snapshot;
-  assert.equal(hasSettingsChange(f.controller.getView()), false);
+  const rows = () => decisions(f.controller.getView().snapshot, 0, [], () => undefined);
+  assert.deepEqual(rows(), []);
   await f.settings.propose({ kind: 'PROPOSE_POLICY', candidatePolicy: { ...initial.policy, whitelist: [...initial.policy.whitelist, 'new.example'] } });
   const pending = f.controller.getView().snapshot.vaultState.pendingProposal;
   assert.ok(pending.candidateConfiguration, 'policy proposals freeze unchanged settings too');
-  assert.equal(hasSettingsChange(f.controller.getView()), false);
+  assert.deepEqual(rows()[0].terms, ['Allow new.example']);
   await f.settings.propose({ kind: 'CANCEL_POLICY', proposalId: pending.id });
   const candidateConfiguration = structuredClone(initial.configuration);
   candidateConfiguration.journeyLimits.maxHops += 1;
   await f.settings.propose({ kind: 'PROPOSE_SETTINGS', candidateConfiguration });
-  assert.equal(hasSettingsChange(f.controller.getView()), true);
+  assert.equal(rows()[0].terms.length, 1);
+  assert.match(rows()[0].terms[0], /Maximum steps.*→/);
 });
 
 test('only an acknowledged waiting receipt uses the compact Vault link', async t => {
   const f = await sitesFixture(t);
   f.el('add-site').click(); await f.flush();
   f.el('site-name').value = 'New site'; f.el('site-hostname').value = 'new.example';
-  f.el('site-category').value = 'Reading'; f.el('site-access').value = 'WHITELIST'; await f.stage();
+  f.el('site-category').value = 'Reading'; f.access('WHITELIST'); await f.stage();
   assert.equal(f.sites.view(), 'browse');
-  assert.equal(f.el('destination-draft-panel').dataset.pending, 'false');
-  await f.submit();
-  assert.equal(f.el('destination-draft-panel').dataset.pending, 'true');
+  assert.equal(f.el('review-destination-draft').hidden,true);
   assert.equal(f.el('sites-pending').hidden, false);
-  assert.equal(f.el('vault-destination-review').hidden, false);
-  assert.ok(f.sites.session().value.receipt, 'receipt remains durable');
+  assert.equal((await f.raw.load()).value.sites[0].proposalId,f.controller.getView().snapshot.vaultState.changes[0].id);
 });

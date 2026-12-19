@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { initializeSites } from '../../dist/lib/ui/pages/sites/sites-page.js';
 import { openDraftRepository } from '../../dist/lib/ui/destinations/draft-storage.js';
+import { draftBaseline, newDestinationDraft, stageDestination } from '../../dist/lib/ui/destinations/destination-draft.js';
 import { fixture } from './fixture.mjs';
 
 export const metadataKey = 'atlas-destinations-v1';
@@ -17,7 +18,7 @@ export class Node {
   getAttribute(key) { return this.attrs[key] ?? null; }
   closest() { return null; }
   addEventListener(type, listener) { (this.listeners[type] ??= []).push(listener); }
-  fire(type) { for (const listener of this.listeners[type] ?? []) listener({ preventDefault() {} }); }
+  fire(type) { for (const listener of this.listeners[type] ?? []) listener({ type, target: this, preventDefault() {} }); }
   click() { if (!this.disabled) this.fire('click'); }
   append(...nodes) { for (const node of nodes) { node.remove(); node.parentElement = this; this.children.push(node); } }
   remove() { if (this.parentElement) this.parentElement.children = this.parentElement.children.filter(n => n !== this); this.parentElement = null; }
@@ -78,8 +79,8 @@ export async function sitesFixture(t, options = {}) {
     attempted: () => true, canEdit: () => available && context.controller.getView().status === 'READY', pins: () => pins,
     pin: (id, pinned) => { if (failPin) return 'FAILED'; pins = [...pins.filter(pin => pin !== id), ...(pinned ? [id] : [])]; return 'SAVED'; },
     propose: async command => {
-      if (command.kind === 'PROPOSE_POLICY' || command.kind === 'REMOVE_WHITELIST') {
-        if (command.kind === 'PROPOSE_POLICY') ++proposals; else ++removals;
+      if (['PROPOSE_SITE', 'PROPOSE_POLICY', 'REMOVE_WHITELIST'].includes(command.kind)) {
+        if (command.kind !== 'REMOVE_WHITELIST') ++proposals; else ++removals;
         if (commandMode === 'FAIL') return { result: { type: 'BLOCKED', reason: 'WRITE_FAILED', status: 'READY' } };
         if (commandMode === 'UNKNOWN_BEFORE') return undefined;
         const result = await context.firefox.send(command);
@@ -91,14 +92,27 @@ export async function sitesFixture(t, options = {}) {
   const sites = initializeSites(d.el('sites-section'), settings); await sites.initialized; sites.render(true);
   const edit = (id = original.id) => { sites.render(true); d.el('sites-list').children.find(n => n.dataset.destinationId === id).children[1].click(); d.el('edit-site').fire('click'); };
   const flush = async (target = sites) => { for (let i = 0; i < 12; i++) { await target.refresh(); await target.idle(); await context.adapter.whenIdle(); await new Promise(resolve => setImmediate(resolve)); } };
+  const access = choice => {
+    const radios = { WHITELIST:'site-allow', BLACKLIST:'site-block', PRESERVE:'site-preserve' };
+    for (const [value,id] of Object.entries(radios)) d.el(id).checked = choice === value;
+    d.el(radios[choice]).fire('input');
+  };
+  // Only for compatibility tests that start with actual version-one local work.
+  const recover = async (id, after) => {
+    const current = sites.session().value.draft ?? newDestinationDraft('previous',
+      draftBaseline(settings.controller().snapshot, { destinations:sites.metadata() }, pins));
+    await sites.session().setDraft(stageDestination(current,id,after));
+    sites.render(true);
+  };
   const stage = async () => { d.el('site-form').fire('submit'); await flush(); sites.render(true); };
   const submit = async () => { if (d.el('review-destination-draft').getAttribute('aria-expanded') !== 'true') d.el('review-destination-draft').fire('click'); sites.render(true); d.el('submit-destination-draft').fire('click'); await flush(); sites.render(true); };
   const confirm = async () => {
-    const pending = context.controller.getView().snapshot.vaultState.pendingProposal;
+    const vault = context.controller.getView().snapshot.vaultState;
+    const pending = vault.pendingProposal ?? vault.changes[0];
     assert.ok(pending); context.clock.time = pending.readyAt;
     const result = await context.firefox.send({ kind: 'CONFIRM_POLICY', proposalId: pending.id });
     sites.render(true); await flush(); sites.render(true); return result;
   };
-  return { ...context, ...d, sites, settings, raw, feedback, edit, flush, stage, submit, confirm, proposals: () => proposals, removals: () => removals,
+  return { ...context, ...d, sites, settings, raw, feedback, edit, flush, access, recover, stage, submit, confirm, proposals: () => proposals, removals: () => removals,
     failPin: value => { failPin = value; }, available: value => { available = value; }, draftMode: value => { draftMode = value; }, commandMode: value => { commandMode = value; } };
 }

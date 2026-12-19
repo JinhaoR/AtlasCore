@@ -1,4 +1,4 @@
-"""Add/review/Vault usability in the existing isolated native Firefox harness."""
+"""Direct site submission, independent Vault and historical review usability in the existing isolated native Firefox harness."""
 import base64
 import json
 import time
@@ -141,6 +141,7 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
     c.call('WebDriver:Refresh')
     wait_for(lambda: c.script('return document.getElementById("policy")?.textContent.includes(arguments[0]) && !document.getElementById("add-site").disabled;',
                              'Policy revision: '+str(before['policyRevision'])), 'UI sees fixture policy', 25)
+    independent = c.script("return !!document.querySelector('#confirm-sites') && !!document.querySelector('#site-allow');")
     click('show-settings')
     c.script('document.querySelector("[data-settings-panel=appearance-settings]").click();')
     fields({'atlas-theme': 'parchment'})
@@ -226,18 +227,34 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
     shot('add-parchment')
     fields({'site-name': 'Quiet reading', 'site-hostname': 'quiet.example', 'site-category': 'Reading'})
     c.script('document.getElementById("site-form").requestSubmit();')
-    wait('return !document.getElementById("sites-editor").open && !document.getElementById("review-destination-draft").disabled && document.getElementById("sites-section").dataset.view!=="detail";', 'acknowledged draft')
+    if independent:
+        wait('''return !document.querySelector('#sites-editor').open &&
+          document.querySelector('#sites-feedback').checkVisibility() &&
+          document.querySelector('#sites-feedback').textContent.includes('Quiet reading added to Vault') &&
+          document.querySelector('#sites-review-pending').checkVisibility();''', 'acknowledged direct addition')
+        initial_change, = state()['snapshot']['vaultState']['changes']
+    else:
+        wait('return !document.getElementById("sites-editor").open && !document.getElementById("review-destination-draft").disabled && document.getElementById("sites-section").dataset.view!=="detail";', 'acknowledged draft')
     after_stage = c.script('return document.getElementById("sites-section").dataset.view;')
     if directory_actions:
         assert after_stage == 'browse'
         assert c.script("return document.activeElement.id === 'add-site' && scroller.scrollTop === arguments[0];", directory_position)
-        def batch_count(count):
+        def pending_count(count):
+            if independent:
+                wait('''return !document.querySelector('#sites-editor').open &&
+                  !document.querySelector('#review-destination-draft').checkVisibility() &&
+                  document.querySelector('#sites-review-pending').checkVisibility() &&
+                  document.querySelector('#add-site:enabled') && location.hash==='#sites';''', 'directory after submission')
+                changes = state()['snapshot']['vaultState']['changes']
+                assert len(changes) == count and changes[0] == initial_change
+                assert state()['snapshot']['policy'] == before['policy']
+                return
             wait("return !document.getElementById('sites-editor').open && document.getElementById('sites-section').dataset.view==='browse' && document.getElementById('review-destination-draft').checkVisibility() && document.getElementById('review-destination-draft').textContent === '"+str(count)+(' change' if count == 1 else ' changes')+" to review';", 'batch count')
-        batch_count(1)
+        pending_count(1)
         click('add-site')
         fields({'site-hostname': 'workshop.example'})
         c.script('document.getElementById("site-form").requestSubmit();')
-        batch_count(2)
+        pending_count(2)
         assert not state()['snapshot']['vaultState']['pendingProposal']
 
         # One native popover, including keyboard focus restoration and informational details.
@@ -294,25 +311,26 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
         fields({'sites-search':'root.localhost'})
         wait("return document.querySelector('#sites-search-results .directory-result')?.checkVisibility();",'search result')
         open_local('#sites-search-results .directory-result')
-        batch_count(2)
+        pending_count(2)
         assert c.script("return document.getElementById('sites-search').value==='root.localhost';")
         fields({'sites-search':''})
         click('add-site')
         fields({'site-hostname':'archive.example'})
         click('keep-site-edit')
         wait("return document.getElementById('resume-destination-editor').checkVisibility();",'resume beside two changes')
-        batch_count(2)
+        pending_count(2)
         c.call('WebDriver:Refresh')
         wait("return document.getElementById('resume-destination-editor').checkVisibility();",'saved unfinished edit and staged batch after reload')
-        batch_count(2)
-        shot('directory-resume-and-review')
-        click('review-destination-draft')
-        wait("return document.getElementById('resume-reviewed-edit').checkVisibility() && document.getElementById('submit-destination-draft').disabled;",'unfinished work cannot be implicitly submitted')
-        click('continue-destination-editing')
+        pending_count(2)
+        shot('directory-resume-and-pending')
+        if not independent:
+            click('review-destination-draft')
+            wait("return document.getElementById('resume-reviewed-edit').checkVisibility() && document.getElementById('submit-destination-draft').disabled;",'unfinished work cannot be implicitly submitted')
+            click('continue-destination-editing')
         click('resume-destination-editor')
         wait("return document.getElementById('sites-editor').open && document.getElementById('site-hostname').value==='archive.example';",'resume exact unfinished site')
         c.script('document.getElementById("site-form").requestSubmit();')
-        batch_count(3)
+        pending_count(3)
         click('sites-show-all')
         wait("""return document.querySelector('.site-row[title="root.localhost"]')?.checkVisibility();""", 'browse after staging three sites')
         open_local('.site-row[title="root.localhost"]')
@@ -321,11 +339,14 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
         fields({'site-hostname':'unfinished.example'})
         click('keep-site-edit')
         wait("return document.getElementById('resume-destination-editor').checkVisibility();", 'unfinished edit beside three staged sites')
-        batch_count(3)
+        pending_count(3)
         click('resume-destination-editor')
         wait("return document.getElementById('site-hostname').value==='unfinished.example' && !document.getElementById('cancel-site-draft').disabled;", 'resume fourth site separately')
         click('cancel-site-draft')
-        batch_count(3)
+        pending_count(3)
+        if independent:
+            return confirm_independent_sites(c, state, before, wait_for, wait, click, fields, shot)
+        # Historical runtimes used one preliminary batch review.
         click('review-destination-draft')
         wait("return document.getElementById('draft-review-workspace').checkVisibility();",'batch Review')
         assert set(c.script("return [...document.querySelectorAll('#destination-draft-items > li')].map(e=>e.dataset.destinationId);"))=={'host:quiet.example','host:workshop.example','host:archive.example'}
@@ -436,4 +457,100 @@ def run_site_workflow(c, ui_handle, wait_for, artifacts, baseline=False):
     return {'suite':'site-workflow','baseline':baseline,'afterStage':after_stage,'sitesInConfirmedBatch':3 if directory_actions else 1,'vaultLocation':location,
             'idle':measured,'waitedForRealDeadline':True,'explicitConfirmation':True,
             'candidateChecks':[] if baseline else ['narrow viewport','history back/forward','reload','both themes','cancellation','Settings context'],
+            'normalProfileAccessed':False}
+
+
+
+def confirm_independent_sites(c, state, before, wait_for, wait, click, fields, shot):
+    """Continue after three acknowledged submissions and an abandoned fourth edit."""
+    expected = {'quiet.example', 'workshop.example', 'archive.example'}
+    submitted = state()['snapshot']['vaultState']['changes']
+    assert len(submitted) == 3 and all(item['kind'] == 'SITE' for item in submitted)
+    assert {host for item in submitted for host in item['after']['whitelist']} == expected
+    assert len({item['id'] for item in submitted}) == 3
+    assert all(item['readyAt'] == item['createdAt'] + before['configuration']['vaultTiming']['waitMs']
+               for item in submitted)
+    click('sites-review-pending')
+    wait("""return location.hash==='#vault' && document.querySelector('#show-vault[aria-current=page]') &&
+         document.querySelectorAll('.vault-row').length===3;""", 'first-class Vault')
+    assert all(host in c.script("return document.querySelector('#vault-section').innerText;") for host in expected)
+    shot('vault-parchment')
+    # Resizes, history and reload cannot alter the submitted set or its deadlines.
+    c.call('WebDriver:SetWindowRect', width=720, height=1000)
+    c.call('Marionette:SetContext', value='chrome')
+    c.script('gBrowser.selectedBrowser.fullZoom=2;')
+    c.call('Marionette:SetContext', value='content')
+    wait('return innerWidth < 500;', 'narrow viewport')
+    assert c.script('return document.documentElement.scrollWidth<=innerWidth+1;')
+    shot('vault-narrow-parchment')
+    c.call('Marionette:SetContext', value='chrome')
+    c.script('gBrowser.selectedBrowser.fullZoom=1;')
+    c.call('Marionette:SetContext', value='content')
+    c.call('WebDriver:SetWindowRect', width=1440, height=1000)
+    c.script('history.back();')
+    wait("return location.hash==='#sites' && document.querySelector('#sites-review-pending').checkVisibility();", 'back to Sites')
+    c.script('history.forward();')
+    wait("return location.hash==='#vault' && document.body.dataset.page==='vault';", 'forward to Vault')
+    c.call('WebDriver:Refresh')
+    wait("return document.body.dataset.page==='vault' && document.querySelectorAll('.vault-row').length===3;", 'reload Vault')
+    assert state()['snapshot']['vaultState']['changes'] == submitted
+    wait("""return document.querySelector('#confirm-sites:enabled')?.textContent==='Confirm all (3)' &&
+         document.querySelectorAll('#ready-list .vault-row').length===3;""", 'three ready site changes', 45)
+    # Measure away from the deliberate transition from Waiting to Ready.
+    measured = c.script("""const done=arguments[0], selector='#ready-list .vault-row [data-action=confirm]';
+      const nodes=Array.from(document.querySelectorAll(selector)),start=performance.now();
+      const before=nodes.map(n=>n.getBoundingClientRect());let frames=0,maxMovement=0;
+      function frame(){frames++;nodes.forEach((n,i)=>{const r=n.getBoundingClientRect();
+        maxMovement=Math.max(maxMovement,Math.abs(r.x-before[i].x),Math.abs(r.y-before[i].y));});
+        if(performance.now()-start<2200)requestAnimationFrame(frame);
+        else done({frames,maxMovement,retained:nodes.every((n,i)=>n===document.querySelectorAll(selector)[i])});}
+      requestAnimationFrame(frame);""", asynchronous=True)
+    assert measured['retained'] and measured['maxMovement'] <= 1, measured
+    assert state()['snapshot']['policy'] == before['policy'], 'time alone grants nothing'
+    click('confirm-sites')
+    wait("return document.querySelector('#vault-empty').checkVisibility();", 'confirmed all ready sites')
+    after = state()['snapshot']
+    assert set(after['policy']['whitelist']) - set(before['policy']['whitelist']) == expected
+    assert after['policyRevision'] == before['policyRevision'] + 1
+    wait("""return JSON.parse(localStorage.getItem('atlas-destinations-v1'))?.destinations
+        .some(entry=>entry.label==='Quiet reading' && entry.category==='Reading');""", 'confirmed site details')
+    click('show-settings')
+    c.script('document.querySelector("[data-settings-panel=appearance-settings]").click();')
+    fields({'atlas-theme':'celestial'})
+    c.script('document.querySelector("#atlas-theme").dispatchEvent(new Event("change",{bubbles:true}));')
+    shot('settings-celestial')
+    click('show-sites')
+    wait("return !!document.querySelector('#add-site:enabled');", 'next site available')
+    click('add-site')
+    wait("return document.activeElement.id==='site-hostname';", 'website focused')
+    fields({'site-hostname':'https://second.example:8443/books?q=test#chapter'})
+    assert c.script("""const n=document.querySelector('#site-hostname'), note=document.querySelector('#site-address-note');
+      return n.value==='second.example' && !document.querySelector('#site-name').value &&
+        note.checkVisibility() && note.textContent.includes(n.value) &&
+        note.getBoundingClientRect().top>=n.getBoundingClientRect().bottom;""")
+    shot('add-celestial')
+    click('propose-site')
+    wait("return !document.querySelector('#sites-editor').open && document.querySelector('#sites-review-pending').checkVisibility();", 'direct addition')
+    click('sites-review-pending')
+    wait("return document.querySelector('#waiting-list [data-action=cancel]')?.checkVisibility();", 'cancel waiting site')
+    shot('vault-celestial')
+    c.script("document.querySelector('#waiting-list [data-action=cancel]').click();")
+    wait_for(lambda: not state()['snapshot']['vaultState']['changes'], 'cancel without permission')
+    assert state()['snapshot']['policy'] == after['policy']
+    click('show-settings')
+    c.script('document.querySelector("[data-settings-panel=timing-settings]").click();')
+    fields({'access-wait':'23'})
+    wait("return document.querySelector('#propose-settings:enabled')?.checkVisibility();", 'timing edit')
+    click('propose-settings')
+    wait("return document.querySelector('#settings-vault').checkVisibility();", 'timing acknowledged in Settings')
+    click('settings-vault')
+    wait("""return document.body.dataset.page==='vault' && document.querySelectorAll('#vault-section').length===1
+      && document.querySelector('#waiting-list [data-action=cancel]')?.checkVisibility();""", 'one shared Vault')
+    c.script("document.querySelector('#waiting-list [data-action=cancel]').click();")
+    wait_for(lambda: not state()['snapshot']['vaultState']['changes'], 'cancel timing change')
+    assert state()['snapshot']['configuration'] == before['configuration']
+    return {'suite':'site-workflow', 'baseline':False, 'sitesInConfirmedBatch':3, 'vaultLocation':'vault',
+            'idle':measured, 'waitedForRealDeadline':True, 'explicitConfirmation':True,
+            'candidateChecks':['narrow viewport','history back/forward','reload','two themes',
+                               'site and settings cancellation','direct independent additions'],
             'normalProfileAccessed':False}

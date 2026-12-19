@@ -13,7 +13,6 @@ export async function initializeAccessExample(root) {
   const el = within(root.parentElement);
   const busy = el('access-busy'), failure = el('access-failure'), recover = el('access-recover');
   const tick = el('access-tick'), advance = el('access-advance');
-  const context = { tabId: 7, contextId: 'preview_tab_7' };
   const store = await openRepository(new IDBFactory(), () => crypto.randomUUID());
   await store.initialize({ whitelist: ['atlas.example'], blacklist: [] });
   let now = Date.UTC(2026, 11, 12, 12);
@@ -42,20 +41,16 @@ export async function initializeAccessExample(root) {
   now += configuration.accessTiming.waitMs;
   await seed({ kind: 'START_ACCESS', target: { hostname: 'observatory.example' },
     scopeHostnames: ['observatory.example', 'www.observatory.example'] });
-  await seed({ kind: 'START_JOURNEY', root: { hostname: 'atlas.example' }, contextId: context.contextId });
 
   const access = initializeHomeGreylist(root, { send, label: serviceLabel });
-  const currentJourney = () => core.getView().snapshot?.journeyState.journeys.find(j => j.contextId === context.contextId);
   let inFlight = false, nextDeadline;
   function render() {
     const controller = core.getView(), overview = accessOverview(controller, now);
-    const journey = currentJourney();
     const disabled = inFlight || busy.checked;
-    access.render({ controller, ...overview, contexts: [{ ...context, journey }] }, now, disabled, '');
+    access.render({ controller, ...overview, contexts: [] }, now, disabled, '');
     nextDeadline = Math.min(...[
       ...(overview.pendingAccess ?? []).flatMap(p => [p.readyAt, p.confirmBy]),
       ...(overview.temporaryAccess ?? []).map(g => g.expiresAt),
-      journey?.phase !== 'ENDED' && journey?.expiresAt,
     ].filter(deadline => deadline > now));
     recover.hidden = controller.status === 'READY';
     recover.disabled = disabled;
@@ -72,8 +67,6 @@ export async function initializeAccessExample(root) {
     inFlight = true;
     render();
     try {
-      if (command.kind === 'CANCEL_JOURNEY')
-        command = { kind: command.kind, contextId: context.contextId, journeyId: currentJourney().id };
       now = time;
       const response = command.kind === 'RECOVER' ? { view: { controller: await core.open() } }
         : { result: await core.handle(command) };

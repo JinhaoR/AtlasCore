@@ -6,7 +6,7 @@ import { RefreshLoop } from '../../../dist/lib/ui/app/refresh-loop.js';
 import { HomeLayoutSession } from '../../../dist/lib/ui/presentation/home-layout-session.js';
 import { openHomeLayoutRepository } from '../../../dist/lib/ui/presentation/home-layout-storage.js';
 import { homeCategories } from '../../../dist/lib/ui/presentation/home-layout.js';
-import { matchingReview, needsPolicyReview } from '../../../dist/lib/ui/pages/vault/vault-presentation.js';
+import { decisions, readyCount, deadlineLabel } from '../../../dist/lib/ui/pages/vault/vault-presentation.js';
 import { hasCommittedCollection, collectionPresentation } from '../../../dist/lib/ui/app/data-view.js';
 import { fixture, deferred } from '../../support/fixture.mjs';
 import { sitesFixture, metadataKey, original } from '../../support/ui-fixture.mjs';
@@ -128,23 +128,30 @@ test('other-page layout changes produce one acknowledged update without a loadin
   for (let i = 0; i < 20; i++) await f.session.refresh(categories); assert.equal(f.events.length, 1);
 });
 
-test('frozen Vault review is reused until a Core deadline/revision changes; time never commits', async t => {
-  const f = await fixture(t); const proposal = await f.controller.handle({ kind: 'PROPOSE_POLICY', candidatePolicy: { whitelist: ['root.example', 'next.example'], blacklist: [] } });
-  const read = await f.controller.handle({ kind: 'REVIEW_POLICY', proposalId: proposal.referenceId });
-  const review = read.review, controller = f.controller.getView(), before = structuredClone(controller.snapshot);
-  assert.equal(matchingReview(controller, review), review);
-  for (let now = review.createdAt; now < review.readyAt; now++) assert.equal(needsPolicyReview(controller, review, now), false);
-  assert.equal(needsPolicyReview(controller, review, review.readyAt), true);
-  assert.equal(matchingReview({ ...controller, status: 'COMMITTING' }, review), review);
-  assert.equal(needsPolicyReview({ ...controller, status: 'COMMITTING' }, review, review.readyAt), false);
-  assert.equal(matchingReview({ ...controller, status: 'UNAVAILABLE' }, review), null);
-  assert.equal(matchingReview({ ...controller, snapshot: { ...before, policyRevision: before.policyRevision + 1 } }, review), null);
-  assert.equal(matchingReview(controller, { ...review, candidatePolicy: { whitelist: [], blacklist: [] } }), null);
+test('Vault projects only acknowledged terms and active deadlines without mutating state or reusing stale review', async t => {
+  const f = await fixture(t);
+  const added = await f.controller.handle({ kind: 'PROPOSE_POLICY', candidatePolicy: { whitelist: ['root.example', 'next.example'], blacklist: [] } });
+  const result = await f.controller.handle({ kind: 'REVIEW_POLICY', proposalId: added.referenceId });
+  const { createdAt, readyAt, confirmBy } = result.review;
+  const controller = f.controller.getView(), before = structuredClone(controller.snapshot);
+  const rows = (state, now) => decisions(state, now, [], () => undefined);
+  for (let now = createdAt; now < readyAt; now++) assert.equal(readyCount(before, now, []), 0);
+  assert.equal(rows(before, readyAt - 1)[0].phase, 'waiting');
+  assert.equal(deadlineLabel(readyAt, readyAt - 1), '0:01');
+  assert.equal(readyCount(before, readyAt, []), 1);
+  assert.equal(rows(before, readyAt)[0].phase, 'ready');
+  assert.deepEqual(rows(before, readyAt)[0].terms, ['Allow next.example', 'Unblock blocked.example']);
+  assert.equal(readyCount(before, confirmBy - 1, []), 1);
+  assert.equal(readyCount(before, confirmBy, []), 0);
+  assert.deepEqual(rows(before, confirmBy), []);
+  for (const field of ['policyRevision', 'configurationRevision']) {
+    const changed = { ...before, [field]: before[field] + 1 };
+    assert.equal(rows(changed, readyAt)[0].phase, 'conflict');
+    assert.equal(readyCount(changed, readyAt, []), 0);
+  }
+  assert.ok(hasCommittedCollection({ ...controller, status: 'COMMITTING' }));
+  assert.ok(!hasCommittedCollection({ ...controller, status: 'UNAVAILABLE' }));
   assert.deepEqual(f.controller.getView().snapshot, before);
-  f.clock.time = review.readyAt; const ready = (await f.controller.handle({ kind: 'REVIEW_POLICY', proposalId: review.proposalId })).review;
-  assert.equal(needsPolicyReview(f.controller.getView(), ready, ready.confirmBy - 1), false);
-  assert.equal(needsPolicyReview(f.controller.getView(), ready, ready.confirmBy), true);
-  assert.deepEqual(f.controller.getView().snapshot.policy, before.policy);
 });
 
 test('rendering Sites sixty times performs no draft storage reads or DOM reconstruction', async t => {
@@ -170,19 +177,19 @@ test('identical metadata storage notifications do not invalidate Sites presentat
 test('transient collection display cannot submit policy without fresh READY verification', async t => {
   const f = await sitesFixture(t); f.el('add-site').fire('click'); await f.flush();
   f.el('site-name').value = 'Protected addition'; f.el('site-hostname').value = 'new.example'; f.el('site-category').value = 'Research';
-  f.el('site-access').value = 'WHITELIST'; await f.stage(); f.sites.render(true);
-  f.el('review-destination-draft').click(); f.sites.render(true);
+  f.access('WHITELIST'); f.sites.render(true);
   const controller = f.settings.controller, before = structuredClone(f.controller.getView().snapshot);
   f.settings.controller = () => ({ ...controller(), status: 'LOADING' }); f.sites.render(true);
-  assert.equal(f.el('submit-destination-draft').disabled, false, 'UI can queue the explicit intent against acknowledged terms');
-  f.el('submit-destination-draft').fire('click'); await f.flush();
+  assert.equal(f.el('propose-site').disabled, false, 'UI can queue the explicit intent against acknowledged terms');
+  f.el('site-form').fire('submit'); await f.flush();
   assert.equal(f.proposals(), 0); assert.deepEqual(f.controller.getView().snapshot, before);
   assert.match(f.feedback.at(-1).message, /check your saved sites/);
 });
 
 test('delayed reconciliation cannot adopt a preview of a draft that changed during verification', async t => {
-  const f = await sitesFixture(t); f.el('add-site').fire('click'); await f.flush();
-  f.el('site-hostname').value = 'first.example'; f.el('site-name').value = 'First'; await f.stage();
+  const f = await sitesFixture(t);
+  await f.recover('host:first.example', { metadata:{ id:'host:first.example', primaryHostname:'first.example', hostnames:['first.example'], label:'First', category:'Research' },
+    classification:'WHITELIST', pinned:false });
   const held = deferred(), began = deferred();
   f.settings.verify = async () => { began.resolve(); await held.promise; return f.controller.getView(); };
   f.el('reconcile-destination-draft').fire('click'); await began.promise;
@@ -194,13 +201,13 @@ test('delayed reconciliation cannot adopt a preview of a draft that changed duri
 
 test('explicit display retry waits for fresh authority during housekeeping and concurrent clicks coalesce', async t => {
   const f = await sitesFixture(t); f.edit(); f.el('site-name').value = 'Retained display change';
-  f.el('site-access').value = 'WHITELIST'; f.el('site-extra').value = 'alias.example'; await f.stage(); await f.submit();
-  f.mode('FAIL'); await f.confirm(); assert.equal(f.sites.session().value.receipt.phase, 'APPLYING');
+  f.access('WHITELIST'); f.el('site-extra').value = 'alias.example'; await f.stage();
+  f.mode('FAIL'); await f.confirm(); assert.equal(f.sites.session().value.sites[0].phase, 'APPLYING');
   f.mode('OK'); const controller = f.settings.controller, held = deferred(); let checks = 0;
   f.settings.controller = () => ({ ...controller(), status: 'LOADING' });
   f.settings.verify = async () => { checks++; await held.promise; return controller(); };
-  f.sites.render(true); f.el('retry-site-save').fire('click'); f.el('retry-site-save').fire('click'); await turn();
-  assert.equal(checks, 1); assert.equal(f.sites.session().value.receipt.phase, 'APPLYING'); held.resolve(); await f.flush();
-  assert.equal(f.sites.session().value.receipt.phase, 'DONE'); assert.equal(f.proposals(), 1);
+  f.sites.render(true); f.el('retry-site-details').fire('click'); f.el('retry-site-details').fire('click'); await turn();
+  assert.equal(checks, 1); assert.equal(f.sites.session().value.sites[0].phase, 'APPLYING'); held.resolve(); await f.flush();
+  assert.equal(f.sites.session().value.sites.length, 0); assert.equal(f.proposals(), 1);
   assert.equal(JSON.parse(f.saved.get(metadataKey)).destinations[0].label, 'Retained display change');
 });

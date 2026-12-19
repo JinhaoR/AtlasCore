@@ -5,6 +5,7 @@ import { isWhitelistRemoval, type AtlasSnapshot } from '@atlas/core';
 import { within, reconcileChildren, setAttribute, setProperty } from '../../dom.js';
 import { assessDraft, destinationChangeSummary, reconcileDraft, unstageDestination, validateDraftCandidate } from '../../destinations/destination-draft.js';
 import { renderDestinationChange } from '../../components/destination-change/destination-change.js';
+import { pendingLegacy } from '../../destinations/destination-metadata.js';
 import { receiptOutcome } from '../../destinations/destination-workspace.js';
 import type { FeedbackTone } from '../../components/feedback.js';
 import { uiText } from '../../ui-text.js';
@@ -44,7 +45,7 @@ export function createSiteReview(root: HTMLElement, problemRoot: HTMLElement, op
     if (element('destination-draft-panel').dataset.workspace !== workspace) setProperty(element('destination-draft-panel').dataset, 'workspace', workspace);
     // No draft means no candidate to assess. Do not reconstruct every committed
     // destination on every Home/Settings tick just to discard that baseline.
-    const current = draft ? state ? baseline(state) : draft.baseline : undefined;
+    const current = draft?.changes.length ? state ? baseline(state) : draft.baseline : undefined;
     const assessment = draft && current ? state ? validateDraftCandidate(draft, current, state) : assessDraft(draft, current) : null;
     let status = !session?.loaded ? session?.loadReason === 'INVALID' ? 'Atlas couldn’t read your saved edits. Your existing sites are safe.'
       : loadFailure ? 'Your saved edits are unavailable. Retry loading them.' : 'Loading your edits…'
@@ -72,9 +73,9 @@ export function createSiteReview(root: HTMLElement, problemRoot: HTMLElement, op
           const content = document.createElement('div'), actions = document.createElement('div'); actions.className = 'actions';
           const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'size-small'; edit.dataset.draftAction = 'EDIT';
           edit.addEventListener('click', () => begin(change.id));
-          const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Remove from draft'; remove.className = 'text-button destructive size-small'; remove.dataset.draftAction = 'REMOVE';
+          const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Discard this edit'; remove.className = 'text-button destructive size-small'; remove.dataset.draftAction = 'REMOVE';
           remove.addEventListener('click', () => void discardChanges(remove, change.id));
-          const removeRule = document.createElement('button'); removeRule.type = 'button'; removeRule.textContent = 'Stage removal'; removeRule.className = 'text-button destructive size-small'; removeRule.dataset.draftAction = 'REMOVE_RULE';
+          const removeRule = document.createElement('button'); removeRule.type = 'button'; removeRule.textContent = 'Remove site'; removeRule.className = 'text-button destructive size-small'; removeRule.dataset.draftAction = 'REMOVE_RULE';
           removeRule.addEventListener('click', () => void stageRemoval(change.id));
           actions.append(edit, remove, removeRule); node.append(content, actions);
           row = { node, content, edit, removeRule, key: '' }; draftRows.set(change.id, row);
@@ -117,16 +118,16 @@ export function createSiteReview(root: HTMLElement, problemRoot: HTMLElement, op
     setProperty(element('destination-draft-items'), 'hidden', !reviewOpen && !conflicts.length);
     const removal = !!state && !!assessment?.candidatePolicy && isWhitelistRemoval(state.policy, assessment.candidatePolicy);
     setProperty(element<HTMLButtonElement>('submit-destination-draft'), 'disabled', locked || !!session?.unsaved || !!session?.failure || !reviewOpen || !assessment?.candidatePolicy
-      || !!assessment.stale.length || !!draft?.editor || !draft?.changes.length || assessment.policyChanged && !removal && state?.vaultState.pendingProposal != null || preferences.pending !== null);
+      || !!assessment.stale.length || !!draft?.editor || !draft?.changes.length || assessment.policyChanged && !removal && pendingLegacy(state) != null || preferences.pending !== null);
     setAttribute(element('submit-destination-draft'), 'aria-busy', String(submitting));
-    text('submit-destination-draft', submitting ? 'Saving…' : removal ? 'Apply removal' : assessment?.policyChanged ? 'Send to Vault' : 'Save details');
+    text('submit-destination-draft', submitting ? 'Saving…' : removal ? 'Apply removal' : assessment?.policyChanged ? 'Submit recovered changes' : 'Save details');
     text('draft-submit-help', activeReceipt() ? 'Review the waiting change in Vault before editing.'
-      : state?.vaultState.pendingProposal && !removal ? 'Finish or cancel the change already in Vault first.'
+      : pendingLegacy(state) && !removal ? 'Finish or cancel the change already in Vault first.'
       : session?.unsaved || session?.failure ? 'Retry saving your edits before continuing.'
       : !state ? 'Your saved rules are unavailable. Open Troubleshooting to recover them.'
       : draft?.editor ? 'Finish or discard your unfinished edit first.' : !reviewOpen && draft?.changes.length ? 'Review your changes before applying them.'
         : assessment?.stale.length ? 'Review the newer saved changes first.' : conflicts.length ? 'Resolve the conflicting changes above first.'
-          : removal ? 'You can apply this removal now.' + (state?.vaultState.pendingProposal ? ' The change waiting in Vault will need a new review.' : '')
+          : removal ? 'You can apply this removal now.' + (pendingLegacy(state) ? ' The change waiting in Vault will need a new review.' : '')
           : assessment?.policyChanged ? `Wait ${vaultWait(state!.configuration.vaultTiming.waitMs, 0).replace(' left', '')} in Vault, then confirm here.` : 'Names, categories and pins save without waiting.');
     setProperty(element<HTMLButtonElement>('discard-destination-draft'), 'disabled', submitting || discarding || !draft || !!activeReceipt() || !!session?.conflict);
     setProperty(element('destination-receipt'), 'hidden', !receipt || ['DONE', 'KEPT'].includes(receipt.phase));
@@ -151,7 +152,7 @@ export function createSiteReview(root: HTMLElement, problemRoot: HTMLElement, op
           : outcome === 'WAITING' ? 'Waiting for confirmation in Vault.' : 'Check the saved change before trying again.');
     setProperty(element('check-draft-submission'), 'hidden', !receipt || ['DONE', 'KEPT', 'RESOLVED'].includes(receipt.phase));
     setProperty(element('retry-site-save'), 'hidden', !legacyFailed && !(receipt?.phase === 'APPLYING' || displayFailed));
-    const uncorrelated = receipt?.phase === 'PREPARED' && outcome === 'UNKNOWN' && state && !state.vaultState.pendingProposal
+    const uncorrelated = receipt?.phase === 'PREPARED' && outcome === 'UNKNOWN' && state && !pendingLegacy(state)
       && state.vaultState.nextProposalId > receipt.expectedProposalId;
     setProperty(element('restore-submitted-draft'), 'hidden', receipt?.phase !== 'RESOLVED'); setProperty(element('keep-current-display'), 'hidden', receipt?.phase !== 'APPLYING' && !uncorrelated);
     text('keep-current-display', uncorrelated ? 'Discard these local edits' : 'Keep saved site details');

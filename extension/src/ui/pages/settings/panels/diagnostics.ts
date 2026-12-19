@@ -20,11 +20,14 @@ export function initializeDiagnosticsPanel(root: HTMLElement, options: { visible
   const runtimeDiagnostic = document.createElement('p');
   runtimeDiagnostic.id = 'runtime-diagnostic'; runtimeDiagnostic.className = 'note';
   element('diagnostics').append(runtimeDiagnostic);
+  const scope = () => element<HTMLSelectElement>('diagnostic-scope').value === 'all' ? null : Number(options.selected() || -1);
   function refresh(): Promise<void> {
     if (disposed || document.hidden || !options.visible() || !element<HTMLDetailsElement>('diagnostics').open) {
       ++diagnosticEpoch; diagnosticRequest = null; return Promise.resolve();
     }
-    const tabId = element<HTMLSelectElement>('diagnostic-scope').value === 'all' ? null : Number(options.selected() || -1);
+    const tabId = scope();
+    setProperty(element<HTMLButtonElement>('clear-diagnostics'), 'disabled', tabId === -1);
+    setProperty(element('clear-diagnostics'), 'textContent', tabId === null ? 'Clear all logs' : 'Clear selected log');
     if (diagnosticRequest?.scope === tabId) return diagnosticRequest.pending;
     const ticket = ++diagnosticEpoch;
     const pending = loadDiagnostics(tabId, ticket).finally(() => { if (diagnosticRequest?.pending === pending) diagnosticRequest = null; });
@@ -74,11 +77,16 @@ export function initializeDiagnosticsPanel(root: HTMLElement, options: { visible
   element('clear-diagnostics').addEventListener('click', () => {
     if (disposed) return;
     ++diagnosticEpoch; diagnosticRequest = null;
-    void browser.runtime.sendMessage({ kind: 'CLEAR_DIAGNOSTICS' }).then(() => refresh()).catch(() => options.feedback('Could not clear diagnostics.', 'error'));
+    const tabId = scope();
+    if (tabId === -1) return;
+    void browser.runtime.sendMessage({ kind: 'CLEAR_DIAGNOSTICS', tabId }).then(response => {
+      if (!Array.isArray(response?.entries)) throw new Error('DIAGNOSTICS_UNAVAILABLE');
+      return refresh();
+    }).catch(() => options.feedback('Could not clear diagnostics.', 'error'));
   });
   element('export-diagnostics').addEventListener('click', () => {
     if (disposed) return;
-    const tabId = element<HTMLSelectElement>('diagnostic-scope').value === 'all' ? null : Number(options.selected() || -1);
+    const tabId = scope();
     void browser.runtime.sendMessage({ kind: 'GET_DIAGNOSTICS', tabId }).then((response) => {
       if (disposed) return;
       if (!Array.isArray(response?.entries)) throw new Error('Unavailable');

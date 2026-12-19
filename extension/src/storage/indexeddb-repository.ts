@@ -1,5 +1,5 @@
 import {
-  createAccessState, createJourneyState, createVaultState, validateAtlasSnapshot, migrateAtlasSnapshotV1, readConfiguration,
+  createAccessState, createJourneyState, createVaultState, validateAtlasSnapshot, migrateAtlasSnapshotV1, migrateAtlasSnapshotV2, readConfiguration,
   type AtlasConfiguration,
   type AtlasCommitRequest, type AtlasCommitResolution, type AtlasCommitResult,
   type AtlasEnvelope, type AtlasLoadResult, type AtlasRepository,
@@ -133,7 +133,13 @@ class IndexedDBRepository implements InitializableRepository {
         envelope.onsuccess = () => {
           loaded = envelope.result;
           if (initialized.result !== true || loaded === null || typeof loaded !== 'object'
-            || !('schemaVersion' in loaded) || loaded.schemaVersion !== 1) return;
+            || !('schemaVersion' in loaded)) return;
+          const snapshot = 'snapshot' in loaded ? loaded.snapshot : null;
+          const vault = snapshot && typeof snapshot === 'object' && 'vaultState' in snapshot ? snapshot.vaultState : null;
+          // The envelope continues to own configuration and CAS. Only a strictly
+          // valid pre-collection Vault can acquire the nested format marker.
+          const legacyVault = loaded.schemaVersion === 2 && vault && typeof vault === 'object' && !Object.hasOwn(vault, 'schema');
+          if (loaded.schemaVersion !== 1 && !legacyVault) return;
           if (mode === 'readonly') { needsMigration = true; return; }
           // One fenced atomic migration; damaged legacy authority is never replaced by defaults.
           try {
@@ -141,7 +147,7 @@ class IndexedDBRepository implements InitializableRepository {
             if (Object.keys(old).length !== 4 || !Object.hasOwn(old, 'snapshot')
               || typeof old.storageVersion !== 'string' || !/^[a-z0-9_.:-]{1,256}$/i.test(old.storageVersion)
               || (old.lastCommitId !== null && (typeof old.lastCommitId !== 'string' || !/^[a-z0-9_.:-]{1,256}$/i.test(old.lastCommitId)))) { invalidMigration = true; transaction.abort(); return; }
-            const migrated = migrateAtlasSnapshotV1(old.snapshot, this.bootstrap);
+            const migrated = legacyVault ? migrateAtlasSnapshotV2(old.snapshot) : migrateAtlasSnapshotV1(old.snapshot, this.bootstrap);
             if (!migrated.ok) { invalidMigration = true; transaction.abort(); return; }
             const storageVersion = this.version();
             if (storageVersion === old.storageVersion) { invalidMigration = true; transaction.abort(); return; }

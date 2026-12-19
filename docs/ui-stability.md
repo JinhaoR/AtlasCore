@@ -9,18 +9,18 @@ reserves the wordmark, search, navigation and padding. Other workspaces retain
 their existing scroll owner. Compass markup, transforms, rotation scheduling,
 refresh ownership and Core are unchanged.
 
-The 0.3.3 [site/Vault simplification](destination-polish.md#compact-site-review-and-vault-033)
-keeps site changes in All Sites and timing changes in Settings. One shared Vault
-node moves only when its presentation context changes; no extra polling owner or
-duplicated renderer is introduced. Parser-time routing honors the same history
-context. Review rows and disclosure nodes retain identity during ordinary ticks;
-the disabled waiting button reserves its eventual confirmation position. Explicit
-editor saves open review at the top, while idle reads do not reset scroll/focus.
+The [independent Vault](independent-vault.md) stays mounted as its own route.
+The visible page uses the existing refresh owner. Both the header count and
+the list project the same acknowledged changes and conflict IDs. Countdown
+ticks update the row time. A phase transition moves that row and announces the
+new counts. No second review fetch is needed. A saved change can only take
+effect through explicit confirmation and a verified controller result.
 
-In 0.3.1, Greylist and Journey rows live on the separate `access` page. The Home
-reserved strip is removed. Both pages retain the same refresh owner and stable
-row/pin nodes; moving between pages only changes visibility. Access changes no
-longer participate in Home layout. See [Home ownership](home-organization.md).
+Temporary access keeps one keyed list for intercepted sites, requests and
+active visits. Background Journeys retain the tab indicator and contextual
+retry. Manage them in **Settings → Advanced → Journeys**. Opening a recovery
+control or editor takes precedence over restoring an earlier scroll position.
+See [Home ownership](home-organization.md) for pin and search behavior.
 
 The [theme contract](themes.md) adds one parser-time local preference read and
 native storage-event listeners, without a refresh loop or component rendering.

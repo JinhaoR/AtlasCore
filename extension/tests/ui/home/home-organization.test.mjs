@@ -265,21 +265,21 @@ test('verification is bounded and unavailable/unknown/corrupt responses cannot b
 test('Sites uses a fresh verified view for display preparation and retains explicit save/row context', async t => {
   const f = await sitesFixture(t); let reads = 0;
   f.settings.verify = async () => { reads++; return f.controller.getView(); };
-  f.edit(); f.el('site-name').value = 'Verified display'; await f.stage(); await f.submit();
+  f.edit(); f.el('site-name').value = 'Verified display'; await f.stage();
   assert.equal(JSON.parse(f.saved.get(metadataKey)).destinations[0].label, 'Verified display'); assert.equal(f.proposals(), 0); assert.equal(reads, 3);
   assert.equal(f.sites.navigation().selection, original.id);
 });
 test('failed fresh verification keeps the destination draft, sends no proposal and reports unavailable rather than stale', async t => {
   const f = await sitesFixture(t); f.settings.verify = async () => null;
-  f.edit(); f.el('site-name').value = 'Retain this'; await f.stage(); await f.submit();
+  f.edit(); f.el('site-name').value = 'Retain this'; await f.stage();
   assert.equal(JSON.parse(f.saved.get(metadataKey)).destinations[0].label, 'Original'); assert.equal(f.proposals(), 0);
-  assert.equal(f.sites.session().value.draft.changes[0].after.metadata.label, 'Retain this');
+  assert.equal(f.sites.session().value.draft.editor.name, 'Retain this');
   assert.match(f.feedback.at(-1).message, /check your saved sites/);
 });
 test('a fresh query still detects actual metadata changes during frozen preparation and prevents overwriting', async t => {
   const f = await sitesFixture(t); let reads = 0;
   f.settings.verify = async () => { if (++reads === 2) { const prefs = JSON.parse(f.saved.get(metadataKey)); prefs.destinations[0].label = 'Other page'; f.saved.set(metadataKey, JSON.stringify(prefs)); } return f.controller.getView(); };
-  f.edit(); f.el('site-name').value = 'My edit'; await f.stage(); await f.submit();
+  f.edit(); f.el('site-name').value = 'My edit'; await f.stage();
   assert.equal(JSON.parse(f.saved.get(metadataKey)).destinations[0].label, 'Other page'); assert.equal(f.proposals(), 0); assert.match(f.feedback.at(-1).message, /saved sites changed in another window/);
 });
 test('a user layout action waits for an in-flight background read rather than disappearing', async t => {

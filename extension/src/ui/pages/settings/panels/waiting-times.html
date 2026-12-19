@@ -1,47 +1,52 @@
-        <details id="timing-settings" class="settings-card" open>
-          <summary><h2>{{timingFriction}}</h2></summary>
-          <p class="note">{{changesWaitUnderYourCurrentVault}}</p>
-          <form id="settings-form">
-            <fieldset><legend>{{temporaryAccess}}</legend>
-              <div class="timing-fields">
-                <div><label for="access-wait">{{waitingPeriod}}</label>
-                  <div class="duration-input"><input id="access-wait" aria-describedby="active-access-wait" type="number" min="0" step="any" required><select id="access-wait-unit" aria-label="Temporary access waiting period unit"></select></div>
-                  <span id="active-access-wait" class="field-help" hidden></span>
+          <section id="timing-settings" class="settings-panel" aria-labelledby="timing-title">
+            <h2 tabindex="-1" id="timing-title">Access &amp; protection</h2>
+            <form id="settings-form" class="timing-form">
+              <fieldset><legend>Temporary access</legend>
+                <div class="setting-row">
+                  <div><label for="access-wait">Waiting period</label>
+                    <span class="field-help" id="help-access-wait">How long you wait before you can confirm a request.</span>
+                    <span class="field-help" id="active-access-wait" hidden></span>
+                  </div>
+                  <div class="duration-input"><input id="access-wait" type="number" min="0" step="any" required aria-describedby="help-access-wait active-access-wait"><select id="access-wait-unit" aria-label="Temporary access waiting period unit"></select></div>
                 </div>
-                <div><label for="access-window">{{confirmationWindow}}</label>
-                  <div class="duration-input"><input id="access-window" aria-describedby="active-access-window" type="number" min="0" step="any" required><select id="access-window-unit" aria-label="Temporary access confirmation window unit"></select></div>
-                  <span id="active-access-window" class="field-help" hidden></span>
+                <div class="setting-row">
+                  <div><label for="access-window">Time to confirm</label>
+                    <span class="field-help" id="help-access-window">How long you have to confirm once the wait ends.</span>
+                    <span class="field-help" id="active-access-window" hidden></span>
+                  </div>
+                  <div class="duration-input"><input id="access-window" type="number" min="0" step="any" required aria-describedby="help-access-window active-access-window"><select id="access-window-unit" aria-label="Temporary access time to confirm unit"></select></div>
                 </div>
-                <div><label for="grant-duration">{{accessDuration}}</label>
-                  <div class="duration-input"><input id="grant-duration" aria-describedby="active-grant-duration" type="number" min="0" step="any" required><select id="grant-duration-unit" aria-label="Temporary access duration unit"></select></div>
-                  <span id="active-grant-duration" class="field-help" hidden></span>
+                <div class="setting-row">
+                  <div><label for="grant-duration">Access duration</label>
+                    <span class="field-help" id="help-grant-duration">How long you can visit after confirming.</span>
+                    <span class="field-help" id="active-grant-duration" hidden></span>
+                  </div>
+                  <div class="duration-input"><input id="grant-duration" type="number" min="0" step="any" required aria-describedby="help-grant-duration active-grant-duration"><select id="grant-duration-unit" aria-label="Access duration unit"></select></div>
                 </div>
+              </fieldset>
+              <fieldset><legend>Vault</legend>
+                <div class="setting-row">
+                  <div><label for="vault-wait">Waiting period</label>
+                    <span class="field-help" id="help-vault-wait">How long you wait before you can confirm a change.</span>
+                    <span class="field-help" id="active-vault-wait" hidden></span>
+                  </div>
+                  <div class="duration-input"><input id="vault-wait" type="number" min="0" step="any" required aria-describedby="help-vault-wait active-vault-wait"><select id="vault-wait-unit" aria-label="Vault waiting period unit"></select></div>
+                </div>
+                <div class="setting-row">
+                  <div><label for="vault-window">Time to confirm</label>
+                    <span class="field-help" id="help-vault-window">How long you have to confirm once the wait ends.</span>
+                    <span class="field-help" id="active-vault-window" hidden></span>
+                  </div>
+                  <div class="duration-input"><input id="vault-window" type="number" min="0" step="any" required aria-describedby="help-vault-window active-vault-window"><select id="vault-window-unit" aria-label="Vault time to confirm unit"></select></div>
+                </div>
+              </fieldset>
+              <div id="settings-notice" class="timing-note" hidden>
+                <span id="settings-message" role="status"></span>
+                <button type="button" class="text-button size-small" id="settings-vault" hidden>View Vault</button>
               </div>
-            </fieldset>
-            <fieldset><legend>{{vaultProtection}}</legend>
-              <div class="timing-fields">
-                <div><label for="vault-wait">{{waitingPeriod}}</label>
-                  <div class="duration-input"><input id="vault-wait" aria-describedby="active-vault-wait" type="number" min="0" step="any" required><select id="vault-wait-unit" aria-label="Vault waiting period unit"></select></div>
-                  <span id="active-vault-wait" class="field-help" hidden></span>
-                </div>
-                <div><label for="vault-window">{{confirmationWindow}}</label>
-                  <div class="duration-input"><input id="vault-window" aria-describedby="active-vault-window" type="number" min="0" step="any" required><select id="vault-window-unit" aria-label="Vault confirmation window unit"></select></div>
-                  <span id="active-vault-window" class="field-help" hidden></span>
-                </div>
+              <div class="timing-actions" id="settings-actions" hidden>
+                <button type="button" class="text-button" id="discard-settings">Discard changes</button>
+                <button type="submit" class="primary" id="propose-settings">Save changes</button>
               </div>
-            </fieldset>
-            <fieldset><legend>{{journeyBounds}}</legend>
-              <div class="timing-fields">
-                <div><label for="journey-lifetime">{{lifetime}}</label>
-                  <div class="duration-input"><input id="journey-lifetime" aria-describedby="active-journey-lifetime" type="number" min="0" step="any" required><select id="journey-lifetime-unit" aria-label="Journey lifetime unit"></select></div>
-                  <span id="active-journey-lifetime" class="field-help" hidden></span>
-                </div>
-                <div><label for="journey-hops">{{maximumHops}}</label>
-                  <input id="journey-hops" aria-describedby="active-journey-hops" type="number" min="1" step="1" required>
-                  <span id="active-journey-hops" class="field-help" hidden></span>
-                </div>
-              </div>
-            </fieldset>
-            <div class="timing-actions"><button id="propose-settings" type="submit" class="primary">{{startWaitingPeriod}}</button><span id="timing-edited-count" class="note" role="status"></span></div>
-          </form>
-        </details>
+            </form>
+          </section>

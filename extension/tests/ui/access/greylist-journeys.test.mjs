@@ -18,7 +18,7 @@ function fixture(t) {
   }
   const el=id=>{if(!roots.has(id)){const node=new Element();node.id=id;roots.set(id,node);}return roots.get(id);};
   const root=el('access-section');
-  for(const id of ['pending-access-list','other-journeys','access-announcement','home-journeys-title','temporary-empty','temporary-title','temporary-unavailable','journeys-empty','journeys-unavailable','temporary-count','home-journeys-count'])root.append(el(id));
+  for(const id of ['pending-access-list','access-recovery','access-announcement','temporary-empty','access-title','temporary-unavailable','temporary-count','home-journeys-count'])root.append(el(id));
   globalThis.document={getElementById:el,createElement:tag=>new Element(tag),activeElement:null,body:new Element('body')};
   t.after(()=>{globalThis.document=previous;});
   let response={result:{type:'COMMITTED'}};
@@ -35,32 +35,23 @@ test('the access page distinguishes empty lists from unavailable authority',t=>{
   const f=fixture(t);
   f.owner.render(f.view,50,false,'');
   assert.equal(f.el('temporary-empty').hidden,false);
-  assert.equal(f.el('journeys-empty').hidden,false);
+  assert.equal(f.el('access-recovery').hidden,true);
   assert.equal(f.el('temporary-unavailable').hidden,true);
-  assert.equal(f.el('journeys-unavailable').hidden,true);
   f.view.controller.status='UNAVAILABLE';f.owner.render(f.view,50,false,'');
   assert.equal(f.el('temporary-empty').hidden,true);
-  assert.equal(f.el('journeys-empty').hidden,true);
   assert.equal(f.el('temporary-unavailable').hidden,false);
-  assert.equal(f.el('journeys-unavailable').hidden,false);
+  assert.equal(f.el('access-recovery').hidden,false);
 });
 
-test('Journey controls retain context fencing, explicit end and renewal commands',t=>{
+test('Active Journeys stay in Settings and ended Journeys retry only on the owning tab',t=>{
   const f=fixture(t),context={tabId:3,contextId:'journey-tab',navigationId:4,hostname:'root.example',
-    journey:{id:9,rootHostname:'root.example',phase:'ACTIVE',expiresAt:200}};
+    latest:{type:'ASSESSMENT',decision:{outcome:'ALLOW'}},journey:{id:9,rootHostname:'root.example',phase:'ACTIVE',expiresAt:200}};
   f.view.contexts=[context];f.owner.render(f.view,50,false,'3');
-  const end=f.button('end-journey', 'other-journeys');
-  assert.equal(f.el('journeys-empty').hidden,true);
-  assert.match(end.className, /destructive/);
-  assert.equal(end.textContent, 'End Journey');
-  assert.match(f.el('other-journeys').textContent, /Journey expires in 0:01/);
-  end.click();assert.deepEqual(f.commands.pop(),{kind:'CANCEL_JOURNEY',tabId:3});
-  f.owner.render(f.view,60,true,'3');assert.equal(end.disabled,true);
-  f.owner.render(f.view,70,false,'3');assert.equal(end,f.button('end-journey', 'other-journeys'));
-  f.view.contexts=[];f.owner.render(f.view,80,false,'3');end.click();assert.equal(f.commands.length,0);
+  assert.equal(f.button('end-journey'),undefined);
+  assert.equal(f.commands.length,0);
   context.journey.phase='ENDED';context.retry={destinationLabel:'Research',journeyId:9};
   f.view.contexts=[context];f.owner.render(f.view,90,false,'3');
-  const retry=f.button('restart-journey', 'other-journeys');
+  const retry=f.button('restart-journey');
   assert.equal(retry.textContent,'Start again');assert.equal(f.commands.length,0);
   retry.click();assert.deepEqual(f.commands.pop(),{kind:'RESTART_JOURNEY',tabId:3,journeyId:9});
 });
@@ -85,7 +76,7 @@ test('waiting and ready present separate deadlines, keep Cancel focused and anno
   assert.match(announcement, /example.org.*Ready to confirm/);
   assert.doesNotMatch(announcement, /1:00/);
   const allow = f.button('allow-access');
-  assert.equal(allow.textContent, 'Allow access');
+  assert.equal(allow.textContent, 'Confirm access');
   assert.match(allow.className, /primary/);
   f.owner.render(f.view, 31000, false, '');
   assert.equal(line.textContent, 'Confirm within 0:59');
@@ -99,7 +90,7 @@ test('waiting and ready present separate deadlines, keep Cancel focused and anno
   assert.deepEqual(f.view, before);
   f.owner.render(f.view, 90000, false, '');
   assert.equal(f.status(), undefined);
-  assert.equal(document.activeElement, f.el('temporary-title'));
+  assert.equal(document.activeElement, f.el('access-title'));
   assert.match(f.announcement(), /Request ended/);
 });
 
@@ -134,9 +125,9 @@ test('when busy releases, recover a blurred action without stealing focus from a
   f.owner.render(f.view, 2000, false, '');
   assert.equal(document.activeElement, cancel);
   f.owner.render(f.view, 3000, true, '');
-  f.el('temporary-title').focus();
+  f.el('access-title').focus();
   f.owner.render(f.view, 4000, false, '');
-  assert.equal(document.activeElement, f.el('temporary-title'));
+  assert.equal(document.activeElement, f.el('access-title'));
 });
 
 test('busy and unavailable authority disable inline permission actions without falling back to cached access',t=>{

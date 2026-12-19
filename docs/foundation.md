@@ -1,5 +1,13 @@
 # Atlas Core foundation
 
+**Current development contract.** [Independent Vault changes](independent-vault.md)
+supersede the single pending proposal in D10 and routine batch submission in
+Milestone B. Each site starts its own fixed wait on successful submission.
+The user confirms individually or confirms the exact ready site selection
+atomically. Settings and bundled restoration have separate confirmations.
+The older milestones below document the original decisions.
+
+
 Status: Milestones 1 through 3, D11 Journeys, and D13 aggregate planning implement pure domain logic. D14 adds a controller with repository/clock ports. D15 authorizes the first Firefox adapter and transactional repository; its scope and evidence are tracked in the adapter document. Context Whitelist and broader models remain deferred.
 
 **Optional scope decision (2026-10-29, development 0.1.19):** The user explicitly

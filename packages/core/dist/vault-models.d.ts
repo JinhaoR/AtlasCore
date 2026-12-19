@@ -19,9 +19,42 @@ export interface AppliedPolicyProposal {
     readonly configurationRevision?: number;
     readonly proposalId: number;
     readonly policyRevision: number;
+    /** Opaque display receipt correlation. Never part of an access decision. */
+    readonly submissionId?: string;
 }
+interface ScheduledChange {
+    /** Also the version. An edit that changes protected terms always gets a new ID. */
+    readonly id: number;
+    readonly createdAt: number;
+    readonly readyAt: number;
+    readonly confirmBy: number;
+    readonly timing: VaultTiming;
+    readonly basePolicyRevision: number;
+    readonly baseConfigurationRevision: number;
+}
+export interface SiteChange extends ScheduledChange {
+    readonly kind: 'SITE' | 'RESTORE';
+    readonly submissionId?: string;
+    readonly scopeHostnames: readonly string[];
+    /** Only the terms for scopeHostnames. Other policy terms are never written. */
+    readonly before: Policy;
+    readonly after: Policy;
+    /** Unchanged ancestor scopes and descendant exceptions needed for review. */
+    readonly coverage: Policy;
+    readonly managedExceptions: readonly string[];
+}
+export interface SettingsChange extends ScheduledChange {
+    readonly kind: 'SETTINGS';
+    readonly candidateConfiguration: AtlasConfiguration;
+}
+export type VaultChange = SiteChange | SettingsChange;
+export type VaultChangeStatus = 'WAITING' | 'READY' | 'EXPIRED' | 'CONFLICT';
 /** Plain domain state. Waiting/readiness/expiry are derived from explicit time. */
 export interface VaultState {
+    readonly schema: 2;
+    readonly changes: readonly VaultChange[];
+    readonly applied: readonly AppliedPolicyProposal[];
+    /** Legacy full-policy batches retain their exact shape and revision guards. */
     readonly pendingProposal: PolicyProposal | null;
     readonly nextProposalId: number;
     readonly lastObservedAt: number;
@@ -38,7 +71,7 @@ export interface VaultContext {
     readonly accessState: AccessState;
     readonly now: number;
 }
-export type VaultError = "INVALID_POLICY" | "INVALID_STATE" | "INVALID_ACCESS_STATE" | "INVALID_POLICY_REVISION" | "INVALID_TIME" | "CLOCK_ROLLBACK" | "POLICY_ROLLBACK" | "INVALID_CANDIDATE_POLICY" | "INVALID_TIMING" | "INVALID_PROPOSAL_ID" | "PROPOSAL_NOT_FOUND" | "ALREADY_COMMITTED" | "PROPOSAL_PENDING" | "NO_POLICY_CHANGE" | "NOT_READY" | "PROPOSAL_EXPIRED" | "POLICY_CHANGED" | "TIME_OVERFLOW" | "ID_EXHAUSTED" | "REVISION_EXHAUSTED" | "INVALID_CONFIGURATION" | "CONFIGURATION_CHANGED" | "CONFIGURATION_ROLLBACK";
+export type VaultError = "PROPOSAL_CONFLICT" | "VAULT_FULL" | "INVALID_POLICY" | "INVALID_STATE" | "INVALID_ACCESS_STATE" | "INVALID_POLICY_REVISION" | "INVALID_TIME" | "CLOCK_ROLLBACK" | "POLICY_ROLLBACK" | "INVALID_CANDIDATE_POLICY" | "INVALID_TIMING" | "INVALID_PROPOSAL_ID" | "PROPOSAL_NOT_FOUND" | "ALREADY_COMMITTED" | "PROPOSAL_PENDING" | "NO_POLICY_CHANGE" | "NOT_READY" | "PROPOSAL_EXPIRED" | "POLICY_CHANGED" | "TIME_OVERFLOW" | "ID_EXHAUSTED" | "REVISION_EXHAUSTED" | "INVALID_CONFIGURATION" | "CONFIGURATION_CHANGED" | "CONFIGURATION_ROLLBACK";
 export interface PolicyListChanges {
     readonly added: readonly string[];
     readonly removed: readonly string[];
@@ -114,3 +147,4 @@ export type PolicyCancellation = VaultRejection | {
     readonly proposalId: number;
     readonly nextState: VaultState;
 };
+export {};

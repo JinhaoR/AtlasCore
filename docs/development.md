@@ -15,8 +15,9 @@ Theme source lives at repository root; the build preserves Firefox runtime URLs.
 | Permission or state transition | `packages/core/src/{evaluate,access,vault,journey,download,atlas-planner}.ts` | matching domain tests; `atlas`, `controller`, failure tests |
 | Persistence/upgrade/recovery | Core controller; `extension/src/storage/indexeddb-repository.ts`, `background/startup.ts`, `presets/curated-upgrade.ts` | repository, curated-upgrade, startup/storage-reliability; matching native upgrade/recovery |
 | Firefox navigation | `extension/src/adapter/firefox-adapter.ts`; Journey/download contracts | adapter, journey*, root-departure, download, authorization failure tests; matching native flows |
-| Greylist & Journeys page | `adapter/temporary-access.ts`, `ui/pages/access/` | temporary-access, greylist-journeys, home-organization, startup-shell |
-| Destination editing | `ui/pages/sites/` owns directory, dialogs and batch review. `ui/destinations/` owns draft data and workspace persistence. | destination-batch, editor*, whitelist-removal, subdomain* |
+| Temporary access page | `adapter/temporary-access.ts`, `ui/pages/access/` | temporary-access, greylist-journeys, home-organization, startup-shell |
+| [Independent Vault](independent-vault.md) | Core `vault-operations.ts`, `vault-state.ts`, `atlas-planner.ts`, Firefox adapter and `ui/pages/vault/` | independent-vault (Core and Firefox), repository, independent-sites, ui-stability |
+| Destination editing | `ui/pages/sites/` owns the directory and direct site editor. `ui/destinations/` owns recovery and per-change presentation receipts. | destination-batch, editor*, whitelist-removal, subdomain* |
 | Home, categories and search | `ui/pages/home/`, `ui/pages/sites/category-grid.ts`, `ui/presentation/` and `ui/components/site-mark/` | home*, navigation*, ui-stability, ui-performance, website-icons |
 | Diagnostic evidence | `adapter/runtime-diagnostics.ts` owns bounded faults. `storage/runtime-journal.ts` retains incidents. `ui/pages/settings/panels/diagnostics.ts` owns refresh and export. | runtime-diagnostics, runtime-journal, diagnostics-panel, controller-fault |
 | Shared UI appearance | [Editing guide](ui-editing.md), [UI map](ui-map.md), [architecture](ui-architecture.md), [UI conventions](ui-design.md), [theme contract](themes.md) | `extension/tests/ui/`, native screenshots and width checks |
@@ -93,12 +94,14 @@ python extension/scripts/firefox_compact_home.py --site-checkbox-only
 python extension/scripts/firefox_compact_home.py --hostname-validation-only --signed-baseline 0.3.1
 python extension/scripts/firefox-e2e.py --clock-recovery-only --addon-dir extension/dist
 python extension/scripts/firefox-e2e.py --ui-audit-only --addon-dir extension/dist
+python -B extension/scripts/firefox_independent_vault.py .tools/independent/run --matrix
+python -B extension/scripts/firefox_independent_vault.py .tools/independent/run --navigation-only
 python extension/scripts/firefox-e2e.py --site-workflow-only --addon-dir extension/dist
 python extension/scripts/firefox-e2e.py --settings-only --addon-dir extension/dist
 python extension/scripts/firefox-e2e.py --release-upgrade-only --release-baseline-version 0.2.8 --addon-dir extension/dist
 ```
 
-For the [current route and pointer matrix](evidence/ui-conventions/README.md#shared-navigation-in-development),
+For the current route and pointer matrix,
 run `python -B extension/scripts/firefox-e2e.py --appearance-conventions-only extension/dist`.
 For a matched signed/unsigned comparison, use
 `python -B extension/scripts/firefox-e2e.py --appearance-conventions-only PATH`.
@@ -108,11 +111,10 @@ Pass the signed XPI or unsigned ZIP as PATH. Use `--visual-baseline` for
 observations of older designs, including the 0.4.3 header. Each scenario creates a new profile.
 See [commands and evidence](evidence/ui-conventions/README.md).
 
-The Settings scenario uses retained signed 0.3.4 beneath the development overlay
-so Firefox keeps the extension origin across a full process restart. It captures
-all seven pages in Celestial and Parchment and exercises timing confirmation, bookmark
-reconnection, named shortcuts, bundled-site recovery and diagnostic export.
-The [screenshot gallery](screenshots/README.md#settings) contains the reviewed captures.
+The Settings scenario uses an isolated extension origin across a full process
+restart. It captures all three Settings sections and exercises timing confirmation,
+Journey controls, bookmark recovery, named shortcuts and scoped diagnostics.
+The [development gallery](evidence/independent-vault/README.md) contains selected views.
 
 The hostname-validation scenario copies compiled Core modules into its disposable
 add-on only. It combines synthetic 1,596-Journey/8-request/49-grant storage with
@@ -126,15 +128,15 @@ Use `--clock-recovery-baseline` with a preserved pre-fix runtime to reproduce th
 old latch. Core fake-time tests cover restart checkpoints, fixed terms and faults
 during catch-up; the native clock probe does not identify the user's OS trigger.
 
-The site-workflow scenario uses the real Add Site/review/Vault controls and real
-waiting period in an isolated profile. Add three sites to one batch, open another
-site between additions, reload with both a staged batch and an unfinished edit,
-then review and explicitly confirm. The scenario also checks category icons,
-context-menu keyboard focus, hover states in all three themes, narrow/zoomed layout,
-idle node identity/geometry, history/reload, explicit confirmation, cancellation
-and the separate Settings origin. `--site-workflow-baseline` records the prior
-directory-to-Settings workflow against a preserved runtime. No private user data
-or production test hooks are needed.
+The site-workflow scenario checks three independent submissions, real waiting
+and one explicit site confirmation, together with the existing directory,
+keyboard, cancellation, reload, history and geometry tests. The independent
+Vault scenario also checks a separate settings change, fixed waits, editing,
+pin activation, Home search and Escape. Use `--only-matrix` on a fresh fixture
+for three themes, five viewport sizes, a busy Vault and selection stability.
+Use `--navigation-only` for the native toolbar shortcut, history, intercepted
+requests and temporary visits. None of these commands uses the everyday profile.
+`--site-workflow-baseline` records the prior workflow against a preserved runtime.
 
 Older release-specific examples below are historical. Their original signed
 baselines were removed by the user-authorized retention cleanup; restore the

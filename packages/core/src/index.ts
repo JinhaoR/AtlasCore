@@ -11,7 +11,7 @@ export type {
 export { createAccessState } from "./access-state.js";
 export { evaluateAccess, startAccess, confirmAccess, cancelAccess, endAccess } from "./access.js";
 export type {
-  VaultTiming, PolicyProposal, AppliedPolicyProposal, VaultState, VaultContext, VaultError,
+  VaultChange, VaultChangeStatus, SiteChange, SettingsChange, VaultTiming, PolicyProposal, AppliedPolicyProposal, VaultState, VaultContext, VaultError,
   PolicyListChanges, PolicyClassification, PolicyClassificationChange, PolicyReview,
   PolicyReviewResult, VaultSnapshot, VaultCommitCandidate, VaultRejection,
   PolicyProposalResult, VaultCommitPreparation, PolicyCancellation,
@@ -34,7 +34,8 @@ export type {
   AtlasConfiguration, AtlasNavigationContext, AtlasPlannerContext, AtlasOperation,
   AtlasError, AtlasNavigationDecision, AtlasPlanResult, AtlasPlan,
 } from "./atlas-models.js";
-export { validateAtlasSnapshot, migrateAtlasSnapshotV1 } from "./atlas-state.js";
+export { vaultCandidatePolicy, vaultChangeStatus } from './vault-changes.js';
+export { validateAtlasSnapshot, migrateAtlasSnapshotV1, migrateAtlasSnapshotV2 } from "./atlas-state.js";
 export { planAtlasOperation } from "./atlas-planner.js";
 export type {
   AtlasClock, AtlasEnvelope, AtlasLoadResult, AtlasCommitRequest, AtlasCommitResolution,

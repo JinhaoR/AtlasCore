@@ -33,8 +33,8 @@ test('directory display projection invalidates on policy changes and never suppl
   assert.equal(f.proposals(), 0);
 });
 async function add(f, host) {
-  f.el('add-site').fire('click'); f.el('site-name').value = host; f.el('site-hostname').value = host;
-  f.el('site-access').value = 'WHITELIST'; f.el('site-category').value = 'Research'; await f.stage();
+  await f.recover('host:'+host, {metadata:{id:'host:'+host, hostnames:[host], primaryHostname:host,
+    label:host, category:'Research'}, classification:'WHITELIST', pinned:false});
 }
 
 test('all-terms presentation retains grouping, metadata and Blacklist precedence without becoming authority', () => {

@@ -21,7 +21,7 @@ export function initializeHome(root: HTMLElement, options: {
   current(): AdapterView | null; busy(): boolean; attempted(): boolean; metadata(): readonly DestinationMetadata[];
   categories: ReturnType<typeof initializeHomeOrganization>; chooseCategory(key: string): void;
   feedback(message: string, tone?: FeedbackTone): void; changed(): void; renderApp(): void;
-  retry(): void; recover(): void;
+  retry(): void; recover(): void; addSite(query: string): void;
 }) {
   const element = within(root);
   const text = (id: string, value: string) => setProperty(element(id), 'textContent', value);
@@ -41,6 +41,7 @@ export function initializeHome(root: HTMLElement, options: {
     statuses: urls => pinAccessStatuses(options.current(), urls, Date.now()),
   });
   const search = initializeHomeSearch(element('search-form'), {
+    addSite: options.addSite,
     entries: pinEntries, categories: () => homeCatalog, catalogKey: () => destinationsKey,
     busy: options.busy, current: options.current, open: options.open, chooseCategory: options.chooseCategory,
   });

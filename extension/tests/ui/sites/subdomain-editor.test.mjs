@@ -17,7 +17,7 @@ async function model(t, policy = { whitelist: ['root.example'], blacklist: [] },
 async function addScoped(f, hostname = 'su.se') {
   f.el('add-site').fire('click');
   f.el('site-name').value = 'Stockholm University'; f.el('site-hostname').value = hostname;
-  f.el('site-category').value = 'University'; f.el('site-access').value = 'WHITELIST';
+  f.el('site-category').value = 'University'; f.access('WHITELIST');
   f.el('site-hostname').fire('input'); f.el('site-subdomains').checked = true; f.el('site-subdomains').fire('input');
   await f.stage();
 }
@@ -124,13 +124,11 @@ test('UI opt-in is off by default and reaches authority only through the existin
   const before = structuredClone(f.controller.getView().snapshot);
   assert.equal(f.el('site-subdomains').checked, false);
   await addScoped(f);
-  assert.equal(f.sites.session().value.draft.changes[0].after.includeSubdomains, true);
-  const compact = f.el('destination-draft-items').children[0].children[0].children.map(node => node.textContent).join('\n');
-  assert.match(compact, /Domain \+ all subdomains:.*su\.se/, 'broad terms stay visible even before expanded review');
-  assert.deepEqual(f.controller.getView().snapshot, before);
-  await f.submit();
-  const pending = f.controller.getView().snapshot.vaultState.pendingProposal;
-  assert.ok(pending); assert.deepEqual(pending.candidatePolicy.whitelistSubdomains, ['su.se']);
+  assert.equal(f.sites.session().value.sites[0].change.after.includeSubdomains, true);
+  assert.match(f.el('site-scope-preview').textContent, /all current and future subdomains of su\.se/);
+  assert.deepEqual(f.controller.getView().snapshot.policy, before.policy);
+  const [pending] = f.controller.getView().snapshot.vaultState.changes;
+  assert.ok(pending); assert.deepEqual(pending.after.whitelistSubdomains, ['su.se']);
   assert.equal(evaluate('child.su.se', f.controller.getView().snapshot.policy).outcome, 'GREYLIST');
   assert.equal((await f.firefox.send({ kind: 'CONFIRM_POLICY', proposalId: pending.id })).result.reason, 'NOT_READY');
   await f.confirm();
@@ -176,29 +174,29 @@ test('Add Site explains shared hosting suffixes and allows a specific tenant sco
   await f.sites.session().load(); f.sites.render(true);
   assert.equal(f.el('site-subdomains').checked, true);
   await f.stage();
-  assert.equal(f.sites.session().value.draft.changes[0].after.includeSubdomains, true);
-  assert.deepEqual(f.controller.getView().snapshot, before);
-  assert.equal(f.proposals(), 0);
+  assert.equal(f.sites.session().value.sites[0].change.after.includeSubdomains, true);
+  assert.deepEqual(f.controller.getView().snapshot.policy, before.policy);
+  assert.equal(f.proposals(), 1);
 });
 
 test('selecting Blacklist does not advertise the previously checked broad allow scope', async t => {
   const f = await sitesFixture(t);
   f.el('add-site').fire('click'); f.el('site-hostname').value = 'su.se'; f.el('site-hostname').fire('input');
   f.el('site-subdomains').checked = true; f.el('site-subdomains').fire('input');
-  f.el('site-access').value = 'BLACKLIST'; f.el('site-access').fire('input');
+  f.access('BLACKLIST');
   assert.equal(f.el('site-subdomains').disabled, true);
   assert.doesNotMatch(f.el('site-scope-preview').textContent, /Additional scope|all current/);
-  assert.match(f.el('site-scope-preview').textContent, /Websites: su\.se/i);
+  assert.match(f.el('site-scope-preview').textContent, /Exact addresses: su\.se/i);
 });
 
 test('turning off an existing scope applies as an immediate removal and leaves exact access intact', async t => {
-  const f = await sitesFixture(t); await addScoped(f); await f.submit(); await f.confirm();
-  f.edit('host:su.se'); f.el('site-access').value = 'WHITELIST'; f.el('site-access').fire('input');
+  const f = await sitesFixture(t); await addScoped(f); await f.confirm();
+  f.edit('host:su.se'); f.access('WHITELIST');
   assert.equal(f.el('site-subdomains').checked, true);
-  f.el('site-subdomains').checked = false; f.el('site-subdomains').fire('input'); await f.stage();
+  f.el('site-subdomains').checked = false; f.el('site-subdomains').fire('input');
   const before = f.controller.getView().snapshot.policy;
   assert.equal(evaluate('child.su.se', before).reason, 'WHITELISTED_SCOPE');
-  await f.submit();
+  await f.stage();
   assert.equal(evaluate('child.su.se', f.controller.getView().snapshot.policy).outcome, 'GREYLIST');
   assert.equal(evaluate('su.se', f.controller.getView().snapshot.policy).reason, 'WHITELISTED');
   assert.equal(f.proposals(), 1); assert.equal(f.removals(), 1);

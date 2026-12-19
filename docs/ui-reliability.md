@@ -1,5 +1,10 @@
 # Milestone A: UI reliability and correctness
 
+For current submission, acknowledgement and navigation behavior, see
+[direct site editing](destination-polish.md) and [independent Vault decisions](independent-vault.md).
+The original proposal lock, automatic navigation and review flow described
+below are historical.
+
 The later [UI stability pass](ui-stability.md) preserves these publication and
 failure rules while removing repeated loading cycles for unchanged acknowledged
 presentation. Explicit display retries await fresh authority; countdowns never

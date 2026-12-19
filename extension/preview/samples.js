@@ -35,13 +35,18 @@ const navigation = initializeTopNavigation(mount(byId('navigation-example'), '#a
   renderNavigation();
 });
 function renderNavigation() {
-  navigation.render(route, pendingExample.value !== '', pendingExample.value === 'settings');
+  navigation.render(route, Number(pendingExample.value));
 }
 pendingExample.addEventListener('change', renderNavigation);
 renderNavigation();
 
 const directory = mount(byId('directory'), '#sites-section');
-const form = mount(byId('fields'), '#timing-settings');
+const form = mount(byId('fields'), '#settings-workspace');
+// Reuse both production forms without staging the browser-specific disclosures.
+const journey = byId('journey-settings');
+byId('appearance-settings').remove();
+byId('advanced-settings').replaceChildren(journey);
+byId('advanced-settings').hidden = false;
 const review = mount(byId('review'), '#vault-section');
 
 byId('variants').addEventListener('click', event => {
@@ -80,7 +85,7 @@ async function examples() {
   const icons = new Map();
   let pins = [];
   const pick = categoryIconPicker((key, value) => { icons.set(key, value); render(); });
-  let pending = null, origin = 'fields';
+  let nextDeadline;
   const ready = () => current().status === 'READY';
   const sites = initializeSites(directory, {
     initialDirectory: 'all', controller: current, canEdit: ready,
@@ -103,16 +108,28 @@ async function examples() {
     changed: render, feedback, propose: send, vault: () => show('review'),
   });
   byId('sites-category-order').addEventListener('change', render);
-  const waiting = initializeWaitingTimes(form, () => current().snapshot.configuration, send, feedback, () => show('review'));
-  const vault = initializeVault(review, current, send, render, () => show(origin));
+  const waiting = initializeWaitingTimes(form, {
+    snapshot: () => current().snapshot, send, openVault: () => show('review'),
+    showGroup: group => { journey.open = group === 'journey'; },
+  });
+  const vault = initializeVault(review, {
+    send, recover: () => show('fields'), settled: () => void sites.refresh(),
+    label: id => sites.frozenReceipt(id)?.draft.changes[0]?.after?.metadata.label,
+    edit(id,kind) {
+      if (kind === 'SETTINGS') { show('fields'); waiting.editPending(id); }
+      else { show('directory'); sites.editPending(id); }
+    },
+  });
   function render() {
     sites.render(ready());
-    waiting.render(!ready() || !!pending);
-    sites.setVaultStatus(vault.render(pending, '', ready(), false, now, origin === 'fields' ? 'settings' : 'sites', true));
-    vault.renderReceipt(sites.frozenReceipt());
-    byId('propose-example').hidden = !!pending;
-    byId('advance').hidden = !pending || pending.phase === 'EXPIRED';
-    byId('advance').textContent = pending?.phase === 'READY' ? 'Advance to expiry' : 'Advance to ready';
+    waiting.render(!ready(), now);
+    vault.render({ controller:current(), contexts:[], vaultConflicts:[] }, now, false, true, true);
+    const { changes, pendingProposal } = current().snapshot.vaultState;
+    const entries = pendingProposal ? [...changes,pendingProposal] : changes;
+    nextDeadline = Math.min(...entries.flatMap(c=>[c.readyAt,c.confirmBy]).filter(t=>t>now));
+    byId('propose-example').hidden = changes.some(c => c.kind === 'SETTINGS' && c.confirmBy > now);
+    byId('advance').hidden = !Number.isFinite(nextDeadline);
+    byId('advance').textContent = entries.some(c=>c.readyAt===nextDeadline) ? 'Advance to ready' : 'Advance to expiry';
   }
   async function send(command) {
     if (command.kind === 'OPEN_DESTINATION') {
@@ -124,13 +141,10 @@ async function examples() {
       return { error: 'POLICY_DRAFT_STALE' };
     const result = await core.handle(command.kind === 'PROPOSE_POLICY'
       ? { kind: command.kind, candidatePolicy: command.candidatePolicy } : command);
-    const proposal = current().snapshot.vaultState.pendingProposal;
-    pending = proposal ? (await core.handle({ kind: 'REVIEW_POLICY', proposalId: proposal.id })).review : null;
-    if (pending) origin = pending.candidateConfiguration && !pending.invalidatesAccess ? 'fields' : 'directory';
     if (result.type === 'REJECTED' || result.type === 'BLOCKED') {
       renderFeedback(byId('outcome'), actionFeedback(command.kind, { result }));
     } else feedback('');
-    if (['CONFIRM_POLICY', 'CANCEL_POLICY'].includes(command.kind)) {
+    if (['CONFIRM_POLICY', 'CANCEL_POLICY', 'CONFIRM_SITES'].includes(command.kind)) {
       await sites.refresh();
       byId('vault-heading').focus();
     }
@@ -140,11 +154,11 @@ async function examples() {
   byId('propose-example').addEventListener('click', async () => {
     const candidateConfiguration = structuredClone(current().snapshot.configuration);
     candidateConfiguration.accessTiming.waitMs += 60_000;
-    await send({ kind: 'PROPOSE_SETTINGS', candidateConfiguration });
+    await send({ kind: 'PROPOSE_SETTINGS', candidateConfiguration, baseConfigurationRevision: current().snapshot.configurationRevision });
     byId('advance').focus();
   });
   byId('advance').addEventListener('click', async () => {
-    now = pending.phase === 'WAITING' ? pending.readyAt : pending.confirmBy;
+    now = nextDeadline;
     await send({ kind: 'OBSERVE_TIME' });
     byId('vault-heading').focus();
   });

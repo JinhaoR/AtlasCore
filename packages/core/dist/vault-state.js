@@ -1,5 +1,7 @@
 import { nonnegativeInteger, positiveInteger, prepareContext } from "./access-state.js";
-import { normalizePolicy } from "./policy.js";
+import { canonicalPolicy, sameEntries, samePolicy } from './vault-policy.js';
+import { readVaultCollections, validChangeAuthority } from './vault-changes.js';
+export { canonicalPolicy, samePolicy } from './vault-policy.js';
 import { readConfiguration, sameConfiguration } from "./configuration.js";
 export { readVaultTiming } from "./configuration.js";
 function hasFields(value, fields) {
@@ -16,28 +18,10 @@ export function freezeVaultData(value) {
     }
     return value;
 }
-export function canonicalPolicy(value) {
-    const policy = normalizePolicy(value);
-    if (policy === null)
-        return null;
-    return {
-        whitelist: [...new Set(policy.whitelist)].sort(),
-        blacklist: [...new Set(policy.blacklist)].sort(),
-        ...(policy.whitelistSubdomains === undefined ? {} : { whitelistSubdomains: [...new Set(policy.whitelistSubdomains)].sort() }),
-    };
-}
-function sameEntries(left, right) {
-    return left.length === right.length && left.every((host, index) => host === right[index]);
-}
-/** Both arguments have already been canonicalized. */
-export function samePolicy(left, right) {
-    return sameEntries(left.whitelist, right.whitelist) && sameEntries(left.blacklist, right.blacklist)
-        && sameEntries(left.whitelistSubdomains ?? [], right.whitelistSubdomains ?? []);
-}
 /** Explicit initialization only; never a fallback for damaged existing state. */
 export function createVaultState() {
     return freezeVaultData({
-        pendingProposal: null, nextProposalId: 1, lastObservedAt: 0,
+        schema: 2, changes: [], applied: [], pendingProposal: null, nextProposalId: 1, lastObservedAt: 0,
         policyRevision: 0, lastApplied: null,
     });
 }
@@ -84,8 +68,8 @@ function readApplied(value) {
 }
 export function readVaultState(value) {
     if (!hasFields(value, [
-        "pendingProposal", "nextProposalId", "lastObservedAt", "policyRevision", "lastApplied",
-    ]) || !positiveInteger(value.nextProposalId) || !nonnegativeInteger(value.lastObservedAt)
+        "schema", "changes", "applied", "pendingProposal", "nextProposalId", "lastObservedAt", "policyRevision", "lastApplied",
+    ]) || value.schema !== 2 || !positiveInteger(value.nextProposalId) || !nonnegativeInteger(value.lastObservedAt)
         || !nonnegativeInteger(value.policyRevision))
         return null;
     const pendingProposal = value.pendingProposal === null ? null : readProposal(value.pendingProposal);
@@ -106,10 +90,10 @@ export function readVaultState(value) {
             || (pendingProposal.baseConfigurationRevision !== undefined && lastApplied.configurationRevision !== undefined
                 && pendingProposal.baseConfigurationRevision < lastApplied.configurationRevision)))
         return null;
-    return {
-        pendingProposal, nextProposalId: value.nextProposalId, lastObservedAt: value.lastObservedAt,
-        policyRevision: value.policyRevision, lastApplied,
-    };
+    const shared = { pendingProposal, nextProposalId: value.nextProposalId, lastObservedAt: value.lastObservedAt,
+        policyRevision: value.policyRevision, lastApplied };
+    const collections = readVaultCollections(value.changes, value.applied, shared);
+    return collections === null ? null : { schema: 2, ...shared, ...collections };
 }
 /** Validate and copy the complete latest snapshot before computing any change. */
 export function prepareVaultContext(input) {
@@ -140,6 +124,9 @@ export function prepareVaultContext(input) {
     }
     else if (proposal?.candidateConfiguration !== undefined || state.lastApplied?.configurationRevision !== undefined)
         return { ok: false, reason: 'INVALID_STATE' };
+    if (configuration === undefined ? state.changes.length || state.applied.length
+        : !validChangeAuthority(state, policy, input.policyRevision, configuration, input.configurationRevision))
+        return { ok: false, reason: "INVALID_STATE" };
     if (!nonnegativeInteger(input.now))
         return { ok: false, reason: "INVALID_TIME" };
     if (input.now < state.lastObservedAt)

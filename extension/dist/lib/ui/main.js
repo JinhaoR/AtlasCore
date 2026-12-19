@@ -15,7 +15,6 @@ import { atlasPage, navigationMemory } from './app/navigation-state.js';
 import { readVerifiedController } from './app/verified-view.js';
 import { canQueueOperation, selectedContext, startupCopy } from './app/presentation.js';
 import { RefreshLoop } from './app/refresh-loop.js';
-import { hasSettingsChange, matchingReview, needsPolicyReview } from './pages/vault/vault-presentation.js';
 import { viewportScrollSurface } from './app/viewport-scroll.js';
 const element = within(document.body);
 const text = (id, value) => { const node = element(id); if (node.textContent !== value)
@@ -41,24 +40,36 @@ function requestRender() {
 }
 let epoch = 0;
 const preparingScopes = new Set();
-let policyReview = null;
-let policyReviewError = '';
 let page = atlasPage(location.hash.slice(1)) ?? (params.get('view') === 'access' ? 'access' : 'home');
-let vaultSection = history.state?.atlasVaultSection === 'settings' ? 'settings' : 'sites';
-let section = page === 'vault' ? vaultSection : page;
 const setup = initializeSetup(element('setup'), send);
 const topNavigation = initializeTopNavigation(element('atlas-sidebar'), target => navigate(target));
 const siteMarks = initializeSiteMarks(element('main-content'));
 const homeGreylist = initializeHomeGreylist(element('access-section'), { send, prepare: prepareScope, label: serviceLabel, dismiss: dismissGreylist });
 const settings = initializeSettings(element('settings'), {
-    current: () => view, selected: () => selected, visible: () => page === 'settings', inVault: () => page === 'vault',
-    send, feedback, openVault: preserve => navigate('vault', preserve), leaveVault: () => navigate('settings', true),
+    current: () => view, selected: () => selected, visible: () => page === 'settings',
+    send, feedback, openVault: preserve => navigate('vault', preserve),
     openBookmarkEditor: trigger => home.openBookmarkEditor(trigger),
     initial: history.state?.atlasSettings,
     remember: () => { if (page === 'settings')
         history.pushState(historyData(), '', '#settings'); requestRender(); },
 });
-const vault = initializeVault(element('vault-section'), () => view?.controller, send, render, () => navigate(vaultSection, true));
+const vault = initializeVault(element('vault-section'), {
+    send, recover: openRecovery, settled: () => { void poll(); },
+    label: id => {
+        const change = sites.frozenReceipt(id)?.draft.changes[0];
+        return (change?.after ?? change?.before)?.metadata.label;
+    },
+    edit: (id, kind) => {
+        if (kind === 'SETTINGS') {
+            navigate('settings');
+            settings.editPending(id);
+        }
+        else {
+            navigate('sites');
+            sites.editPending(id);
+        }
+    },
+});
 const homeOrganization = initializeHomeOrganization(element('sites-section'), element('home-layout-warning'), requestRender);
 const bookmarkSync = initializeBookmarkSync(element('bookmark-sync-dialog'), element('settings-connect-bookmarks'), element('bookmark-sync-warning'), requestRender);
 setProperty(document.body.dataset, 'mode', 'control');
@@ -68,7 +79,7 @@ function feedback(message, tone = 'status') {
     syncSiteFeedback();
 }
 function syncSiteFeedback() {
-    sites.syncFeedback(element('feedback'), section === 'sites');
+    sites.syncFeedback(element('feedback'), page === 'sites');
 }
 async function send(command) {
     if (busy)
@@ -80,14 +91,9 @@ async function send(command) {
         const response = await browser.runtime.sendMessage(command);
         if (response?.view)
             view = response.view;
-        policyReview = matchingReview(view?.controller, policyReview);
-        policyReviewError = '';
         const kind = command.kind;
         const result = actionFeedback(kind, response);
-        // The Settings Vault shows the acknowledged change and announces completion in place.
-        const vaultStatusVisible = section === 'settings' && response?.result?.type === 'COMMITTED'
-            && (kind === 'PROPOSE_SETTINGS' || page === 'vault' && ['PROPOSE_CURATED_DEFAULTS', 'CONFIRM_POLICY', 'CANCEL_POLICY'].includes(kind));
-        renderFeedback(element('feedback'), vaultStatusVisible ? { ...result, message: '' } : result);
+        renderFeedback(element('feedback'), result);
         settings.diagnostics.lastAction(result.detail);
         return response;
     }
@@ -133,6 +139,7 @@ function dismissGreylist(contextId, navigationId) {
     requestRender();
 }
 const sites = initializeSites(element('sites-section'), {
+    vaultConflicts: () => view?.vaultConflicts ?? [],
     initialView: history.state?.atlasSitesView,
     initialDirectory: history.state?.atlasSitesDirectory,
     directoryChanged: () => { if (page === 'sites')
@@ -181,6 +188,7 @@ const home = initializeHome(element('workspace'), {
     chooser: element('pin-chooser'), editor: element('bookmark-editor'),
     setBookmarkEditorAvailable: settings.setBookmarkEditorAvailable,
     current: () => view, busy: () => busy, attempted: () => queryAttempted, metadata: () => sites.metadata(),
+    addSite: query => { navigate('sites'); sites.add(query); },
     chooseCategory: key => { sites.chooseCategory(key); navigate('sites'); }, categories: homeOrganization,
     siteMark: siteMarks.siteMark, open: url => send({ kind: 'OPEN_DESTINATION', url }),
     feedback, changed: requestRender, renderApp: render, retry: () => { void poll(); }, recover: openRecovery,
@@ -190,11 +198,10 @@ function render() {
     if (disposed)
         return;
     renderQueued = false;
-    const focused = document.activeElement;
-    const title = page === 'vault' ? 'Vault' : section === 'settings' ? 'Settings'
-        : section === 'sites' ? 'Sites' : section === 'access' ? 'Greylist & Journeys' : 'Home';
+    const title = page === 'vault' ? 'Vault' : page === 'settings' ? 'Settings'
+        : page === 'sites' ? 'Sites' : page === 'access' ? 'Temporary access' : 'Home';
     setProperty(document, 'title', `${title} · Atlas`);
-    setProperty(document.body.dataset, 'section', section);
+    setProperty(document.body.dataset, 'section', page);
     setProperty(document.body.dataset, 'page', page);
     setProperty(document.body.dataset, 'mode', 'control');
     const controller = view?.controller;
@@ -203,29 +210,23 @@ function render() {
     const startupMessage = startupCopy(view?.startup);
     text('startup-warning', startupMessage);
     setProperty(element('startup-warning'), 'hidden', startupMessage === '');
+    setProperty(element('recover-startup'), 'hidden', page !== 'home' || !startupMessage && status !== 'UNAVAILABLE' && status !== 'RECONCILING');
     setup.render(status === 'UNINITIALIZED', busy);
-    setProperty(element('workspace'), 'hidden', status === 'UNINITIALIZED' || section !== 'home');
-    setProperty(element('settings'), 'hidden', section !== 'settings');
-    const vaultHost = element(vaultSection === 'sites' ? 'sites-vault-host' : 'settings-workspace');
-    if (element('vault-section').parentElement !== vaultHost)
-        vaultHost.append(element('vault-section'));
-    settings.navigation.render(section === 'settings', page === 'vault' ? 'vault-section' : undefined);
-    setProperty(element('sites-workspace'), 'hidden', page === 'vault');
-    setProperty(element('sites-section'), 'hidden', section !== 'sites');
-    setProperty(element('access-section'), 'hidden', section !== 'access');
+    setProperty(element('workspace'), 'hidden', status === 'UNINITIALIZED' || page !== 'home');
+    setProperty(element('settings'), 'hidden', page !== 'settings');
+    settings.navigation.render(page === 'settings');
+    setProperty(element('vault-section'), 'hidden', page !== 'vault');
+    setProperty(element('sites-section'), 'hidden', page !== 'sites');
+    setProperty(element('access-section'), 'hidden', page !== 'access');
     setProperty(element('destinations'), 'hidden', false);
-    const proposal = controller?.snapshot?.vaultState.pendingProposal;
-    topNavigation.render(section, proposal != null, hasSettingsChange(controller));
-    const now = Date.now(); // Display only; controller uses its injected clock.
-    const vaultStatus = vault.render(policyReview, policyReviewError, ready, busy, now, vaultSection, page === 'vault');
-    sites.setVaultStatus(vaultStatus);
-    settings.render(view, ready, busy, vaultStatus);
+    const now = Date.now(); // Presentation only. Core checks its supplied time on every action.
+    topNavigation.render(page, vault.render(view, now, busy, queryAttempted, page === 'vault'));
+    settings.render(view, ready, busy, queryAttempted);
     bookmarkSync.render();
     home.render();
     sites.render(ready && !busy);
-    vault.renderReceipt(sites.frozenReceipt());
     syncSiteFeedback();
-    homeGreylist.render(view, now, busy, selected);
+    homeGreylist.render(view, now, busy, selected, queryAttempted);
     if (!restoredPage && ready && sites.session()?.loaded && homeOrganization.session()?.saved) {
         restoredPage = true;
         const position = navigation.value().pages[page], initialPage = page;
@@ -240,9 +241,6 @@ function render() {
                     document.getElementById(position.focus)?.focus({ preventScroll: true });
             });
     }
-    if (focused instanceof HTMLButtonElement && focused.closest('#vault-section') && (focused.disabled || focused.closest('[hidden]'))
-        && page === 'vault')
-        element('vault-heading').focus();
 }
 function rememberPage() {
     const focus = document.activeElement;
@@ -250,7 +248,7 @@ function rememberPage() {
         pages: { ...navigation.value().pages, [page]: { scroll: viewportScrollSurface(page, sites.view()).scrollTop, focus: focus?.id ?? '' } } });
 }
 function historyData() {
-    return { atlasSitesDirectory: sites.directory(), atlasSettings: settings.navigation.value(), atlasSitesView: sites.view(), atlasSitesSelection: sites.navigation().selection, atlasVaultSection: vaultSection };
+    return { atlasSitesDirectory: sites.directory(), atlasSettings: settings.navigation.value(), atlasSitesView: sites.view(), atlasSitesSelection: sites.navigation().selection };
 }
 function navigate(name, preserveFeedback = false, fromHistory = false) {
     const accessLink = name === 'access';
@@ -261,8 +259,6 @@ function navigate(name, preserveFeedback = false, fromHistory = false) {
     sites.leave();
     if (!preserveFeedback)
         feedback('');
-    if (name === 'vault' && !fromHistory && page !== 'vault')
-        vaultSection = section === 'settings' ? 'settings' : 'sites';
     if (!fromHistory && page !== name)
         history.pushState(historyData(), '', `#${name}`);
     if (fromHistory) {
@@ -270,40 +266,30 @@ function navigate(name, preserveFeedback = false, fromHistory = false) {
         settings.navigation.restore(history.state?.atlasSettings);
         sites.restoreView(history.state?.atlasSitesView, history.state?.atlasSitesSelection);
     }
-    if (fromHistory)
-        vaultSection = history.state?.atlasVaultSection === 'settings' ? 'settings' : 'sites';
     page = name;
-    section = name === 'vault' ? vaultSection : name;
     render();
-    const target = name === 'vault' ? element('vault-section') : accessLink ? element('temporary-title') : element('main-content');
+    const target = name === 'vault' ? element('vault-heading') : accessLink ? element('access-title') : element('main-content');
     if (name === 'sites')
         sites.focusSelection();
     else
-        (name === 'vault' ? element('vault-heading') : target.id === 'main-content' ? target : target.querySelector('summary, h2') ?? target).focus({ preventScroll: true });
+        target.focus({ preventScroll: true });
     const initialFocus = document.activeElement;
     const saved = navigation.value().pages[name];
     requestAnimationFrame(() => {
-        if (page !== name)
+        // A deep link may already have focused and scrolled to an editor or recovery control.
+        if (page !== name || document.activeElement !== initialFocus)
             return;
         if (saved)
             viewportScrollSurface(page, sites.view()).scrollTop = saved.scroll;
-        else if (name === 'vault')
-            target.scrollIntoView({ block: 'start' });
-        // Align first visits with the shared header, including in document flow.
         else
-            window.scrollTo(0, 0);
+            viewportScrollSurface(name, sites.view()).scrollTop = 0;
         if (name === 'settings' && document.activeElement === initialFocus && !fromHistory) {
-            element('settings-workspace').querySelector('.settings-card:not([hidden]) > summary')?.focus();
+            element('settings-workspace').querySelector('.settings-panel:not([hidden]) > h2')?.focus();
         }
         if (saved?.focus && document.activeElement === initialFocus && fromHistory) {
             const remembered = document.getElementById(saved.focus);
             if (remembered && !remembered.closest('[hidden]'))
                 remembered.focus({ preventScroll: true });
-        }
-        // A previous Vault offset can belong to the other host. Keep the new
-        // reading destination in view without undoing a user's move to a control.
-        if (name === 'vault' && document.activeElement === element('vault-heading')) {
-            element('vault-heading').scrollIntoView({ block: 'nearest' });
         }
     });
 }
@@ -336,7 +322,8 @@ element('skip-to-content').addEventListener('click', event => {
     main.scrollIntoView({ block: 'start' });
 });
 function openRecovery() { navigate('settings'); settings.recovery(); }
-element('sites-recovery').addEventListener('click', openRecovery);
+for (const id of ['sites-recovery', 'access-recovery', 'recover-startup'])
+    element(id).addEventListener('click', openRecovery);
 document.addEventListener('keydown', (event) => {
     if (document.querySelector('dialog[open]'))
         return;
@@ -356,19 +343,6 @@ async function refreshView() {
         if (ticket === epoch && response?.view) {
             queryAttempted = true;
             view = response.view;
-            const proposalId = view?.controller?.snapshot?.vaultState.pendingProposal?.id;
-            if (proposalId !== undefined && !busy && needsPolicyReview(view?.controller, policyReview, Date.now())) {
-                const reviewed = await browser.runtime.sendMessage({ kind: 'REVIEW_POLICY', proposalId });
-                if (ticket === epoch && reviewed?.view) {
-                    view = reviewed.view;
-                    policyReview = reviewed.result?.type === 'REVIEW' ? reviewed.result.review : null;
-                    policyReviewError = reviewed.result?.reason ?? '';
-                }
-            }
-            else if (proposalId === undefined) {
-                policyReview = null;
-                policyReviewError = '';
-            }
             if (ticket === epoch)
                 render();
             if (ticket === epoch)
@@ -383,7 +357,6 @@ async function refreshView() {
         if (ticket === epoch) {
             queryAttempted = true;
             view = null;
-            policyReview = null;
             render();
         }
     }

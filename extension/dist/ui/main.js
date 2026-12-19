@@ -505,6 +505,24 @@
     };
   }
 
+  // ../packages/core/dist/vault-policy.js
+  function canonicalPolicy(value) {
+    const policy = normalizePolicy(value);
+    if (policy === null)
+      return null;
+    return {
+      whitelist: [...new Set(policy.whitelist)].sort(),
+      blacklist: [...new Set(policy.blacklist)].sort(),
+      ...policy.whitelistSubdomains === void 0 ? {} : { whitelistSubdomains: [...new Set(policy.whitelistSubdomains)].sort() }
+    };
+  }
+  function sameEntries(left, right) {
+    return left.length === right.length && left.every((host2, index) => host2 === right[index]);
+  }
+  function samePolicy(left, right) {
+    return sameEntries(left.whitelist, right.whitelist) && sameEntries(left.blacklist, right.blacklist) && sameEntries(left.whitelistSubdomains ?? [], right.whitelistSubdomains ?? []);
+  }
+
   // ../packages/core/dist/journey-state.js
   function hasJourneyFields(value, fields2) {
     return value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === fields2.length && fields2.every((field) => Object.hasOwn(value, field));
@@ -636,20 +654,20 @@
     });
   }
   function prepareJourneyContext(input) {
-    const invalid = (reason) => ({ ok: false, reason, nextState: null });
+    const invalid2 = (reason) => ({ ok: false, reason, nextState: null });
     if (!hasJourneyFields(input, ["policy", "policyRevision", "state", "now"]))
-      return invalid("INVALID_STATE");
+      return invalid2("INVALID_STATE");
     const state = readJourneyState(input.state);
     if (state === null)
-      return invalid("INVALID_STATE");
+      return invalid2("INVALID_STATE");
     if (!nonnegativeInteger(input.now))
-      return invalid("INVALID_TIME");
+      return invalid2("INVALID_TIME");
     if (!nonnegativeInteger(input.policyRevision))
-      return invalid("INVALID_POLICY_REVISION");
+      return invalid2("INVALID_POLICY_REVISION");
     if (input.now < state.lastObservedAt)
-      return invalid("CLOCK_ROLLBACK");
+      return invalid2("CLOCK_ROLLBACK");
     if (input.policyRevision < state.policyRevision)
-      return invalid("POLICY_ROLLBACK");
+      return invalid2("POLICY_ROLLBACK");
     const now = input.now;
     const policyRevision = input.policyRevision;
     const policy = normalizePolicy(input.policy);
@@ -693,6 +711,280 @@
     return JSON.stringify(readConfiguration(left)) === JSON.stringify(readConfiguration(right));
   }
 
+  // ../packages/core/dist/vault-changes.js
+  var maxPending = 256;
+  var maxApplied = 1024;
+  var maxHosts = 4096;
+  var maxHostEntries = 32768;
+  var lists = ["whitelist", "blacklist", "whitelistSubdomains"];
+  var validSubmissionId = (id) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(id);
+  function boundedList(input, limit) {
+    return Array.isArray(input) && input.length <= limit && Object.keys(input).length === input.length;
+  }
+  function readScope(input, allowEmpty = false) {
+    if (!boundedList(input, maxHosts) || !allowEmpty && !input.length)
+      return null;
+    const hosts = [];
+    for (const host2 of input) {
+      if (typeof host2 !== "string" || normalizeHostname(host2) !== host2)
+        return null;
+      hosts.push(host2);
+    }
+    return new Set(hosts).size === hosts.length ? hosts.sort() : null;
+  }
+  function readTerms(input) {
+    if (!hasJourneyFields(input, lists) || !lists.every((k) => boundedList(input[k], maxHosts)))
+      return null;
+    const policy = canonicalPolicy(input);
+    return policy && lists.every((k) => sameEntries(policy[k], input[k])) ? policy : null;
+  }
+  function changedHosts(a, b) {
+    const hosts = /* @__PURE__ */ new Set();
+    for (const key2 of lists) {
+      const before = new Set(a[key2]), after = new Set(b[key2]);
+      for (const host2 of before)
+        if (!after.has(host2))
+          hosts.add(host2);
+      for (const host2 of after)
+        if (!before.has(host2))
+          hosts.add(host2);
+    }
+    return [...hosts].sort();
+  }
+  function termsAt(policy, names) {
+    const pick = (entries = []) => [...new Set(entries.filter((host2) => names.has(host2)))].sort();
+    return { whitelist: pick(policy.whitelist), blacklist: pick(policy.blacklist), whitelistSubdomains: pick(policy.whitelistSubdomains) };
+  }
+  function underRoot(host2, roots2) {
+    for (let i = host2.indexOf("."); i >= 0; i = host2.indexOf(".", i + 1)) {
+      if (roots2.has(host2.slice(i + 1)))
+        return true;
+    }
+    return false;
+  }
+  function roots(change) {
+    return /* @__PURE__ */ new Set([...change.before.whitelistSubdomains ?? [], ...change.after.whitelistSubdomains ?? []]);
+  }
+  function surroundingTerms(policy, change) {
+    const names = new Set(change.scopeHostnames);
+    const scopes = roots(change), parents = /* @__PURE__ */ new Set();
+    for (const host2 of names) {
+      for (let i = host2.indexOf("."); i >= 0; i = host2.indexOf(".", i + 1))
+        parents.add(host2.slice(i + 1));
+    }
+    function related(entries = [], broad = false) {
+      if (!scopes.size && !broad)
+        return [];
+      const terms = entries.filter((host2) => !names.has(host2) && (broad && parents.has(host2) || scopes.size && underRoot(host2, scopes)));
+      return [...new Set(terms)].sort();
+    }
+    return {
+      whitelist: related(policy.whitelist),
+      blacklist: related(policy.blacklist),
+      whitelistSubdomains: related(policy.whitelistSubdomains, true)
+    };
+  }
+  function managedAdditions(change, managed) {
+    const before = new Set(change.before.whitelist), blocked = new Set(change.before.blacklist);
+    const stillBlocked = new Set(change.after.blacklist);
+    return change.after.whitelist.filter((host2) => (!before.has(host2) || blocked.has(host2)) && !stillBlocked.has(host2) && managed && managedBlacklistContains(managed, host2));
+  }
+  function validTerms(change) {
+    const { scopeHostnames, before, after, coverage, managedExceptions } = change;
+    const hosts = new Set(scopeHostnames);
+    if (!samePolicy(termsAt(before, hosts), before) || !samePolicy(termsAt(after, hosts), after) || samePolicy(before, after) || !samePolicy(surroundingTerms(coverage, change), coverage))
+      return false;
+    const known = new Set(lists.flatMap((k) => [...before[k] ?? [], ...after[k] ?? []]));
+    if (scopeHostnames.some((host2) => !known.has(host2)))
+      return false;
+    const exceptions = new Set(managedExceptions);
+    const blocked = new Set(after.blacklist), allowed = new Set(after.whitelist);
+    const wasBlocked = new Set(before.blacklist), wasAllowed = new Set(before.whitelist);
+    const broad = new Set(after.whitelistSubdomains), wasBroad = new Set(before.whitelistSubdomains);
+    for (const host2 of hosts) {
+      if (blocked.has(host2) && (allowed.has(host2) || broad.has(host2)) && (!wasBlocked.has(host2) || allowed.has(host2) && !wasAllowed.has(host2) || broad.has(host2) && !wasBroad.has(host2)))
+        return false;
+      if (exceptions.has(host2) && (!allowed.has(host2) || blocked.has(host2) || wasAllowed.has(host2) && !wasBlocked.has(host2)))
+        return false;
+    }
+    if (managedExceptions.some((h) => !hosts.has(h)))
+      return false;
+    return change.kind !== "RESTORE" || sameEntries(before.blacklist, after.blacklist) && before.whitelist.every((h) => allowed.has(h)) && (before.whitelistSubdomains ?? []).every((h) => broad.has(h));
+  }
+  function withinBudget(changes) {
+    if (changes.length > maxPending)
+      return false;
+    let entries = 0;
+    for (const change of changes)
+      if (change.kind !== "SETTINGS") {
+        entries += change.scopeHostnames.length + change.managedExceptions.length;
+        for (const policy of [change.before, change.after, change.coverage])
+          for (const list of lists) {
+            const count = policy[list]?.length ?? 0;
+            if (count > maxHosts)
+              return false;
+            entries += count;
+          }
+      }
+    return entries <= maxHostEntries;
+  }
+  function disjoint(changes) {
+    const names = /* @__PURE__ */ new Set(), scopes = /* @__PURE__ */ new Set();
+    let settings2 = false, restoration = false;
+    for (const c of changes) {
+      if (c.kind === "SETTINGS") {
+        if (settings2)
+          return false;
+        settings2 = true;
+      } else {
+        if (c.kind === "RESTORE" && restoration)
+          return false;
+        if (c.kind === "RESTORE")
+          restoration = true;
+        for (const host2 of c.scopeHostnames) {
+          if (names.has(host2))
+            return false;
+          names.add(host2);
+        }
+        for (const root of roots(c))
+          scopes.add(root);
+      }
+    }
+    for (const c of changes)
+      if (c.kind !== "SETTINGS") {
+        const own = roots(c);
+        for (const host2 of c.scopeHostnames) {
+          for (let i = host2.indexOf("."); i >= 0; i = host2.indexOf(".", i + 1)) {
+            const parent = host2.slice(i + 1);
+            if (scopes.has(parent) && !own.has(parent))
+              return false;
+          }
+        }
+      }
+    return true;
+  }
+  function vaultCandidatePolicy(change, policy) {
+    return combinedPolicy([change], policy);
+  }
+  function combinedPolicy(changes, policy) {
+    const sites2 = changes.filter((c) => c.kind !== "SETTINGS");
+    if (!sites2.length)
+      return policy;
+    const hosts = new Set(sites2.flatMap((c) => c.scopeHostnames));
+    const merge = (k) => [
+      ...(policy[k] ?? []).filter((h) => !hosts.has(h)),
+      ...sites2.flatMap((c) => c.after[k] ?? [])
+    ];
+    const scopes = merge("whitelistSubdomains");
+    return {
+      whitelist: merge("whitelist"),
+      blacklist: merge("blacklist"),
+      ...policy.whitelistSubdomains || scopes.length ? { whitelistSubdomains: scopes } : {}
+    };
+  }
+  function matchingBaseline(change, policy) {
+    return samePolicy(termsAt(policy, new Set(change.scopeHostnames)), change.before) && samePolicy(surroundingTerms(policy, change), change.coverage);
+  }
+  function vaultChangeStatus(change, snapshot, now, managed) {
+    if (now >= change.confirmBy)
+      return "EXPIRED";
+    if (change.kind === "SETTINGS" ? change.baseConfigurationRevision !== snapshot.configurationRevision : !matchingBaseline(change, snapshot.policy) || managed && !sameEntries(change.managedExceptions, managedAdditions(change, managed)))
+      return "CONFLICT";
+    return now < change.readyAt ? "WAITING" : "READY";
+  }
+  function readChange(value) {
+    if (value === null || typeof value !== "object")
+      return null;
+    const kind = value.kind;
+    if (kind !== "SETTINGS" && kind !== "SITE" && kind !== "RESTORE")
+      return null;
+    const receipt = kind === "SITE" && Object.hasOwn(value, "submissionId");
+    if (!hasJourneyFields(value, [
+      "id",
+      "kind",
+      "basePolicyRevision",
+      "baseConfigurationRevision",
+      "createdAt",
+      "readyAt",
+      "confirmBy",
+      "timing",
+      ...kind === "SETTINGS" ? ["candidateConfiguration"] : ["scopeHostnames", "before", "after", "coverage", "managedExceptions"],
+      ...receipt ? ["submissionId"] : []
+    ]))
+      return null;
+    const { id, basePolicyRevision, baseConfigurationRevision, createdAt, readyAt, confirmBy } = value;
+    const timing = readVaultTiming(value.timing);
+    if (!positiveInteger(id) || !nonnegativeInteger(basePolicyRevision) || !nonnegativeInteger(baseConfigurationRevision) || !nonnegativeInteger(createdAt) || !positiveInteger(readyAt) || !positiveInteger(confirmBy) || !timing || readyAt !== createdAt + timing.waitMs || confirmBy !== readyAt + timing.confirmationWindowMs)
+      return null;
+    const common = { id, basePolicyRevision, baseConfigurationRevision, createdAt, readyAt, confirmBy, timing };
+    if (kind === "SETTINGS") {
+      const candidateConfiguration = readConfiguration(value.candidateConfiguration);
+      return candidateConfiguration && { ...common, kind, candidateConfiguration };
+    }
+    const scopeHostnames = readScope(value.scopeHostnames), managedExceptions = readScope(value.managedExceptions, true);
+    const before = readTerms(value.before), after = readTerms(value.after), coverage = readTerms(value.coverage);
+    if (!scopeHostnames || !sameEntries(scopeHostnames, value.scopeHostnames) || !managedExceptions || !sameEntries(managedExceptions, value.managedExceptions) || !before || !after || !coverage || receipt && !validSubmissionId(value.submissionId))
+      return null;
+    const change = {
+      ...common,
+      kind,
+      scopeHostnames,
+      before,
+      after,
+      coverage,
+      managedExceptions,
+      ...receipt ? { submissionId: value.submissionId } : {}
+    };
+    return validTerms(change) ? change : null;
+  }
+  function readVaultCollections(raw, evidence, state) {
+    if (!boundedList(raw, maxPending) || !boundedList(evidence, maxApplied))
+      return null;
+    const ids = /* @__PURE__ */ new Set(), receipts = /* @__PURE__ */ new Set();
+    const { pendingProposal, lastApplied, nextProposalId } = state;
+    function unique(id, receipt) {
+      if (id >= nextProposalId || ids.has(id) || receipt && receipts.has(receipt))
+        return false;
+      ids.add(id);
+      if (receipt)
+        receipts.add(receipt);
+      return true;
+    }
+    if (pendingProposal)
+      ids.add(pendingProposal.id);
+    if (lastApplied)
+      ids.add(lastApplied.proposalId);
+    const changes = [], applied = [];
+    for (const entry of raw) {
+      const change = readChange(entry);
+      const prev = changes.at(-1);
+      if (change === null || !unique(change.id, change.kind === "SETTINGS" ? void 0 : change.submissionId) || change.createdAt > state.lastObservedAt || change.basePolicyRevision > state.policyRevision || prev && (prev.id >= change.id || prev.createdAt > change.createdAt || prev.basePolicyRevision > change.basePolicyRevision || prev.baseConfigurationRevision > change.baseConfigurationRevision))
+        return null;
+      changes.push(change);
+    }
+    if (!withinBudget(changes) || !disjoint(changes))
+      return null;
+    for (const entry of evidence) {
+      const receipt = entry !== null && typeof entry === "object" && Object.hasOwn(entry, "submissionId");
+      if (!hasJourneyFields(entry, ["proposalId", "policyRevision", "configurationRevision", ...receipt ? ["submissionId"] : []]))
+        return null;
+      const { proposalId, policyRevision, configurationRevision } = entry;
+      const prev = applied.at(-1);
+      if (!positiveInteger(proposalId) || !nonnegativeInteger(policyRevision) || !nonnegativeInteger(configurationRevision) || policyRevision + configurationRevision === 0 || policyRevision > state.policyRevision || prev && (prev.policyRevision > policyRevision || prev.configurationRevision > configurationRevision) || receipt && (!validSubmissionId(entry.submissionId) || !policyRevision) || !unique(proposalId, entry.submissionId))
+        return null;
+      applied.push({
+        proposalId,
+        policyRevision,
+        configurationRevision,
+        ...receipt ? { submissionId: entry.submissionId } : {}
+      });
+    }
+    return { changes, applied };
+  }
+  function validChangeAuthority(state, policy, revision, configuration, configRevision) {
+    return state.changes.every((c) => c.baseConfigurationRevision <= configRevision && (c.baseConfigurationRevision !== configRevision || c.timing.waitMs === configuration.vaultTiming.waitMs && c.timing.confirmationWindowMs === configuration.vaultTiming.confirmationWindowMs) && (c.kind === "SETTINGS" ? c.baseConfigurationRevision !== configRevision || !sameConfiguration(configuration, c.candidateConfiguration) : c.basePolicyRevision !== revision || matchingBaseline(c, policy))) && state.applied.every((a) => a.configurationRevision <= configRevision);
+  }
+
   // ../packages/core/dist/vault-state.js
   function hasFields2(value, fields2) {
     return value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === fields2.length && fields2.every((field) => Object.hasOwn(value, field));
@@ -704,22 +996,6 @@
       Object.freeze(value);
     }
     return value;
-  }
-  function canonicalPolicy(value) {
-    const policy = normalizePolicy(value);
-    if (policy === null)
-      return null;
-    return {
-      whitelist: [...new Set(policy.whitelist)].sort(),
-      blacklist: [...new Set(policy.blacklist)].sort(),
-      ...policy.whitelistSubdomains === void 0 ? {} : { whitelistSubdomains: [...new Set(policy.whitelistSubdomains)].sort() }
-    };
-  }
-  function sameEntries(left, right) {
-    return left.length === right.length && left.every((host2, index) => host2 === right[index]);
-  }
-  function samePolicy(left, right) {
-    return sameEntries(left.whitelist, right.whitelist) && sameEntries(left.blacklist, right.blacklist) && sameEntries(left.whitelistSubdomains ?? [], right.whitelistSubdomains ?? []);
   }
   function readProposal(value) {
     const protectedFields = value !== null && typeof value === "object" && Object.hasOwn(value, "candidateConfiguration");
@@ -764,12 +1040,15 @@
   }
   function readVaultState(value) {
     if (!hasFields2(value, [
+      "schema",
+      "changes",
+      "applied",
       "pendingProposal",
       "nextProposalId",
       "lastObservedAt",
       "policyRevision",
       "lastApplied"
-    ]) || !positiveInteger(value.nextProposalId) || !nonnegativeInteger(value.lastObservedAt) || !nonnegativeInteger(value.policyRevision))
+    ]) || value.schema !== 2 || !positiveInteger(value.nextProposalId) || !nonnegativeInteger(value.lastObservedAt) || !nonnegativeInteger(value.policyRevision))
       return null;
     const pendingProposal = value.pendingProposal === null ? null : readProposal(value.pendingProposal);
     const lastApplied = value.lastApplied === null ? null : readApplied(value.lastApplied);
@@ -781,13 +1060,15 @@
       return null;
     if (pendingProposal !== null && lastApplied !== null && (pendingProposal.id <= lastApplied.proposalId || pendingProposal.basePolicyRevision < lastApplied.policyRevision || pendingProposal.baseConfigurationRevision !== void 0 && lastApplied.configurationRevision !== void 0 && pendingProposal.baseConfigurationRevision < lastApplied.configurationRevision))
       return null;
-    return {
+    const shared = {
       pendingProposal,
       nextProposalId: value.nextProposalId,
       lastObservedAt: value.lastObservedAt,
       policyRevision: value.policyRevision,
       lastApplied
     };
+    const collections = readVaultCollections(value.changes, value.applied, shared);
+    return collections === null ? null : { schema: 2, ...shared, ...collections };
   }
   function prepareVaultContext(input) {
     const protectedFields = input !== null && typeof input === "object" && Object.hasOwn(input, "configuration");
@@ -819,6 +1100,8 @@
       if ((proposal?.baseConfigurationRevision ?? 0) > input.configurationRevision || (state.lastApplied?.configurationRevision ?? 0) > input.configurationRevision)
         return { ok: false, reason: "CONFIGURATION_ROLLBACK" };
     } else if (proposal?.candidateConfiguration !== void 0 || state.lastApplied?.configurationRevision !== void 0)
+      return { ok: false, reason: "INVALID_STATE" };
+    if (configuration === void 0 ? state.changes.length || state.applied.length : !validChangeAuthority(state, policy, input.policyRevision, configuration, input.configurationRevision))
       return { ok: false, reason: "INVALID_STATE" };
     if (!nonnegativeInteger(input.now))
       return { ok: false, reason: "INVALID_TIME" };
@@ -924,8 +1207,7 @@
       removed: before.filter((host2) => !afterSet.has(host2))
     };
   }
-  function classification(hostname2, policy) {
-    const decision = evaluate(hostname2, policy);
+  function classification(decision) {
     return decision.outcome === "ALLOW" ? "WHITELIST" : decision.outcome === "DENY" ? "BLACKLIST" : "GREYLIST";
   }
   function reviewPolicyProposal(proposalId, input) {
@@ -940,6 +1222,9 @@
       return { ok: false, reason: "POLICY_CHANGED" };
     if (configuration !== void 0 && proposal.baseConfigurationRevision !== configurationRevision)
       return { ok: false, reason: "CONFIGURATION_CHANGED" };
+    return freezeVaultData({ ok: true, review: reviewTerms(proposal, policy, now, configuration) });
+  }
+  function reviewTerms(proposal, policy, now, configuration) {
     const candidate = proposal.candidatePolicy;
     const hosts = [.../* @__PURE__ */ new Set([
       ...policy.whitelist,
@@ -950,34 +1235,32 @@
       ...candidate.whitelistSubdomains ?? []
     ])].sort();
     const classifications = [];
-    for (const hostname2 of hosts) {
-      const before = classification(hostname2, policy);
-      const after = classification(hostname2, candidate);
+    const prior = evaluateMany(hosts, policy), proposed = evaluateMany(hosts, candidate);
+    for (const [i, hostname2] of hosts.entries()) {
+      const before = classification(prior[i]);
+      const after = classification(proposed[i]);
       if (before !== after)
         classifications.push({ hostname: hostname2, before, after });
     }
-    return freezeVaultData({
-      ok: true,
-      review: {
-        proposalId: proposal.id,
-        basePolicyRevision: proposal.basePolicyRevision,
-        candidatePolicy: candidate,
-        createdAt: proposal.createdAt,
-        readyAt: proposal.readyAt,
-        confirmBy: proposal.confirmBy,
-        phase: now >= proposal.confirmBy ? "EXPIRED" : now < proposal.readyAt ? "WAITING" : "READY",
-        whitelist: listChanges(policy.whitelist, candidate.whitelist),
-        ...policy.whitelistSubdomains === void 0 && candidate.whitelistSubdomains === void 0 ? {} : { whitelistSubdomains: listChanges(policy.whitelistSubdomains ?? [], candidate.whitelistSubdomains ?? []) },
-        blacklist: listChanges(policy.blacklist, candidate.blacklist),
-        classifications,
-        invalidatesAccess: !samePolicy(candidate, policy),
-        ...configuration === void 0 ? {} : {
-          currentConfiguration: configuration,
-          candidateConfiguration: proposal.candidateConfiguration,
-          baseConfigurationRevision: proposal.baseConfigurationRevision
-        }
+    return {
+      proposalId: proposal.id,
+      basePolicyRevision: proposal.basePolicyRevision,
+      candidatePolicy: candidate,
+      createdAt: proposal.createdAt,
+      readyAt: proposal.readyAt,
+      confirmBy: proposal.confirmBy,
+      phase: now >= proposal.confirmBy ? "EXPIRED" : now < proposal.readyAt ? "WAITING" : "READY",
+      whitelist: listChanges(policy.whitelist, candidate.whitelist),
+      ...policy.whitelistSubdomains === void 0 && candidate.whitelistSubdomains === void 0 ? {} : { whitelistSubdomains: listChanges(policy.whitelistSubdomains ?? [], candidate.whitelistSubdomains ?? []) },
+      blacklist: listChanges(policy.blacklist, candidate.blacklist),
+      classifications,
+      invalidatesAccess: !samePolicy(candidate, policy),
+      ...configuration === void 0 ? {} : {
+        currentConfiguration: configuration,
+        candidateConfiguration: proposal.candidateConfiguration,
+        baseConfigurationRevision: proposal.baseConfigurationRevision
       }
-    });
+    };
   }
   function prepareVaultCommit(proposalId, input) {
     const prepared = prepareVaultContext(input);
@@ -1206,47 +1489,262 @@
 
   // ../packages/core/dist/atlas-state.js
   function validateAtlasSnapshot(input) {
-    const invalid = (reason, component) => ({ ok: false, reason, component });
+    const invalid2 = (reason, component) => ({ ok: false, reason, component });
     if (!hasJourneyFields(input, ["policy", "policyRevision", "configuration", "configurationRevision", "accessState", "vaultState", "journeyState"])) {
-      return invalid("INVALID_SNAPSHOT", "snapshot");
+      return invalid2("INVALID_SNAPSHOT", "snapshot");
     }
     const policy = normalizePolicy(input.policy);
     if (policy === null)
-      return invalid("INVALID_POLICY", "policy");
+      return invalid2("INVALID_POLICY", "policy");
     if (!nonnegativeInteger(input.policyRevision))
-      return invalid("INVALID_POLICY_REVISION", "policyRevision");
+      return invalid2("INVALID_POLICY_REVISION", "policyRevision");
     const configuration = readConfiguration(input.configuration);
     if (configuration === null || !nonnegativeInteger(input.configurationRevision))
-      return invalid("INVALID_CONFIGURATION", "configuration");
+      return invalid2("INVALID_CONFIGURATION", "configuration");
     const accessState = readAccessState(input.accessState);
     if (accessState === null)
-      return invalid("INVALID_ACCESS_STATE", "accessState");
+      return invalid2("INVALID_ACCESS_STATE", "accessState");
     const vaultState = readVaultState(input.vaultState);
     if (vaultState === null)
-      return invalid("INVALID_VAULT_STATE", "vaultState");
+      return invalid2("INVALID_VAULT_STATE", "vaultState");
     const journeyState = readJourneyState(input.journeyState);
     if (journeyState === null)
-      return invalid("INVALID_JOURNEY_STATE", "journeyState");
+      return invalid2("INVALID_JOURNEY_STATE", "journeyState");
     for (const [component, state] of [
       ["accessState", accessState],
       ["vaultState", vaultState],
       ["journeyState", journeyState]
     ]) {
       if (state.policyRevision > input.policyRevision)
-        return invalid("POLICY_ROLLBACK", component);
+        return invalid2("POLICY_ROLLBACK", component);
     }
+    if (!validChangeAuthority(vaultState, policy, input.policyRevision, configuration, input.configurationRevision))
+      return invalid2("INVALID_VAULT_STATE", "vaultState");
     const proposal = vaultState.pendingProposal;
     if (proposal !== null && proposal.candidateConfiguration === void 0 || vaultState.lastApplied !== null && vaultState.lastApplied.configurationRevision === void 0)
-      return invalid("INVALID_VAULT_STATE", "vaultState");
+      return invalid2("INVALID_VAULT_STATE", "vaultState");
     if ((proposal?.baseConfigurationRevision ?? 0) > input.configurationRevision || (vaultState.lastApplied?.configurationRevision ?? 0) > input.configurationRevision)
-      return invalid("CONFIGURATION_ROLLBACK", "configurationRevision");
+      return invalid2("CONFIGURATION_ROLLBACK", "configurationRevision");
     const canonical = canonicalPolicy(policy);
     if (proposal !== null && proposal.basePolicyRevision === input.policyRevision && proposal.baseConfigurationRevision === input.configurationRevision && samePolicy(proposal.candidatePolicy, canonical) && sameConfiguration(proposal.candidateConfiguration, configuration)) {
-      return invalid("INVALID_VAULT_STATE", "vaultState");
+      return invalid2("INVALID_VAULT_STATE", "vaultState");
     }
     return freezeVaultData({
       ok: true,
       snapshot: { policy, policyRevision: input.policyRevision, configuration, configurationRevision: input.configurationRevision, accessState, vaultState, journeyState }
+    });
+  }
+
+  // ../packages/core/dist/vault-operations.js
+  var invalid = (reason = "INVALID_OPERATION") => ({ ok: false, reason });
+  var valid = (value) => ({ ok: true, value });
+  function readProposalOperation(input) {
+    const { kind } = input;
+    const editing = Object.hasOwn(input, "replaceId");
+    if (editing && !positiveInteger(input.replaceId))
+      return invalid("INVALID_PROPOSAL_ID");
+    const edit = editing ? { replaceId: input.replaceId } : {};
+    if (kind === "PROPOSE_SETTINGS") {
+      const guarded = Object.hasOwn(input, "baseConfigurationRevision");
+      if (!hasJourneyFields(input, [
+        "kind",
+        "candidateConfiguration",
+        ...Object.keys(edit),
+        ...guarded ? ["baseConfigurationRevision"] : []
+      ]) || editing && !guarded)
+        return invalid();
+      const candidateConfiguration = readConfiguration(input.candidateConfiguration);
+      if (!candidateConfiguration)
+        return invalid("INVALID_CONFIGURATION");
+      if (!guarded)
+        return valid({ kind, candidateConfiguration });
+      if (!nonnegativeInteger(input.baseConfigurationRevision))
+        return invalid("INVALID_CONFIGURATION");
+      return valid({ kind, candidateConfiguration, baseConfigurationRevision: input.baseConfigurationRevision, ...edit });
+    }
+    const correlated = Object.hasOwn(input, "submissionId"), scoped = Object.hasOwn(input, "scopeHostnames");
+    if (!hasJourneyFields(input, [
+      "kind",
+      "candidatePolicy",
+      "basePolicyRevision",
+      ...Object.keys(edit),
+      ...correlated ? ["submissionId"] : [],
+      ...scoped ? ["scopeHostnames"] : []
+    ]))
+      return invalid();
+    const { basePolicyRevision } = input;
+    if (!nonnegativeInteger(basePolicyRevision))
+      return invalid("INVALID_POLICY_REVISION");
+    const candidatePolicy = canonicalPolicy(input.candidatePolicy);
+    if (!candidatePolicy)
+      return invalid("INVALID_CANDIDATE_POLICY");
+    if (kind === "PROPOSE_RESTORE" && !editing && !correlated && !scoped)
+      return valid({ kind, candidatePolicy, basePolicyRevision });
+    if (kind !== "PROPOSE_SITE" || correlated && !validSubmissionId(input.submissionId))
+      return invalid();
+    const scopeHostnames = scoped ? readScope(input.scopeHostnames) : void 0;
+    if (scopeHostnames === null)
+      return invalid("INVALID_SCOPE");
+    return valid({
+      kind,
+      candidatePolicy,
+      basePolicyRevision,
+      ...edit,
+      ...scopeHostnames ? { scopeHostnames } : {},
+      ...correlated ? { submissionId: input.submissionId } : {}
+    });
+  }
+  function readBulkIds(input) {
+    if (!boundedList(input, maxPending) || !input.length)
+      return null;
+    const ids = [...input];
+    return ids.every(positiveInteger) && new Set(ids).size === ids.length ? ids : null;
+  }
+  function scopeOf(policy, candidate, explicit) {
+    const difference = changedHosts(policy, candidate);
+    if (!difference.length)
+      return invalid("NO_POLICY_CHANGE");
+    const scopeHostnames = explicit ?? readScope(difference);
+    if (!scopeHostnames)
+      return invalid("VAULT_FULL");
+    const names = new Set(scopeHostnames);
+    if (difference.some((host2) => !names.has(host2)))
+      return invalid("INVALID_SCOPE");
+    const scope = { scopeHostnames, before: termsAt(policy, names), after: termsAt(candidate, names) };
+    return valid({ ...scope, coverage: surroundingTerms(policy, scope) });
+  }
+  function equivalent(a, b) {
+    if (a.kind === "SETTINGS")
+      return b.kind === "SETTINGS" && sameConfiguration(a.candidateConfiguration, b.candidateConfiguration);
+    return a.kind === b.kind && samePolicy(a.before, b.before) && samePolicy(a.after, b.after) && sameEntries(a.scopeHostnames, b.scopeHostnames) && samePolicy(a.coverage, b.coverage) && sameEntries(a.managedExceptions, b.managedExceptions);
+  }
+  function legacyConflict(s, candidate, settings2, changes) {
+    if (!changes.length)
+      return false;
+    if (settings2 && changes.some((c) => c.kind === "SETTINGS"))
+      return true;
+    const scope = scopeOf(s.policy, candidate);
+    if (!scope.ok)
+      return scope.reason !== "NO_POLICY_CHANGE";
+    return !disjoint([...changes, { ...scope.value, kind: "SITE" }]);
+  }
+  function proposeChange(s, now, op, managed) {
+    const state = s.vaultState;
+    const current2 = state.changes.filter((c) => now < c.confirmBy);
+    const replaceId = op.kind !== "PROPOSE_RESTORE" ? op.replaceId : void 0;
+    const replacing = current2.find((c) => c.id === replaceId);
+    if (replaceId !== void 0 && !replacing)
+      return invalid("PROPOSAL_NOT_FOUND");
+    const timing = s.configuration.vaultTiming;
+    const readyAt = now + timing.waitMs, confirmBy = readyAt + timing.confirmationWindowMs;
+    const id = state.nextProposalId;
+    const common = {
+      id,
+      createdAt: now,
+      readyAt,
+      confirmBy,
+      timing,
+      basePolicyRevision: s.policyRevision,
+      baseConfigurationRevision: s.configurationRevision
+    };
+    let change;
+    if (op.kind === "PROPOSE_SETTINGS") {
+      if (op.baseConfigurationRevision !== s.configurationRevision)
+        return invalid("CONFIGURATION_CHANGED");
+      if (sameConfiguration(op.candidateConfiguration, s.configuration))
+        return invalid("NO_POLICY_CHANGE");
+      change = { ...common, kind: "SETTINGS", candidateConfiguration: op.candidateConfiguration };
+    } else {
+      if (op.basePolicyRevision !== s.policyRevision)
+        return invalid("POLICY_CHANGED");
+      const scope = scopeOf(s.policy, op.candidatePolicy, op.kind === "PROPOSE_SITE" ? op.scopeHostnames : void 0);
+      if (!scope.ok)
+        return scope;
+      change = {
+        ...common,
+        ...scope.value,
+        kind: op.kind === "PROPOSE_SITE" ? "SITE" : "RESTORE",
+        managedExceptions: managedAdditions(scope.value, managed),
+        ...op.kind === "PROPOSE_SITE" && op.submissionId ? { submissionId: op.submissionId } : {}
+      };
+      if (!validTerms(change))
+        return invalid("PROPOSAL_CONFLICT");
+    }
+    if (replacing && replacing.kind !== change.kind)
+      return invalid("INVALID_OPERATION");
+    const receipt = change.kind === "SETTINGS" ? void 0 : change.submissionId;
+    const prior = receipt && state.changes.find((c) => c.kind !== "SETTINGS" && c.submissionId === receipt);
+    if (receipt && (state.applied.some((a) => a.submissionId === receipt) || prior && !equivalent(prior, change)))
+      return invalid("PROPOSAL_CONFLICT");
+    for (const other of current2) {
+      if (equivalent(other, change) && vaultChangeStatus(other, s, now, managed) !== "CONFLICT") {
+        if (replacing && other.id !== replacing.id)
+          return invalid("PROPOSAL_CONFLICT");
+        return valid({ snapshot: s, id: other.id });
+      }
+    }
+    if (prior)
+      return invalid("PROPOSAL_CONFLICT");
+    const pending = state.pendingProposal;
+    if (pending && pending.confirmBy > now && pending.basePolicyRevision === s.policyRevision && pending.baseConfigurationRevision === s.configurationRevision && legacyConflict(s, pending.candidatePolicy, !sameConfiguration(s.configuration, pending.candidateConfiguration), [change]))
+      return invalid("PROPOSAL_CONFLICT");
+    const changes = [...current2.filter((c) => c.id !== replaceId), change];
+    if (!withinBudget(changes))
+      return invalid("VAULT_FULL");
+    if (!disjoint(changes))
+      return invalid("PROPOSAL_CONFLICT");
+    if (!positiveInteger(id + 1))
+      return invalid("ID_EXHAUSTED");
+    if (!positiveInteger(readyAt) || !positiveInteger(confirmBy))
+      return invalid("TIME_OVERFLOW");
+    return valid({ id, snapshot: { ...s, vaultState: { ...state, changes, nextProposalId: id + 1 } } });
+  }
+  function confirmChanges(s, now, ids, bulk, managed) {
+    const state = s.vaultState, selected2 = [];
+    for (const id of ids) {
+      const c = state.changes.find((change) => change.id === id);
+      if (!c) {
+        if (state.applied.some((a) => a.proposalId === id))
+          return invalid("ALREADY_COMMITTED");
+        return invalid(state.pendingProposal?.id === id ? "INVALID_OPERATION" : "PROPOSAL_NOT_FOUND");
+      }
+      if (bulk && c.kind !== "SITE")
+        return invalid();
+      switch (vaultChangeStatus(c, s, now, managed)) {
+        case "EXPIRED":
+          return invalid("PROPOSAL_EXPIRED");
+        case "CONFLICT":
+          return invalid("PROPOSAL_CONFLICT");
+        case "WAITING":
+          return invalid("NOT_READY");
+      }
+      selected2.push(c);
+    }
+    if (!disjoint(selected2))
+      return invalid("PROPOSAL_CONFLICT");
+    const settings2 = selected2[0]?.kind === "SETTINGS" ? selected2[0] : null;
+    const policyRevision = s.policyRevision + (settings2 ? 0 : 1);
+    const configurationRevision = s.configurationRevision + (settings2 ? 1 : 0);
+    if (!nonnegativeInteger(policyRevision) || !nonnegativeInteger(configurationRevision))
+      return invalid("REVISION_EXHAUSTED");
+    const policy = combinedPolicy(selected2, s.policy);
+    if (!canonicalPolicy(policy))
+      return invalid("INVALID_CANDIDATE_POLICY");
+    const consumed = new Set(ids);
+    const applied = [...state.applied, ...selected2.map((c) => ({
+      proposalId: c.id,
+      policyRevision,
+      configurationRevision,
+      ...c.kind !== "SETTINGS" && c.submissionId ? { submissionId: c.submissionId } : {}
+    }))].slice(-maxApplied);
+    return valid({
+      ...s,
+      policy,
+      policyRevision,
+      configuration: settings2?.candidateConfiguration ?? s.configuration,
+      configurationRevision,
+      accessState: { ...s.accessState, policyRevision },
+      vaultState: { ...state, policyRevision, changes: state.changes.filter((c) => !consumed.has(c.id)), applied }
     });
   }
 
@@ -1350,16 +1848,16 @@
     return hasJourneyFields(input, ["hostname"]) ? normalizeTarget(input) : null;
   }
   function readOperation(value) {
-    const invalid = (reason = "INVALID_OPERATION") => ({ ok: false, reason });
-    const valid = (operation) => ({ ok: true, operation });
+    const invalid2 = (reason = "INVALID_OPERATION") => ({ ok: false, reason });
+    const valid2 = (operation) => ({ ok: true, operation });
     if (value === null || typeof value !== "object" || Array.isArray(value))
-      return invalid();
+      return invalid2();
     const input = value;
     const kind = input.kind;
     switch (kind) {
       case "CHECK_DOWNLOAD": {
         const operation = readDownloadOperation(value);
-        return operation === null ? invalid() : valid(operation);
+        return operation === null ? invalid2() : valid2(operation);
       }
       case "BEGIN_NAVIGATION":
       case "CHECK_NAVIGATION":
@@ -1368,29 +1866,29 @@
         if (input.context !== null && typeof input.context === "object" && Object.hasOwn(input.context, "continuation"))
           fields2.push("continuation");
         if (!hasJourneyFields(input, ["kind", "target", "context"]) || !hasJourneyFields(input.context, fields2))
-          return invalid();
+          return invalid2();
         const target = readTarget(input.target);
         if (target === null)
-          return invalid("INVALID_TARGET");
+          return invalid2("INVALID_TARGET");
         const { contextId, journeyId: journeyId2 } = input.context;
         if (!validContextId(contextId))
-          return invalid("INVALID_CONTEXT_ID");
+          return invalid2("INVALID_CONTEXT_ID");
         if (journeyId2 !== null && !positiveInteger(journeyId2))
-          return invalid("INVALID_JOURNEY_ID");
+          return invalid2("INVALID_JOURNEY_ID");
         const continuation = Object.hasOwn(input.context, "continuation") ? readJourneyContinuation(input.context.continuation) : void 0;
         if (continuation === null)
-          return invalid("INVALID_NAVIGATION");
-        return valid({ kind, target, context: { contextId, journeyId: journeyId2, ...continuation === void 0 ? {} : { continuation } } });
+          return invalid2("INVALID_NAVIGATION");
+        return valid2({ kind, target, context: { contextId, journeyId: journeyId2, ...continuation === void 0 ? {} : { continuation } } });
       }
       case "START_ACCESS": {
         const scoped = Object.hasOwn(input, "scopeHostnames");
         if (!hasJourneyFields(input, ["kind", "target", ...scoped ? ["scopeHostnames"] : []]))
-          return invalid();
+          return invalid2();
         const target = readTarget(input.target);
         if (target === null)
-          return invalid("INVALID_TARGET");
+          return invalid2("INVALID_TARGET");
         const scopeHostnames = scoped ? readAccessScope(input.scopeHostnames, target.hostname) : void 0;
-        return scopeHostnames === null ? invalid("INVALID_SCOPE") : valid({
+        return scopeHostnames === null ? invalid2("INVALID_SCOPE") : valid2({
           kind,
           target,
           ...scopeHostnames === void 0 ? {} : { scopeHostnames }
@@ -1400,53 +1898,59 @@
       case "CANCEL_ACCESS":
       case "END_ACCESS":
         if (!hasJourneyFields(input, ["kind", "requestId"]))
-          return invalid();
-        return positiveInteger(input.requestId) ? valid({ kind, requestId: input.requestId }) : invalid("INVALID_REQUEST_ID");
+          return invalid2();
+        return positiveInteger(input.requestId) ? valid2({ kind, requestId: input.requestId }) : invalid2("INVALID_REQUEST_ID");
       case "PROPOSE_POLICY": {
         if (!hasJourneyFields(input, ["kind", "candidatePolicy"]))
-          return invalid();
+          return invalid2();
         const candidatePolicy = normalizePolicy(input.candidatePolicy);
-        return candidatePolicy === null ? invalid("INVALID_CANDIDATE_POLICY") : valid({ kind, candidatePolicy });
+        return candidatePolicy === null ? invalid2("INVALID_CANDIDATE_POLICY") : valid2({ kind, candidatePolicy });
       }
       case "REMOVE_WHITELIST": {
         if (!hasJourneyFields(input, ["kind", "candidatePolicy", "basePolicyRevision"]))
-          return invalid();
+          return invalid2();
         if (!nonnegativeInteger(input.basePolicyRevision))
-          return invalid("INVALID_POLICY_REVISION");
+          return invalid2("INVALID_POLICY_REVISION");
         const candidatePolicy = normalizePolicy(input.candidatePolicy);
-        return candidatePolicy === null ? invalid("INVALID_CANDIDATE_POLICY") : valid({ kind, candidatePolicy, basePolicyRevision: input.basePolicyRevision });
+        return candidatePolicy === null ? invalid2("INVALID_CANDIDATE_POLICY") : valid2({ kind, candidatePolicy, basePolicyRevision: input.basePolicyRevision });
       }
+      case "PROPOSE_SITE":
+      case "PROPOSE_RESTORE":
       case "PROPOSE_SETTINGS": {
-        if (!hasJourneyFields(input, ["kind", "candidateConfiguration"]))
-          return invalid();
-        const candidateConfiguration = readConfiguration(input.candidateConfiguration);
-        return candidateConfiguration === null ? invalid("INVALID_CONFIGURATION") : valid({ kind, candidateConfiguration });
+        const parsed = readProposalOperation(input);
+        return parsed.ok ? valid2(parsed.value) : parsed;
+      }
+      case "CONFIRM_SITES": {
+        if (!hasJourneyFields(input, ["kind", "proposalIds"]))
+          return invalid2();
+        const proposalIds = readBulkIds(input.proposalIds);
+        return proposalIds ? valid2({ kind, proposalIds }) : invalid2();
       }
       case "REVIEW_POLICY":
       case "CONFIRM_POLICY":
       case "CANCEL_POLICY":
         if (!hasJourneyFields(input, ["kind", "proposalId"]))
-          return invalid();
-        return positiveInteger(input.proposalId) ? valid({ kind, proposalId: input.proposalId }) : invalid("INVALID_PROPOSAL_ID");
+          return invalid2();
+        return positiveInteger(input.proposalId) ? valid2({ kind, proposalId: input.proposalId }) : invalid2("INVALID_PROPOSAL_ID");
       case "START_JOURNEY": {
         if (!hasJourneyFields(input, ["kind", "root", "contextId"]))
-          return invalid();
+          return invalid2();
         if (!validContextId(input.contextId))
-          return invalid("INVALID_CONTEXT_ID");
+          return invalid2("INVALID_CONTEXT_ID");
         const root = readTarget(input.root);
-        return root === null ? invalid("INVALID_TARGET") : valid({ kind, root, contextId: input.contextId });
+        return root === null ? invalid2("INVALID_TARGET") : valid2({ kind, root, contextId: input.contextId });
       }
       case "CANCEL_JOURNEY":
       case "CLOSE_JOURNEY_CONTEXT":
         if (!hasJourneyFields(input, ["kind", "journeyId", "contextId"]))
-          return invalid();
+          return invalid2();
         if (!validContextId(input.contextId))
-          return invalid("INVALID_CONTEXT_ID");
-        return positiveInteger(input.journeyId) ? valid({ kind, journeyId: input.journeyId, contextId: input.contextId }) : invalid("INVALID_JOURNEY_ID");
+          return invalid2("INVALID_CONTEXT_ID");
+        return positiveInteger(input.journeyId) ? valid2({ kind, journeyId: input.journeyId, contextId: input.contextId }) : invalid2("INVALID_JOURNEY_ID");
       case "OBSERVE_TIME":
-        return hasJourneyFields(input, ["kind"]) ? valid({ kind }) : invalid();
+        return hasJourneyFields(input, ["kind"]) ? valid2({ kind }) : invalid2();
       default:
-        return invalid();
+        return invalid2();
     }
   }
   function accessContext(snapshot, now) {
@@ -1677,19 +2181,56 @@
         const end = operation.kind === "CANCEL_JOURNEY" ? cancelJourney : closeJourneyContext;
         return journeyPlan(operation.kind, end(operation.journeyId, operation.contextId, journeyContext(observation, now)), observation);
       }
+      case "PROPOSE_SITE":
+      case "PROPOSE_RESTORE":
       case "PROPOSE_SETTINGS":
       case "PROPOSE_POLICY": {
-        const proposed = operation.kind === "PROPOSE_SETTINGS" ? createSettingsProposal(operation.candidateConfiguration, vaultContext(observation, now)) : createPolicyProposal(operation.candidatePolicy, vaultContext(observation, now), configuration.vaultTiming);
+        if (operation.kind !== "PROPOSE_POLICY" && (operation.kind !== "PROPOSE_SETTINGS" || operation.baseConfigurationRevision !== void 0)) {
+          const created = proposeChange(observation, now, operation, managedList);
+          return created.ok ? makePlan({ type: "TRANSITION_PREPARED", operation: operation.kind, id: created.value.id }, observation, created.value.snapshot) : reject4(created.reason, observation);
+        }
+        if (legacyConflict(observation, operation.kind === "PROPOSE_POLICY" ? operation.candidatePolicy : observation.policy, operation.kind === "PROPOSE_SETTINGS", observation.vaultState.changes.filter((c) => c.confirmBy > now)))
+          return reject4("PROPOSAL_CONFLICT", observation);
+        const legacy = vaultContext(observation, now);
+        const pending2 = legacy.state.pendingProposal;
+        if (pending2 && pending2.confirmBy <= now)
+          legacy.state = { ...legacy.state, pendingProposal: null };
+        const proposed = operation.kind === "PROPOSE_SETTINGS" ? createSettingsProposal(operation.candidateConfiguration, legacy) : createPolicyProposal(operation.candidatePolicy, legacy, configuration.vaultTiming);
         return proposed.ok ? makePlan({ type: "TRANSITION_PREPARED", operation: operation.kind, id: proposed.proposal.id }, observation, { ...observation, vaultState: proposed.nextState }) : reject4(proposed.reason, observation);
       }
       case "CANCEL_POLICY": {
+        const vaultState = observation.vaultState;
+        if (vaultState.changes.some((c) => c.id === operation.proposalId)) {
+          const changes = vaultState.changes.filter((c) => c.id !== operation.proposalId);
+          return makePlan({ type: "TRANSITION_PREPARED", operation: operation.kind, id: operation.proposalId }, observation, { ...observation, vaultState: { ...vaultState, changes } });
+        }
+        if (vaultState.applied.some((a) => a.proposalId === operation.proposalId))
+          return reject4("ALREADY_COMMITTED", observation);
         const cancelled = cancelPolicyProposal(operation.proposalId, vaultContext(observation, now));
         return cancelled.ok ? makePlan({ type: "TRANSITION_PREPARED", operation: operation.kind, id: cancelled.proposalId }, observation, { ...observation, vaultState: cancelled.nextState }) : reject4(cancelled.reason, observation);
       }
+      case "CONFIRM_SITES":
       case "CONFIRM_POLICY": {
+        const legacy = observation.vaultState.pendingProposal;
+        if (operation.kind === "CONFIRM_SITES" || operation.proposalId !== legacy?.id) {
+          const bulk = operation.kind === "CONFIRM_SITES";
+          const ids = bulk ? operation.proposalIds : [operation.proposalId];
+          if (observation.vaultState.lastApplied && ids.includes(observation.vaultState.lastApplied.proposalId))
+            return reject4("ALREADY_COMMITTED", observation);
+          const confirmed = confirmChanges(observation, now, ids, bulk, managedList);
+          if (!confirmed.ok)
+            return reject4(confirmed.reason, observation);
+          const invalidated2 = observeJourneys(journeyContext(confirmed.value, now));
+          if (!invalidated2.ok)
+            return reject4(invalidated2.reason, observation);
+          const result = bulk ? { type: "TRANSITION_PREPARED", operation: operation.kind, id: ids[0] } : { type: "POLICY_COMMIT_PREPARED", proposalId: operation.proposalId, expectedPolicyRevision: observation.policyRevision };
+          return makePlan(result, observation, { ...confirmed.value, journeyState: invalidated2.nextState });
+        }
         const prepared = prepareVaultCommit(operation.proposalId, vaultContext(observation, now));
         if (!prepared.ok)
           return reject4(prepared.reason, observation);
+        if (legacyConflict(observation, legacy.candidatePolicy, !sameConfiguration(configuration, legacy.candidateConfiguration), observation.vaultState.changes.filter((c) => c.confirmBy > now)))
+          return reject4("PROPOSAL_CONFLICT", observation);
         const next = {
           ...observation,
           ...prepared.candidate.nextSnapshot,
@@ -1705,6 +2246,23 @@
         }, observation, { ...next, journeyState: invalidated.nextState });
       }
       case "REVIEW_POLICY": {
+        const change = snapshot.vaultState.changes.find((c) => c.id === operation.proposalId);
+        if (change) {
+          if (vaultChangeStatus(change, snapshot, now, managedList) === "CONFLICT")
+            return reject4("PROPOSAL_CONFLICT");
+          const proposal = {
+            id: change.id,
+            createdAt: change.createdAt,
+            readyAt: change.readyAt,
+            confirmBy: change.confirmBy,
+            candidatePolicy: vaultCandidatePolicy(change, snapshot.policy),
+            basePolicyRevision: snapshot.policyRevision,
+            candidateConfiguration: change.kind === "SETTINGS" ? change.candidateConfiguration : configuration,
+            baseConfigurationRevision: snapshot.configurationRevision
+          };
+          const reviewed2 = reviewTerms(proposal, snapshot.policy, now, configuration);
+          return makePlan({ type: "REVIEW", review: reviewed2 });
+        }
         const reviewed = reviewPolicyProposal(operation.proposalId, vaultContext(snapshot, now));
         return reviewed.ok ? makePlan({ type: "REVIEW", review: reviewed.review }) : reject4(reviewed.reason);
       }
@@ -2348,8 +2906,8 @@
   var edgeOffset = new Uint32Array(numberOfEdges);
   var edgeHash = new Uint32Array(numberOfEdges);
   var wildcardEdge = new Int32Array(numberOfNodes).fill(-1);
-  for (let node = 0, offset = 0; node < numberOfNodes; node += 1) {
-    for (let edge = edgeStart[node]; edge < edgeStart[node + 1]; edge += 1) {
+  for (let node2 = 0, offset = 0; node2 < numberOfNodes; node2 += 1) {
+    for (let edge = edgeStart[node2]; edge < edgeStart[node2 + 1]; edge += 1) {
       edgeOffset[edge] = offset;
       const end = offset + edgeLength[edge];
       let hash = 5381;
@@ -2358,7 +2916,7 @@
       }
       edgeHash[edge] = hash >>> 0;
       if (edgeLength[edge] === 1 && labelText.charCodeAt(offset) === 42) {
-        wildcardEdge[node] = edge;
+        wildcardEdge[node2] = edge;
       }
       offset = end;
     }
@@ -2378,9 +2936,9 @@
     }
     return true;
   }
-  function findEdge(node, hash, hostname2, start, length) {
-    let lo = edgeStart[node];
-    let hi = edgeStart[node + 1];
+  function findEdge(node2, hash, hostname2, start, length) {
+    let lo = edgeStart[node2];
+    let hi = edgeStart[node2 + 1];
     while (lo < hi) {
       const mid = lo + hi >>> 1;
       const value = edgeHash[mid];
@@ -2403,7 +2961,7 @@
     return -1;
   }
   function walk(hostname2, root, allowedMask) {
-    let node = root;
+    let node2 = root;
     let end = hostname2.length;
     let hash = 5381;
     matchNode = -1;
@@ -2411,16 +2969,16 @@
       const code = hostname2.charCodeAt(i);
       if (code === 46) {
         const start = i + 1;
-        let edge2 = findEdge(node, hash >>> 0, hostname2, start, end - start);
+        let edge2 = findEdge(node2, hash >>> 0, hostname2, start, end - start);
         if (edge2 === -1) {
-          edge2 = wildcardEdge[node];
+          edge2 = wildcardEdge[node2];
         }
         if (edge2 === -1) {
           return matchNode !== -1;
         }
-        node = edgeChild[edge2];
-        if ((nodeFlags[node] & allowedMask) !== 0) {
-          matchNode = node;
+        node2 = edgeChild[edge2];
+        if ((nodeFlags[node2] & allowedMask) !== 0) {
+          matchNode = node2;
           matchStart = start;
           matchEnd = end;
         }
@@ -2430,14 +2988,14 @@
         hash = hash * 33 ^ code;
       }
     }
-    let edge = findEdge(node, hash >>> 0, hostname2, 0, end);
+    let edge = findEdge(node2, hash >>> 0, hostname2, 0, end);
     if (edge === -1) {
-      edge = wildcardEdge[node];
+      edge = wildcardEdge[node2];
     }
     if (edge !== -1) {
-      node = edgeChild[edge];
-      if ((nodeFlags[node] & allowedMask) !== 0) {
-        matchNode = node;
+      node2 = edgeChild[edge];
+      if ((nodeFlags[node2] & allowedMask) !== 0) {
+        matchNode = node2;
         matchStart = 0;
         matchEnd = end;
       }
@@ -2797,8 +3355,8 @@
     return unique.filter((host2) => !unique.some((root) => root !== host2 && coveredBy(host2, root))).sort();
   }
   var initialCuratedScopes = Object.freeze(curatedScopeRoots(curatedScopeHosts));
-  var lists = ["added", "alreadyPresent", "covered", "skippedBlacklisted", "skippedNotAllowed"];
-  var fields = ["id", "kind", "policyRevisionBefore", "policyRevisionAfter", ...lists];
+  var lists2 = ["added", "alreadyPresent", "covered", "skippedBlacklisted", "skippedNotAllowed"];
+  var fields = ["id", "kind", "policyRevisionBefore", "policyRevisionAfter", ...lists2];
 
   // src/presets/curated-expansion.ts
   var site = (label, hostname2, aliases = [], destinations = [], source) => ({
@@ -2980,12 +3538,12 @@
       { label: "GitHub", hostname: "github.com", aliases: ["www.github.com"] }
     ] }
   ];
-  var curatedServiceCatalog = [...legacyCuratedWhitelist, ...curatedExpansion].reduce((groups, group) => {
+  var curatedServiceCatalog = [...legacyCuratedWhitelist, ...curatedExpansion].reduce((groups3, group) => {
     const services = group.services.map((service) => expandedServiceDestinations[service.hostname] ? { ...service, destinations: [...service.destinations ?? [], ...expandedServiceDestinations[service.hostname]] } : service);
-    const index = groups.findIndex((existing) => existing.label === group.label);
-    if (index < 0) groups.push({ ...group, services });
-    else groups[index] = { ...groups[index], services: [...groups[index].services, ...services] };
-    return groups;
+    const index = groups3.findIndex((existing) => existing.label === group.label);
+    if (index < 0) groups3.push({ ...group, services });
+    else groups3[index] = { ...groups3[index], services: [...groups3[index].services, ...services] };
+    return groups3;
   }, []);
   var curatedWhitelist = curatedServiceCatalog.map((group) => ({ ...group, services: group.services.filter((service) => service.hostname !== "wikipedia.org") })).filter((group) => group.services.length > 0);
   function serviceHostnames(service) {
@@ -2997,9 +3555,9 @@
     }
     return hostname2;
   }
-  function compileCuratedWhitelist(groups = curatedWhitelist) {
+  function compileCuratedWhitelist(groups3 = curatedWhitelist) {
     const hostnames = /* @__PURE__ */ new Set();
-    for (const group of groups) for (const service of group.services) for (const hostname2 of serviceHostnames(service)) {
+    for (const group of groups3) for (const service of group.services) for (const hostname2 of serviceHostnames(service)) {
       if (normalizeTarget({ hostname: hostname2 })?.hostname !== hostname2) throw new TypeError("Invalid curated hostname");
       hostnames.add(hostname2);
     }
@@ -3010,22 +3568,22 @@
   function within(root) {
     const nodes = /* @__PURE__ */ new Map();
     return (id) => {
-      let node = nodes.get(id);
-      if (!node) {
-        node = "id" in root && root.id === id ? root : root.querySelector(`#${id}`) ?? void 0;
-        if (!node) throw new Error(`Missing UI element #${id}`);
-        nodes.set(id, node);
+      let node2 = nodes.get(id);
+      if (!node2) {
+        node2 = "id" in root && root.id === id ? root : root.querySelector(`#${id}`) ?? void 0;
+        if (!node2) throw new Error(`Missing UI element #${id}`);
+        nodes.set(id, node2);
       }
-      return node;
+      return node2;
     };
   }
-  function setProperty(node, key2, value) {
-    if (node[key2] !== value) node[key2] = value;
+  function setProperty(node2, key2, value) {
+    if (node2[key2] !== value) node2[key2] = value;
   }
-  function setAttribute(node, name, value) {
-    if (node.getAttribute(name) === value) return;
-    if (value === null) node.removeAttribute(name);
-    else node.setAttribute(name, value);
+  function setAttribute(node2, name, value) {
+    if (node2.getAttribute(name) === value) return;
+    if (value === null) node2.removeAttribute(name);
+    else node2.setAttribute(name, value);
   }
   function reconcileChildren(parent, children) {
     const keep = new Set(children);
@@ -3065,202 +3623,17 @@
     } };
   }
 
-  // src/ui/ui-text.ts
-  var uiText = {
-    pinToHome: "Pin to Home",
-    unpinFromHome: "Unpin from Home",
-    includedSubdomains: "Includes all current and future subdomains. Your block list and Atlas\u2019s block list still apply to them.",
-    pinSaveFailed: "Couldn't confirm this pin was saved. Please try again.",
-    draftDiscarded: "Draft discarded. Your saved sites haven't changed.",
-    draftDiscardUncertain: "Couldn\u2019t verify the discard. Your draft is still here. Retry saving to keep your work.",
-    appearance: "Appearance",
-    theme: "Theme",
-    greylistAndJourneys: "Greylist & Journeys",
-    noJourneysActive: "No Journeys are active.",
-    currentJourneysUnavailable: "Journeys could not be verified. Open Troubleshooting in Settings.",
-    celestialTheme: "Celestial",
-    parchmentTheme: "Parchment",
-    retryThemeSave: "Retry appearance save",
-    "categoryOrder": "Category order",
-    "alphabetical": "Alphabetical",
-    "mostUsed": "Most used",
-    "customOrder": "Custom order",
-    "folderManagedInFirefox": "Manage these pages in Firefox bookmarks.",
-    "chooseFolderIcon": "Choose folder icon",
-    "moreBookmarks": "More bookmarks",
-    "atlasYourSites": "Atlas \u2014 Your sites",
-    "skipToContent": "Skip to content",
-    "atlas": "Atlas",
-    "home": "Home",
-    "sites": "Sites",
-    "allSites": "All sites",
-    "settings": "Settings",
-    "welcomeToAtlas": "WELCOME TO ATLAS",
-    "chooseYourFirstSites": "Choose your first sites",
-    "startWithTheseCuratedSitesYou": "Start with these curated sites. You can add exact hostnames before saving your initial policy.",
-    "includeTheCuratedAtlasAllowedSites": "Include the curated Atlas Allowed sites",
-    "additionalHostnamesAndManualBlockedSites": "Additional hostnames and manual Blocked sites",
-    "additionalAllowedHostnames": "Additional allowed hostnames",
-    "blockedSites": "Blocked sites",
-    "saveMyInitialPolicy": "Save my initial policy",
-    "thisSetupIsAvailableOnceLater": "Setup runs once. Later additions use Vault. You can remove allowed sites after review without waiting.",
-    "loadingVerifiedSites": "Loading your sites\u2026",
-    "retryLoading": "Retry loading",
-    "policyRecovery": "Troubleshooting",
-    "searchYourSites": "Search your sites",
-    "noMatchingSitesTryAnotherName": "No matching sites. Try another name or hostname.",
-    "pinned": "Pinned",
-    "firefoxBookmarks": "Firefox bookmarks",
-    "emptyPins": "In Sites, open the \u22EF menu beside a site and choose Pin to Home.",
-    "pinnedPagesCannotBeVerifiedOther": "Pinned pages cannot be verified. Other sites and policy are unchanged.",
-    "retryLoadingPins": "Retry loading pins",
-    "greylist": "Greylist",
-    "journeys": "Journeys",
-    "noTemporaryAccessIsActive": "No requests or temporary access.",
-    "currentAccessCannotBeVerifiedRight": "Access could not be verified. Open Troubleshooting in Settings.",
-    "reviewBookmarkSync": "Review bookmark sync",
-    "yourVerifiedSiteListIsEmpty": "No allowed sites yet. In Sites, choose Add site to prepare a change.",
-    "journey": "Journey",
-    "retryDisplaySave": "Retry display save",
-    "retryLocalDraftSave": "Retry saving edits",
-    "discardDamagedLocalDraftData": "Discard damaged local draft data",
-    "loadNewerSharedDraft": "Load newer edits",
-    "technicalDetails": "Technical details",
-    "sitesTitle": "Your sites",
-    "searchCommittedSites": "Search your sites",
-    "filterAccess": "Filter access",
-    "allAccess": "All access",
-    "allowed": "Allowed",
-    "blocked": "Blocked",
-    "mixedRules": "Mixed rules",
-    "addSite": "Add site",
-    "aPlaceForEverySite": "A place for every site.",
-    "selectASiteToInspectIts": "Choose a site to open it, pin it to Home, or make changes.",
-    "editSite": "Edit site",
-    "stageRemoval": "Remove site",
-    "addASite": "Add a site",
-    "reviewStaleDraft": "Review newer changes",
-    "reviewYourChanges": "Review changes",
-    "submitToVault": "Send to Vault",
-    "continueEditing": "Edit sites",
-    "discardDraft": "Discard all changes",
-    "reconciliationPreview": "Review newer values",
-    "currentCommittedValuesYourProposedResult": "Current committed values \u2192 your proposed result. Accepting retains these proposed changes against the current baseline; it does not apply them.",
-    "acceptReviewedResultAgainstCurrentState": "Accept reviewed result against current state",
-    "submittedBatchAndOutcome": "Previous changes",
-    "completeSiteOutcome": "Complete site outcome",
-    "checkSavedSubmissionOutcome": "Check saved change",
-    "restoreAsEditableDraft": "Restore for editing",
-    "keepCurrentDisplayDetails": "Keep current display details",
-    "timingFriction": "Waiting times",
-    "bookmarksAndShortcuts": "Bookmarks & shortcuts",
-    "vault": "Vault",
-    "managedBlocking": "Built-in block list",
-    "diagnostics": "Diagnostics",
-    "changesWaitUnderYourCurrentVault": "New times apply after you confirm in Vault. Existing waits keep their deadlines.",
-    "temporaryAccess": "Temporary access",
-    "waitingPeriod": "Waiting period",
-    "startWaitingPeriod": "Start waiting period",
-    "confirmationWindow": "Confirmation window",
-    "accessDuration": "Access duration",
-    "vaultProtection": "Vault protection",
-    "journeyBounds": "Journey limits",
-    "lifetime": "Lifetime",
-    "maximumHops": "Maximum hops",
-    "connectYourToolbarBookmarksAndAtlas": "Connected toolbar bookmarks and folders appear on Home. Folder contents stay managed in Firefox.",
-    "connectFirefoxBookmarks": "Connect Firefox bookmarks",
-    "namedShortcuts": "Named shortcuts",
-    "editAtlasShortcuts": "Edit named shortcuts",
-    "categories": "Categories",
-    "retryCategoryOrder": "Retry category order",
-    "loadSavedLayout": "Load saved layout",
-    "retryCategoryIcons": "Retry category icons",
-    "loadSavedIcons": "Load saved icons",
-    "loadingTheBundledBlockingList": "Loading the bundled blocking list\u2026",
-    "sourceAndUpdateDetails": "Source and update details",
-    "temporaryAccessAndJourneyCannotOverride": "Temporary access and Journey cannot override this list. An exact allowed-site entry overrides a managed entry. Additional subdomains remain subject to managed blocking; your own blocked-site rules always win.",
-    "noPolicyLoaded": "No policy loaded.",
-    "reloadKeepsYourSavedPolicyRecovery": "If Atlas cannot load your sites, recover your saved rules here.",
-    "reloadAndReconcileState": "Recover saved rules",
-    "bundledSiteCollection": "Bundled site collection",
-    "addCuratedSites": "Review missing sites",
-    "navigationHostnamesClearOnRestartSanitized": "The last 200 navigation events are kept on this device. Hostnames clear on restart. The latest fault report can survive a restart. Exports include visited hostnames.",
-    "scope": "Scope",
-    "selectedTab": "Selected tab",
-    "allTabs": "All tabs",
-    "exportJson": "Export JSON",
-    "clearLog": "Clear log",
-    "recentNavigationEvents": "Recent navigation events",
-    "sequence": "Sequence",
-    "event": "Event",
-    "tabNavigation": "Tab / navigation",
-    "hostname": "Hostname",
-    "coreResult": "Core result",
-    "yourProposedChanges": "Your proposed changes",
-    "timingChanges": "Timing changes",
-    "setting": "Setting",
-    "active": "Active",
-    "proposed": "Proposed",
-    "fullProposalDetails": "Technical details",
-    "confirmChange": "Confirm change",
-    "backToSites": "Back to sites",
-    "cancelProposal": "Cancel change",
-    "serviceEntryPoints": "Service entry points",
-    "editPages": "Edit pages",
-    "editPinsAndPages": "Edit pins and pages",
-    "site": "Site",
-    "pinSite": "Pin site",
-    "pinChangesSaveSeparately": "Pin changes save separately.",
-    "shortcutName": "Shortcut name",
-    "saveShortcutName": "Save shortcut name",
-    "movePinEarlier": "Move pin earlier",
-    "movePinLater": "Move pin later",
-    "openNormalServiceEntryPoints": "Open normal service entry points",
-    "noSavedPagesSavingRestoresThis": "No saved pages. Saving restores this site's normal entry points.",
-    "addPage": "Add page",
-    "reviewNewerSavedVersion": "Review newer saved version",
-    "newerSavedPages": "Newer saved pages",
-    "yourEditablePagesAboveWillReplace": "Your editable pages above will replace this site's reviewed list. Other sites are preserved.",
-    "saveMyPagesOverThisReviewed": "Save my pages over this reviewed version",
-    "savePages": "Save pages",
-    "cancel": "Cancel",
-    "close": "Close",
-    "connectAFirefoxBookmarkFolderTo": "Firefox toolbar bookmarks and Atlas pins stay in sync. Folder contents are managed in Firefox.",
-    "onlyTheFolderYouChooseIs": "Bookmarks never change site access rules.",
-    "onlyBookmarksDirectlyOnTheToolbar": "Unpinning a site deletes its synchronized toolbar bookmarks. Folders are displayed without changing their contents.",
-    "chooseTheCopyToKeep": "Choose the copy to keep",
-    "bothCopiesAreShownBelowChoosing": "Both copies are shown below. Choosing one replaces the connected copy with these values; access rules are unchanged.",
-    "keepTheseAtlasShortcuts": "Keep these Atlas shortcuts",
-    "firefox": "Firefox",
-    "keepTheseFirefoxBookmarks": "Keep these Firefox bookmarks",
-    "compareConflictingChanges": "Compare conflicting changes",
-    "retrySync": "Retry sync",
-    "disconnectKeepingBothCopies": "Disconnect, keeping both copies",
-    "allowedHostsPlaceholder": "Your institution's Canvas hostname",
-    "blockedHostsPlaceholder": "Sites to block",
-    "homeSearchPlaceholder": "Search your sites\u2026",
-    "directorySearchPlaceholder": "Search names, categories or hosts\u2026"
-  };
+  // src/adapter/toolbar.ts
+  var controlPages = ["home", "sites", "access", "vault", "settings"];
 
   // src/ui/app/top-navigation.ts
-  var sections = ["home", "sites", "access", "settings"];
   function initializeTopNavigation(root, navigate3) {
     const element2 = within(root);
-    for (const section2 of sections) element2(`show-${section2}`).addEventListener("click", () => navigate3(section2));
-    function render2(section2, hasProposal, timingPending) {
-      for (const name of sections) {
-        const button = element2(`show-${name}`);
-        setAttribute(button, "aria-current", section2 === name ? "page" : null);
-      }
-      const sitesPending = hasProposal && !timingPending;
-      setProperty(element2("settings-nav-status"), "hidden", !timingPending);
-      setProperty(element2("sites-nav-status"), "hidden", !sitesPending);
-      const sitesLabel = sitesPending ? `${uiText.sites}, pending change` : uiText.sites;
-      setAttribute(element2("show-sites"), "aria-label", sitesLabel);
-      setProperty(element2("show-sites"), "title", sitesLabel);
-      const label = timingPending ? "Settings, pending change" : "Settings";
-      setAttribute(element2("show-settings"), "aria-label", label);
-      setProperty(element2("show-settings"), "title", label);
+    for (const page2 of controlPages) element2(`show-${page2}`).addEventListener("click", () => navigate3(page2));
+    function render2(page2, ready) {
+      for (const name of controlPages) setAttribute(element2(`show-${name}`), "aria-current", page2 === name ? "page" : null);
+      setProperty(element2("vault-ready-count"), "textContent", ready ? String(ready) : "");
+      setAttribute(element2("show-vault"), "aria-label", ready ? `Vault, ${ready} ${ready === 1 ? "change" : "changes"} ready` : null);
     }
     return { render: render2 };
   }
@@ -3271,23 +3644,28 @@
     const reason = response.error ?? (response.result?.type === "BLOCKED" || response.result?.type === "REJECTED" ? response.result.reason : void 0);
     if (reason) {
       if (reason === "COMMIT_UNKNOWN") return { tone: "uncertain", message: "Atlas could not verify whether the change was saved. Recover saved state before trying again.", detail: reason };
+      if (kind === "CONFIRM_SITES" && response.result?.type === "REJECTED")
+        return { tone: "error", message: "A selected change is no longer eligible. No changes were applied by this action. Check the updated list in Vault.", detail: reason };
       const known = {
         CONTENT_REMOVAL_IN_PROGRESS: "Atlas is closing the previous page. Restart will be available in a moment.",
         POLICY_DRAFT_STALE: "Your saved rules changed in another window. Review the newer rules before continuing.",
         PROPOSAL_PENDING: "A change is already waiting in Vault. Confirm or cancel it first.",
         NO_POLICY_CHANGE: "These changes are already in effect.",
-        PROPOSAL_EXPIRED: "Time ran out. Cancel the expired change in Vault to start again.",
+        PROPOSAL_EXPIRED: "The confirmation window ended. Check the remaining changes in Vault.",
+        PROPOSAL_NOT_FOUND: "That change is no longer pending. Review the current list in Vault.",
+        ALREADY_COMMITTED: "This change was already confirmed. Check your saved sites or settings.",
+        PROPOSAL_CONFLICT: "Another rule affects the same addresses. Edit or cancel the overlapping change in Vault.",
+        VAULT_FULL: "Vault is full. Confirm or cancel pending changes before adding another.",
+        JOURNEY_NOT_FOUND: "This Journey has already ended.",
         REQUEST_EXPIRED: "Time ran out. Request access again if you still need it.",
         GRANT_NOT_FOUND: "That temporary access is no longer active. Check the refreshed access list.",
         GRANT_EXPIRED: "That temporary access has already expired.",
-        PROPOSAL_NOT_FOUND: "That change is no longer waiting. Check Vault before trying again.",
-        ALREADY_COMMITTED: "That change was already applied.",
         POLICY_CHANGED: "Your saved rules changed. Review them before requesting access again.",
-        CONFIGURATION_CHANGED: "Settings changed since this proposal was prepared. Active settings were preserved; review them before proposing again.",
+        CONFIGURATION_CHANGED: "Your settings changed. Review the current values before saving again.",
         INVALID_CANDIDATE_POLICY: "Check the website names and review your changes again.",
         NOT_READY: "Confirmation is not available yet. Keep the current request and wait for its confirmation window.",
         EXPIRED: "The confirmation window ended. No new permission was created; start a new request if needed.",
-        WRITE_FAILED: "Atlas couldn\u2019t save this change. Check the saved state in Settings \u2192 Troubleshooting before trying again.",
+        WRITE_FAILED: "Atlas couldn\u2019t save this change. Check the saved state in Settings \u2192 Advanced \u2192 Troubleshooting before trying again.",
         STORAGE_CONFLICT: "Another window saved a change. Review the newer version before trying again.",
         STORAGE_UNAVAILABLE: "Atlas could not open saved state. Use Troubleshooting to retry; no new access has been confirmed.",
         INVALID_POLICY: "Check the website names and review your changes again."
@@ -3299,7 +3677,7 @@
     if (response.result?.type === "COMMITTED") {
       if (["PROPOSE_POLICY", "PROPOSE_SETTINGS", "PROPOSE_CURATED_DEFAULTS"].includes(kind))
         return { tone: "success", message: "Vault proposal saved. Active policy and settings are unchanged. Wait, review, then explicitly confirm." };
-      if (kind === "CONFIRM_POLICY") return { tone: "success", message: "Vault change committed. Your confirmed policy and settings are now active." };
+      if (kind === "CONFIRM_POLICY" || kind === "CONFIRM_SITES") return { tone: "success", message: "Confirmed changes are now active." };
       if (kind === "CANCEL_POLICY") return { tone: "success", message: "Vault proposal cancelled. Active policy and settings are unchanged." };
       if (kind === "START_ACCESS") return { tone: "success", message: "Access request saved. Wait, then return to confirm temporary access." };
       if (kind === "CONFIRM_ACCESS") return { tone: "success", message: "Temporary access confirmed and saved. Its original expiry applies." };
@@ -3309,19 +3687,19 @@
     if (kind === "RECOVER") return response.view?.controller?.status === "READY" ? { tone: "success", message: "Saved state verified. Recovery has not confirmed any proposal or reset your policy." } : { tone: "error", message: "Saved state is still unavailable. Your policy has not been reset. Check the recovery details." };
     return { tone: "status", message: "" };
   }
-  function renderInlineFeedback(node, message, tone = null) {
-    setAttribute(node, "data-tone", tone);
-    setAttribute(node, "role", tone === "error" || tone === "uncertain" ? "alert" : "status");
-    setProperty(node, "textContent", message);
+  function renderInlineFeedback(node2, message, tone = null) {
+    setAttribute(node2, "data-tone", tone);
+    setAttribute(node2, "role", tone === "error" || tone === "uncertain" ? "alert" : "status");
+    setProperty(node2, "textContent", message);
   }
-  function renderFeedback(node, feedback2) {
+  function renderFeedback(node2, feedback2) {
     if (feedback2.tone === "success") feedback2 = { ...feedback2, message: "" };
-    if (node.dataset.tone !== feedback2.tone) node.dataset.tone = feedback2.tone;
+    if (node2.dataset.tone !== feedback2.tone) node2.dataset.tone = feedback2.tone;
     const role = feedback2.tone === "error" || feedback2.tone === "uncertain" ? "alert" : "status";
-    if (node.getAttribute("role") !== role) node.setAttribute("role", role);
-    if (node.getAttribute("aria-atomic") !== "true") node.setAttribute("aria-atomic", "true");
-    if (node.textContent !== feedback2.message) node.textContent = feedback2.message;
-    if (node.hidden !== (feedback2.message === "")) node.hidden = feedback2.message === "";
+    if (node2.getAttribute("role") !== role) node2.setAttribute("role", role);
+    if (node2.getAttribute("aria-atomic") !== "true") node2.setAttribute("aria-atomic", "true");
+    if (node2.textContent !== feedback2.message) node2.textContent = feedback2.message;
+    if (node2.hidden !== (feedback2.message === "")) node2.hidden = feedback2.message === "";
   }
 
   // src/ui/components/dialog.ts
@@ -3392,7 +3770,7 @@
       const state = presentationView()?.sync;
       const message = state?.enabled ? labels[state.issue] : "Connect your Firefox toolbar and Atlas pins.";
       renderInlineFeedback(el("bookmark-sync-status"), busy2 ? "Working\u2026" : message, !busy2 && state?.enabled && state.issue !== "NONE" ? "uncertain" : null);
-      setProperty(warning, "hidden", true);
+      setProperty(warning, "hidden", !state?.enabled || state.issue === "NONE");
       const connected = state?.enabled && state.scope === "toolbar";
       setProperty(connection, "disabled", busy2);
       setProperty(connection, "textContent", busy2 && !dialog.open ? "Connecting bookmarks\u2026" : connected && state.issue !== "NONE" ? "Bookmarks need attention" : connected ? "Manage bookmark connection" : "Connect Firefox bookmarks");
@@ -3407,8 +3785,8 @@
         setProperty(button, "disabled", busy2 || !!button.dataset.syncSide && !comparisonToken);
       }
     }
-    function showGroups(container, groups) {
-      container.replaceChildren(...groups.map((g) => {
+    function showGroups(container, groups3) {
+      container.replaceChildren(...groups3.map((g) => {
         const li = document.createElement("li"), title = document.createElement("strong"), list = document.createElement("ul");
         title.textContent = `${g.label}${g.pinned ? "" : " \xB7 unpinned"}`;
         for (const p of g.pages) {
@@ -3884,8 +4262,8 @@
       retryHome: false
     };
   }
-  function countdown(deadline, now) {
-    const seconds2 = Math.max(0, Math.ceil((deadline - now) / 1e3));
+  function countdown(deadline2, now) {
+    const seconds2 = Math.max(0, Math.ceil((deadline2 - now) / 1e3));
     return `${Math.floor(seconds2 / 60)}:${String(seconds2 % 60).padStart(2, "0")}`;
   }
   function selectedContext(contexts, selected2) {
@@ -3895,11 +4273,10 @@
   // src/ui/pages/access/access.ts
   var actions = {
     "request-access": ["Request access", ""],
-    "allow-access": ["Allow access", "primary"],
+    "allow-access": ["Confirm access", "primary"],
     "open-site": ["Open site", ""],
     "cancel-request": ["Cancel request", "destructive"],
     "end-access": ["End access", "destructive"],
-    "end-journey": ["End Journey", "destructive"],
     "restart-journey": ["Start again", ""],
     "retry-site": ["Retry site", ""],
     dismiss: ["Dismiss", ""]
@@ -3907,8 +4284,7 @@
   var phases = {
     waiting: ["Confirmation available in", "Waiting to confirm access"],
     ready: ["Confirm within", "Ready to confirm access"],
-    active: ["Access expires in", "Access active"],
-    journey: ["Journey expires in", "Journey active"]
+    active: ["Access expires in", "Access active"]
   };
   function initializeHomeGreylist(root, options) {
     const el = within(root);
@@ -3926,8 +4302,8 @@
     }
     function createRow(item) {
       const id = item.id;
-      const node = document.createElement("li");
-      node.className = "temporary-row";
+      const node2 = document.createElement("li");
+      node2.className = "temporary-row";
       const copy = document.createElement("span");
       copy.className = "temporary-copy";
       const name = document.createElement("strong");
@@ -3943,7 +4319,7 @@
       copy.append(name, scope, status);
       const group = document.createElement("span");
       group.className = "temporary-actions";
-      node.append(copy, group);
+      node2.append(copy, group);
       function button(slot) {
         const control = document.createElement("button");
         control.type = "button";
@@ -3954,7 +4330,7 @@
       }
       const action = button("action"), cancel = button("cancel");
       group.append(action, cancel);
-      return { node, item, name, scope, status, label, timer, action, cancel };
+      return { node: node2, item, name, scope, status, label, timer, action, cancel };
     }
     function renderButton(button, action, disabled) {
       setProperty(button, "hidden", !action);
@@ -3981,10 +4357,10 @@
       renderButton(record.cancel, item.cancel, disabled);
       return record.node;
     }
-    return { render(view2, now, busy2, selected2) {
+    return { render(view2, now, busy2, selected2, attempted = false) {
       current2 = view2;
       selectedTab = selected2;
-      const summary = homeAccessSummary(view2, now), items = [], journeys = [];
+      const summary = homeAccessSummary(view2, now), items = [];
       const disabled = busy2 || !summary.available || !canQueueOperation(view2?.controller);
       for (const p of summary.pending) {
         const waiting = p.outcome === "WAIT";
@@ -4009,7 +4385,7 @@
         cancel: { id: "end-access", run: () => void cancelAccess2("END_ACCESS", g.requestId, g.hostnames) }
       });
       const context = view2?.contexts.find((c) => String(c.tabId) === selected2);
-      if (context?.hostname && !summary.pending.some((p) => p.hostnames.includes(context.hostname)) && !summary.grants.some((g) => g.hostnames.includes(context.hostname))) {
+      if (summary.available && context?.hostname && !summary.pending.some((p) => p.hostnames.includes(context.hostname)) && !summary.grants.some((g) => g.hostnames.includes(context.hostname))) {
         const decision = context.latest?.type === "ASSESSMENT" ? context.latest.decision : null, scope = context.accessScope;
         const item = { id: `context:${context.contextId}`, name: options.label(context.hostname), scope: context.hostname };
         if (decision?.outcome === "GREYLIST") {
@@ -4028,7 +4404,7 @@
         } else if (decision?.outcome !== "ALLOW") {
           const copy = accessContextCopy(context);
           item.status = copy.label;
-          item.scope = copy.description;
+          item.scope = `${context.hostname} \xB7 ${copy.description}`;
           if (copy.retryHome) item.action = { id: "retry-site", run: () => contextAction(
             context.tabId,
             context.contextId,
@@ -4038,21 +4414,13 @@
         if (context.effect === "FAILED") item.scope = "Firefox could not remove this page. Close the affected tab.";
         if (decision?.outcome !== "ALLOW") items.unshift(item);
       }
-      if (selected2 && !context) items.unshift({
+      if (summary.available && selected2 && !context) items.unshift({
         id: "missing-context",
         name: "Tab unavailable",
         scope: "The original tab has closed. Open the site again to request access.",
         status: "Closed"
       });
-      for (const c of summary.journeys) journeys.push({
-        id: `journey:${c.contextId}:${c.journey.id}`,
-        name: options.label(c.journey.rootHostname),
-        scope: `Tab ${c.tabId}`,
-        phase: "journey",
-        remaining: countdown(c.journey.expiresAt, now),
-        cancel: { id: "end-journey", run: () => contextAction(c.tabId, c.contextId, { kind: "CANCEL_JOURNEY", tabId: c.tabId }) }
-      });
-      if (context?.retry && !summary.journeys.some((c) => c.tabId === context.tabId)) {
+      if (summary.available && context?.retry && !summary.journeys.some((c) => c.tabId === context.tabId)) {
         const retry = context.retry;
         const item = { id: `retry:${context.contextId}`, name: retry.destinationLabel, scope: "Journey ended" };
         if (context.effect !== "REMOVING") item.action = { id: "restart-journey", run: () => contextAction(
@@ -4060,11 +4428,11 @@
           context.contextId,
           { kind: "RESTART_JOURNEY", tabId: context.tabId, journeyId: retry.journeyId }
         ) };
-        journeys.push(item);
+        items.push(item);
       }
       const announcements = [];
       const retained = /* @__PURE__ */ new Set();
-      for (const item of [...items, ...journeys]) {
+      for (const item of items) {
         retained.add(item.id);
         if (item.phase && rows.get(item.id)?.item.phase !== item.phase) announcements.push(`${item.name}. ${phases[item.phase][1]}.`);
       }
@@ -4072,7 +4440,6 @@
         if (retained.has(id)) continue;
         rows.delete(id);
         if (item.phase === "active") announcements.push(`${item.name}. Access ended.`);
-        else if (item.phase === "journey") announcements.push(`${item.name}. Journey ended.`);
         else if (item.phase && !retained.has(id.replace("request:", "grant:"))) announcements.push(`${item.name}. Request ended.`);
       }
       if (!summary.available || root.hidden) setProperty(el("access-announcement"), "textContent", "");
@@ -4081,16 +4448,15 @@
       const inRow = focused?.closest?.(".temporary-row");
       if (root.hidden) busyFocus = null;
       else if (focused && inRow) {
-        busyFocus = { button: focused, heading: el(focused.closest("#other-journeys") ? "home-journeys-title" : "temporary-title") };
+        busyFocus = { button: focused, heading: el("access-title") };
       } else if (focused !== document.body) busyFocus = null;
       reconcileChildren(el("pending-access-list"), items.map((i) => row(i, disabled)));
-      reconcileChildren(el("other-journeys"), journeys.map((i) => row(i, disabled)));
       setProperty(el("temporary-count"), "textContent", items.length ? `(${items.length})` : "");
-      setProperty(el("home-journeys-count"), "textContent", journeys.length ? `(${journeys.length})` : "");
-      setProperty(el("journeys-empty"), "hidden", !summary.available || !!journeys.length);
-      setProperty(el("journeys-unavailable"), "hidden", summary.available);
       setProperty(el("temporary-empty"), "hidden", !summary.available || !!items.length);
+      const loading = view2?.startup?.status === "LOADING" || view2?.controller?.status === "LOADING" || !view2 && !attempted;
       setProperty(el("temporary-unavailable"), "hidden", summary.available);
+      setProperty(el("access-recovery"), "hidden", summary.available || loading);
+      if (!summary.available) setProperty(el("temporary-unavailable"), "textContent", loading ? "Checking temporary access\u2026" : "Atlas could not verify your requests and visits.");
       if (busyFocus && !busy2) {
         const { button, heading } = busyFocus;
         busyFocus = null;
@@ -4119,8 +4485,8 @@
   // src/ui/destinations/destinations.ts
   function destinationIndex(policy, metadata2 = [], pins = []) {
     const hosts = [...policy.whitelist, ...policy.whitelistSubdomains ?? []];
-    const decisions = evaluateMany(hosts, policy);
-    const active = new Set(hosts.filter((_, index) => decisions[index].outcome === "ALLOW"));
+    const decisions2 = evaluateMany(hosts, policy);
+    const active = new Set(hosts.filter((_, index) => decisions2[index].outcome === "ALLOW"));
     return groupDestinationHosts(active, metadata2, policy, pins);
   }
   function groupDestinationHosts(active, metadata2, policy, pins, mergeSubdomains = true) {
@@ -4309,9 +4675,13 @@
     const preceding = entries.slice(0, index).filter((item) => next.some((entry) => entry.id === item.id)).length;
     return [...next.slice(0, preceding), destination, ...next.slice(preceding)];
   }
+  function pendingLegacy(snapshot) {
+    const vault2 = snapshot?.vaultState;
+    return vault2?.pendingProposal && vault2.pendingProposal.confirmBy > vault2.lastObservedAt ? vault2.pendingProposal : null;
+  }
   function reconcileDestinationPreferences(preferences, snapshot) {
     const pending = preferences.pending;
-    if (pending === null || snapshot.vaultState.pendingProposal?.id === pending.proposalId) return { preferences, pinChange: null };
+    if (pending === null || pendingLegacy(snapshot)?.id === pending.proposalId) return { preferences, pinChange: null };
     const committed = snapshot.vaultState.lastApplied?.proposalId === pending.proposalId && (snapshot.policyRevision === pending.basePolicyRevision || snapshot.policyRevision === pending.basePolicyRevision + 1) && samePolicy2(snapshot.policy, pending.candidatePolicy);
     if (!committed) return { preferences: { ...preferences, pending: null }, pinChange: null };
     const removedId = pending.removedId ?? pending.destination?.id;
@@ -4323,21 +4693,21 @@
   var legacyOrder = ["University", "Scholar / Research", "Writing", "Development", "Mail", "AI", "Video"].map(categoryKey);
   var same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   function homeCategories(allowed, all = allowed, definitions = []) {
-    const groups = /* @__PURE__ */ new Map();
+    const groups3 = /* @__PURE__ */ new Map();
     for (const label of [...allowed.map((e) => e.category), ...all.map((e) => e.category), ...definitions]) {
       const key2 = categoryKey(label);
-      if (key2 && !groups.has(key2)) groups.set(key2, { label: categoryLabel(label), members: /* @__PURE__ */ new Set(), count: 0 });
+      if (key2 && !groups3.has(key2)) groups3.set(key2, { label: categoryLabel(label), members: /* @__PURE__ */ new Set(), count: 0 });
     }
-    for (const entry of all) groups.get(categoryKey(entry.category))?.members.add(destinationId(entry));
+    for (const entry of all) groups3.get(categoryKey(entry.category))?.members.add(destinationId(entry));
     for (const entry of allowed) {
-      const group = groups.get(categoryKey(entry.category));
+      const group = groups3.get(categoryKey(entry.category));
       if (group) group.count++;
     }
     const rank = (key2) => {
       const index = legacyOrder.indexOf(key2);
       return index < 0 ? legacyOrder.length : index;
     };
-    return [...groups].map(([key2, group]) => ({ key: key2, label: group.label, count: group.count, members: [...group.members].sort() })).sort((a, b) => Number(b.count > 0) - Number(a.count > 0) || rank(a.key) - rank(b.key));
+    return [...groups3].map(([key2, group]) => ({ key: key2, label: group.label, count: group.count, members: [...group.members].sort() })).sort((a, b) => Number(b.count > 0) - Number(a.count > 0) || rank(a.key) - rank(b.key));
   }
   function readHomeLayout(input) {
     if (!input || typeof input !== "object" || Array.isArray(input)) return null;
@@ -4426,9 +4796,9 @@
     return value?.groups.find((g) => g.parentId === parentId)?.pages ?? defaultBookmarkPages(entry);
   }
   function replaceBookmarkPages(value, parentId, pages) {
-    const groups = (value ?? emptyBookmarks()).groups.filter((g) => g.parentId !== parentId);
-    if (pages.length) groups.push({ parentId, pages });
-    return validDestinationId(parentId) ? readHomeBookmarks({ version: 1, groups }) : null;
+    const groups3 = (value ?? emptyBookmarks()).groups.filter((g) => g.parentId !== parentId);
+    if (pages.length) groups3.push({ parentId, pages });
+    return validDestinationId(parentId) ? readHomeBookmarks({ version: 1, groups: groups3 }) : null;
   }
   var same2 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   var BookmarkSession = class {
@@ -4527,9 +4897,9 @@
     async save(useReviewed = false) {
       if (this.loading) await this.loading;
       if (this.busy || !this.saved || !this.parentId || !this.dirty || this.conflict && !useReviewed) return false;
-      const baseline = useReviewed ? this.reviewed : this.saved;
-      if (!baseline) return false;
-      const value = replaceBookmarkPages(baseline.value, this.parentId, this.draft);
+      const baseline2 = useReviewed ? this.reviewed : this.saved;
+      if (!baseline2) return false;
+      const value = replaceBookmarkPages(baseline2.value, this.parentId, this.draft);
       if (!value) {
         this.failure = "INVALID";
         this.changed();
@@ -4538,7 +4908,7 @@
       this.busy = true;
       this.changed();
       try {
-        const result = await this.repository.save(useReviewed ? baseline.revision : this.baseRevision, value);
+        const result = await this.repository.save(useReviewed ? baseline2.revision : this.baseRevision, value);
         if (result.type === "SAVED") {
           this.saved = result.envelope;
           this.baseRevision = result.envelope.revision;
@@ -4920,8 +5290,8 @@
   };
 
   // src/ui/components/action-menu/anchored-popover.ts
-  function available(node) {
-    return !!node?.isConnected && !node.matches(":disabled") && !node.closest("[inert]") && node.checkVisibility({ visibilityProperty: true });
+  function available(node2) {
+    return !!node2?.isConnected && !node2.matches(":disabled") && !node2.closest("[inert]") && node2.checkVisibility({ visibilityProperty: true });
   }
   function anchoredPopover(panel, fallback) {
     let dismiss;
@@ -4985,8 +5355,8 @@
         if (parent && panel.parentElement !== parent) parent.insertBefore(panel, next?.parentElement === parent ? next : null);
         if (restore) restoreFocus(source);
       };
-      for (let node = source; node; node = node.parentElement) {
-        changes.observe(node, {
+      for (let node2 = source; node2; node2 = node2.parentElement) {
+        changes.observe(node2, {
           childList: true,
           attributes: true,
           attributeFilter: ["hidden", "disabled", "open", "inert", "class", "style", "aria-label", "data-view"]
@@ -5010,13 +5380,13 @@
 
   // src/ui/components/icon/icon.ts
   function icon(name) {
-    const node = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    node.classList.add("icon");
-    setAttribute(node, "aria-hidden", "true");
+    const node2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    node2.classList.add("icon");
+    setAttribute(node2, "aria-hidden", "true");
     const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
     setAttribute(use, "href", `#icon-${name}`);
-    node.append(use);
-    return node;
+    node2.append(use);
+    return node2;
   }
 
   // src/ui/components/icon-picker/icon-picker.ts
@@ -5447,6 +5817,154 @@
     return { position, render: render2 };
   }
 
+  // src/ui/ui-text.ts
+  var uiText = {
+    pinToHome: "Pin to Home",
+    unpinFromHome: "Unpin from Home",
+    includedSubdomains: "Includes all current and future subdomains. Your block list and Atlas\u2019s block list still apply to them.",
+    pinSaveFailed: "Couldn't confirm this pin was saved. Please try again.",
+    draftDiscarded: "Draft discarded. Your saved sites haven't changed.",
+    draftDiscardUncertain: "Couldn\u2019t verify the discard. Your draft is still here. Retry saving to keep your work.",
+    appearance: "Appearance",
+    theme: "Theme",
+    celestialTheme: "Celestial",
+    parchmentTheme: "Parchment",
+    retryThemeSave: "Retry appearance save",
+    "categoryOrder": "Category order",
+    "alphabetical": "Alphabetical",
+    "mostUsed": "Most used",
+    "customOrder": "Custom order",
+    "folderManagedInFirefox": "Manage these pages in Firefox bookmarks.",
+    "chooseFolderIcon": "Choose folder icon",
+    "moreBookmarks": "More bookmarks",
+    "atlasYourSites": "Atlas \u2014 Your sites",
+    "skipToContent": "Skip to content",
+    "atlas": "Atlas",
+    "home": "Home",
+    "sites": "Sites",
+    "allSites": "All sites",
+    "settings": "Settings",
+    "welcomeToAtlas": "WELCOME TO ATLAS",
+    "chooseYourFirstSites": "Choose your first sites",
+    "startWithTheseCuratedSitesYou": "Start with these curated sites. You can add exact hostnames before saving your initial policy.",
+    "includeTheCuratedAtlasAllowedSites": "Include the curated Atlas Allowed sites",
+    "additionalHostnamesAndManualBlockedSites": "Additional hostnames and manual Blocked sites",
+    "additionalAllowedHostnames": "Additional allowed hostnames",
+    "blockedSites": "Blocked sites",
+    "saveMyInitialPolicy": "Save my initial policy",
+    "thisSetupIsAvailableOnceLater": "Setup runs once. Later additions use Vault. You can remove allowed sites after review without waiting.",
+    "loadingVerifiedSites": "Loading your sites\u2026",
+    "retryLoading": "Retry loading",
+    "policyRecovery": "Troubleshooting",
+    "searchYourSites": "Search your sites",
+    "pinned": "Pinned",
+    "firefoxBookmarks": "Firefox bookmarks",
+    "emptyPins": "In Sites, open the \u22EF menu beside a site and choose Pin to Home.",
+    "pinnedPagesCannotBeVerifiedOther": "Pinned pages cannot be verified. Other sites and policy are unchanged.",
+    "retryLoadingPins": "Retry loading pins",
+    "greylist": "Temporary access required",
+    "reviewBookmarkSync": "Review bookmark sync",
+    "yourVerifiedSiteListIsEmpty": "No allowed sites yet. In Sites, choose Add site to prepare a change.",
+    "journey": "Journey",
+    "retryDisplaySave": "Retry display save",
+    "retryLocalDraftSave": "Retry save",
+    "discardDamagedLocalDraftData": "Discard unreadable edits",
+    "loadNewerSharedDraft": "Load saved edits",
+    "technicalDetails": "Technical details",
+    "sitesTitle": "Your sites",
+    "searchCommittedSites": "Search your sites",
+    "filterAccess": "Filter access",
+    "allAccess": "All access",
+    "allowed": "Allowed",
+    "blocked": "Blocked",
+    "mixedRules": "Mixed rules",
+    "addSite": "Add site",
+    "aPlaceForEverySite": "A place for every site.",
+    "selectASiteToInspectIts": "Choose a site to open it, pin it to Home, or make changes.",
+    "editSite": "Edit site",
+    "stageRemoval": "Remove site",
+    "reviewStaleDraft": "Review newer changes",
+    "continueEditing": "Edit sites",
+    "discardDraft": "Discard all changes",
+    "reconciliationPreview": "Review newer values",
+    "currentCommittedValuesYourProposedResult": "Current committed values \u2192 your proposed result. Accepting retains these proposed changes against the current baseline; it does not apply them.",
+    "acceptReviewedResultAgainstCurrentState": "Accept reviewed result against current state",
+    "completeSiteOutcome": "Complete site outcome",
+    "checkSavedSubmissionOutcome": "Check saved change",
+    "restoreAsEditableDraft": "Restore for editing",
+    "keepCurrentDisplayDetails": "Keep current display details",
+    "vault": "Vault",
+    "managedBlocking": "Built-in block list",
+    "diagnostics": "Diagnostics",
+    "temporaryAccess": "Temporary access",
+    "connectFirefoxBookmarks": "Connect Firefox bookmarks",
+    "editAtlasShortcuts": "Edit named shortcuts",
+    "categories": "Categories",
+    "retryCategoryOrder": "Retry category order",
+    "loadSavedLayout": "Load saved layout",
+    "retryCategoryIcons": "Retry category icons",
+    "loadSavedIcons": "Load saved icons",
+    "loadingTheBundledBlockingList": "Loading the bundled blocking list\u2026",
+    "sourceAndUpdateDetails": "Source and update details",
+    "temporaryAccessAndJourneyCannotOverride": "Temporary access and Journey cannot override this list. An exact allowed-site entry overrides a managed entry. Additional subdomains remain subject to managed blocking; your own blocked-site rules always win.",
+    "noPolicyLoaded": "No policy loaded.",
+    "reloadAndReconcileState": "Recover saved rules",
+    "bundledSiteCollection": "Bundled site collection",
+    "navigationHostnamesClearOnRestartSanitized": "The last 200 navigation events are kept on this device. Hostnames clear on restart. The latest fault report can survive a restart. Exports include visited hostnames.",
+    "scope": "Scope",
+    "selectedTab": "Selected tab",
+    "allTabs": "All tabs",
+    "exportJson": "Export JSON",
+    "recentNavigationEvents": "Recent navigation events",
+    "sequence": "Sequence",
+    "event": "Event",
+    "tabNavigation": "Tab / navigation",
+    "hostname": "Hostname",
+    "coreResult": "Core result",
+    "serviceEntryPoints": "Service entry points",
+    "editPages": "Edit pages",
+    "editPinsAndPages": "Edit pins and pages",
+    "site": "Site",
+    "pinSite": "Pin site",
+    "pinChangesSaveSeparately": "Pin changes save separately.",
+    "shortcutName": "Shortcut name",
+    "saveShortcutName": "Save shortcut name",
+    "movePinEarlier": "Move pin earlier",
+    "movePinLater": "Move pin later",
+    "openNormalServiceEntryPoints": "Open normal service entry points",
+    "noSavedPagesSavingRestoresThis": "No saved pages. Saving restores this site's normal entry points.",
+    "addPage": "Add page",
+    "reviewNewerSavedVersion": "Review newer saved version",
+    "newerSavedPages": "Newer saved pages",
+    "yourEditablePagesAboveWillReplace": "Your editable pages above will replace this site's reviewed list. Other sites are preserved.",
+    "saveMyPagesOverThisReviewed": "Save my pages over this reviewed version",
+    "savePages": "Save pages",
+    "cancel": "Cancel",
+    "close": "Close",
+    "connectAFirefoxBookmarkFolderTo": "Firefox toolbar bookmarks and Atlas pins stay in sync. Folder contents are managed in Firefox.",
+    "onlyTheFolderYouChooseIs": "Bookmarks never change site access rules.",
+    "onlyBookmarksDirectlyOnTheToolbar": "Unpinning a site deletes its synchronized toolbar bookmarks. Folders are displayed without changing their contents.",
+    "chooseTheCopyToKeep": "Choose the copy to keep",
+    "bothCopiesAreShownBelowChoosing": "Both copies are shown below. Choosing one replaces the connected copy with these values; access rules are unchanged.",
+    "keepTheseAtlasShortcuts": "Keep these Atlas shortcuts",
+    "firefox": "Firefox",
+    "keepTheseFirefoxBookmarks": "Keep these Firefox bookmarks",
+    "compareConflictingChanges": "Compare conflicting changes",
+    "retrySync": "Retry sync",
+    "disconnectKeepingBothCopies": "Disconnect, keeping both copies",
+    "allowedHostsPlaceholder": "Your institution's Canvas hostname",
+    "blockedHostsPlaceholder": "Sites to block",
+    "homeSearchPlaceholder": "Search your sites\u2026",
+    "directorySearchPlaceholder": "Search names, categories or hosts\u2026"
+  };
+
+  // src/ui/components/bookmarks/unpin-warning.ts
+  function unpinWarning(id) {
+    const view2 = presentationView();
+    if (!view2?.sync.enabled || view2.sync.scope !== "toolbar" || id.startsWith("folder:")) return "";
+    return "Unpinning this site also deletes its synced Firefox toolbar bookmarks. Folders stay in Firefox.";
+  }
+
   // src/ui/components/field-error.ts
   function fieldError(message) {
     let active = null, help = null;
@@ -5672,15 +6190,20 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
     }
     async function savePages(reviewed) {
       const button = el(reviewed ? "save-reviewed-bookmarks" : "save-bookmarks");
+      const id = session.parentId;
+      if (id && !session.draft.length && pins.includes(id) && session.saved?.value?.groups.some((g) => g.parentId === id)) {
+        const warning = unpinWarning(id);
+        if (warning && !window.confirm(`Saving without any pages unpins this site. ${warning} Save anyway?`)) return;
+      }
       const saved = await run(button, () => session.save(reviewed));
       if (saved) {
         if (labelDirty) shortcutName.focus();
         else close(false);
       } else if (saved === false && session.failure === "INVALID") {
-        const invalid = session.draft.find((page2) => !validBookmarkPage(page2));
-        const row = invalid && rows.get(invalid.id);
-        if (!invalid || !row) return;
-        const name = !invalid.label.trim() || invalid.label.length > 100;
+        const invalid2 = session.draft.find((page2) => !validBookmarkPage(page2));
+        const row = invalid2 && rows.get(invalid2.id);
+        if (!invalid2 || !row) return;
+        const name = !invalid2.label.trim() || invalid2.label.length > 100;
         const field = row.querySelector(name ? '[data-field="label"]' : '[data-field="url"]');
         row.append(el("bookmark-page-error"));
         pageError.show(field, name ? "Enter a page name of 1\u2013100 characters." : "Enter a full HTTP or HTTPS page address without sign-in details.");
@@ -5744,7 +6267,10 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
     const pin = el("pin-bookmark-parent");
     pin.addEventListener("click", () => {
       const id = session.parentId;
-      if (id) void run(pin, async () => {
+      if (!id) return;
+      const warning = pins.includes(id) ? unpinWarning(id) : "";
+      if (warning && !window.confirm(`${warning} Unpin this site?`)) return;
+      void run(pin, async () => {
         await togglePin(id);
       });
     });
@@ -5953,9 +6479,9 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
       chooserContent.position(trigger);
       if (focus) chooser.querySelector(".bookmark-open:not(:disabled)")?.focus({ preventScroll: true });
     }
-    function renderLabel({ node, entry }, status) {
-      setProperty(node.querySelector(".pin-label"), "textContent", `${entry.label}${status && status !== "Allowed" ? ` \xB7 ${status}` : ""}`);
-      setProperty(node, "title", `${entry.label}${status ? ` \xB7 ${status}` : ""}`);
+    function renderLabel({ node: node2, entry }, status) {
+      setProperty(node2.querySelector(".pin-label"), "textContent", `${entry.label}${status && status !== "Allowed" ? ` \xB7 ${status}` : ""}`);
+      setProperty(node2, "title", `${entry.label}${status ? ` \xB7 ${status}` : ""}`);
     }
     function render2() {
       const sync = presentationView()?.sync;
@@ -5973,10 +6499,10 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
         const id = destinationId(entry);
         let pin = nodes.get(id);
         if (!pin) {
-          const node = document.createElement("button");
-          node.type = "button";
-          node.className = "compass-pin";
-          node.dataset.destinationId = id;
+          const node2 = document.createElement("button");
+          node2.type = "button";
+          node2.className = "compass-pin";
+          node2.dataset.destinationId = id;
           const label = document.createElement("span");
           label.className = "pin-label";
           const badge2 = document.createElement("span");
@@ -5987,12 +6513,28 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
             mark2.className = "service-mark folder-mark";
             mark2.append(icon("folder"));
           }
-          node.append(mark2, label, badge2);
-          pin = { node, entry, pages: [] };
+          node2.append(mark2, label, badge2);
+          pin = { node: node2, entry, pages: [] };
           nodes.set(id, pin);
-          node.addEventListener("pointerdown", stopCoast);
-          node.addEventListener("focus", stopCoast);
-          node.addEventListener("click", (e) => {
+          node2.addEventListener("pointerdown", stopCoast);
+          node2.addEventListener("focus", stopCoast);
+          if (entry.hostname) {
+            let editShortcut2 = function(event) {
+              event.preventDefault();
+              if (node2.disabled || !nodes.has(id) || gesture?.moved) return;
+              stopCoast();
+              closeChooser();
+              void editor?.open(id, node2);
+            };
+            var editShortcut = editShortcut2;
+            node2.setAttribute("aria-keyshortcuts", "Shift+F10");
+            node2.setAttribute("aria-description", "Right-click or press Shift+F10 to edit this shortcut.");
+            node2.addEventListener("contextmenu", editShortcut2);
+            node2.addEventListener("keydown", (event) => {
+              if (event.key === "ContextMenu" || event.key === "F10" && event.shiftKey) editShortcut2(event);
+            });
+          }
+          node2.addEventListener("click", (e) => {
             stopCoast();
             if (suppressClick) {
               e.preventDefault();
@@ -6003,14 +6545,14 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
             if (!current2.folder && !current2.children && current2.pages.length === 1) launch(current2.pages[0].url);
             else openChooser(id, true);
           });
-          node.addEventListener("pointerenter", (e) => {
+          node2.addEventListener("pointerenter", (e) => {
             clearHover();
             if (!coast && !gesture?.moved && e.pointerType === "mouse" && matchMedia("(hover: hover) and (pointer: fine)").matches && ((nodes.get(id)?.pages.length ?? 0) > 1 || !!nodes.get(id)?.folder || !!nodes.get(id)?.children))
               hover = setTimeout(() => {
                 if (!coast && !gesture?.moved) openChooser(id, false);
               }, 300);
           });
-          node.addEventListener("pointerleave", () => {
+          node2.addEventListener("pointerleave", () => {
             clearTimeout(hover);
             if (!keyboardOpened) leaving = setTimeout(() => {
               if (!chooser.matches(":hover") && !chooser.contains(document.activeElement)) closeChooser();
@@ -6071,8 +6613,8 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
     }
     function arrangePins() {
       const children = [...primary.children];
-      children.forEach((node, index) => {
-        const radians = (-90 + index * 360 / Math.max(1, children.length)) * Math.PI / 180, style = node.style;
+      children.forEach((node2, index) => {
+        const radians = (-90 + index * 360 / Math.max(1, children.length)) * Math.PI / 180, style = node2.style;
         const x = `${(Math.cos(radians) * 134).toFixed(2)}px`, y = `${(Math.sin(radians) * 134).toFixed(2)}px`;
         if (style.getPropertyValue("--pin-x") !== x) style.setProperty("--pin-x", x);
         if (style.getPropertyValue("--pin-y") !== y) style.setProperty("--pin-y", y);
@@ -6350,6 +6892,7 @@ ${searchInput.value}`;
         }
       }
       setProperty(element2("search-results"), "hidden", searchActions.length === 0);
+      setProperty(element2("home-add-site"), "disabled", busy2 || !expanded || searchActions.length > 0);
       setProperty(element2("search-empty"), "hidden", !hasCommittedCollection(view2?.controller) || searchInput.value.trim() === "" || searchActions.length > 0);
       setAttribute(searchInput, "aria-expanded", String(expanded));
       if (expanded && highlighted >= 0) setAttribute(searchInput, "aria-activedescendant", `search-result-${highlighted}`);
@@ -6363,9 +6906,29 @@ ${searchInput.value}`;
       searchOpen = true;
       renderSearch();
     });
-    searchInput.addEventListener("blur", () => {
-      searchOpen = false;
-      renderSearch();
+    const add = element2("home-add-site");
+    add.addEventListener("click", () => {
+      if (searchActions.length || !searchOpen || options.busy() || !hasCommittedCollection(options.current()?.controller)) return;
+      const query = searchInput.value.trim();
+      if (query) {
+        searchOpen = false;
+        renderSearch();
+        options.addSite(query);
+      }
+    });
+    add.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        searchInput.focus();
+        searchOpen = false;
+        renderSearch();
+      }
+    });
+    root.addEventListener("focusout", (event) => {
+      if (!(event.relatedTarget instanceof Node && root.contains(event.relatedTarget))) {
+        searchOpen = false;
+        renderSearch();
+      }
     });
     searchInput.addEventListener("focus", () => {
       searchOpen = true;
@@ -6432,6 +6995,7 @@ ${searchInput.value}`;
       statuses: (urls) => pinAccessStatuses(options.current(), urls, Date.now())
     });
     const search = initializeHomeSearch(element2("search-form"), {
+      addSite: options.addSite,
       entries: pinEntries,
       categories: () => homeCatalog,
       catalogKey: () => destinationsKey,
@@ -6591,13 +7155,16 @@ ${searchInput.value}`;
     runtimeDiagnostic.id = "runtime-diagnostic";
     runtimeDiagnostic.className = "note";
     element2("diagnostics").append(runtimeDiagnostic);
+    const scope = () => element2("diagnostic-scope").value === "all" ? null : Number(options.selected() || -1);
     function refresh() {
       if (disposed2 || document.hidden || !options.visible() || !element2("diagnostics").open) {
         ++diagnosticEpoch;
         diagnosticRequest = null;
         return Promise.resolve();
       }
-      const tabId = element2("diagnostic-scope").value === "all" ? null : Number(options.selected() || -1);
+      const tabId = scope();
+      setProperty(element2("clear-diagnostics"), "disabled", tabId === -1);
+      setProperty(element2("clear-diagnostics"), "textContent", tabId === null ? "Clear all logs" : "Clear selected log");
       if (diagnosticRequest?.scope === tabId) return diagnosticRequest.pending;
       const ticket = ++diagnosticEpoch;
       const pending = loadDiagnostics(tabId, ticket).finally(() => {
@@ -6657,11 +7224,16 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       if (disposed2) return;
       ++diagnosticEpoch;
       diagnosticRequest = null;
-      void browser.runtime.sendMessage({ kind: "CLEAR_DIAGNOSTICS" }).then(() => refresh()).catch(() => options.feedback("Could not clear diagnostics.", "error"));
+      const tabId = scope();
+      if (tabId === -1) return;
+      void browser.runtime.sendMessage({ kind: "CLEAR_DIAGNOSTICS", tabId }).then((response) => {
+        if (!Array.isArray(response?.entries)) throw new Error("DIAGNOSTICS_UNAVAILABLE");
+        return refresh();
+      }).catch(() => options.feedback("Could not clear diagnostics.", "error"));
     });
     element2("export-diagnostics").addEventListener("click", () => {
       if (disposed2) return;
-      const tabId = element2("diagnostic-scope").value === "all" ? null : Number(options.selected() || -1);
+      const tabId = scope();
       void browser.runtime.sendMessage({ kind: "GET_DIAGNOSTICS", tabId }).then((response) => {
         if (disposed2) return;
         if (!Array.isArray(response?.entries)) throw new Error("Unavailable");
@@ -6698,40 +7270,38 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
   }
 
   // src/ui/pages/settings/settings-navigation.ts
-  var settingsSections = ["timing-settings", "appearance-settings", "home-settings", "vault-section", "managed-section", "recovery-section", "diagnostics"];
+  var settingsSections = ["timing-settings", "appearance-settings", "advanced-settings"];
+  var disclosures = ["journey-settings", "home-settings", "managed-section", "recovery-section", "diagnostics"];
   function settingsSection(value) {
+    if (typeof value === "string" && disclosures.includes(value)) return "advanced-settings";
     return settingsSections.includes(value) ? value : "timing-settings";
   }
   function initializeSettingsNavigation(root, options) {
-    let selected2 = settingsSection(options.initial), active = false, shown = "";
     const element2 = within(root);
-    const panels = settingsSections.map((id) => element2(id));
     const buttons = [...root.querySelectorAll("[data-settings-panel]")];
-    function render2(visible, override) {
-      const shownPanel = override ?? selected2;
-      active = visible;
-      for (const panel of panels) setProperty(panel, "hidden", panel.id !== shownPanel);
-      for (const button of buttons) setAttribute(button, "aria-current", button.dataset.settingsPanel === shownPanel ? "page" : "false");
-      if (shown !== selected2) {
-        shown = selected2;
-        setProperty(panels.find((p) => p.id === selected2), "open", true);
+    let selected2 = settingsSection(options.initial);
+    function render2(_visible) {
+      for (const id of settingsSections) setProperty(element2(id), "hidden", id !== selected2);
+      for (const button of buttons) setAttribute(button, "aria-current", button.dataset.settingsPanel === selected2 ? "page" : null);
+    }
+    function restore(value) {
+      selected2 = settingsSection(value);
+      render2(true);
+      if (typeof value === "string" && disclosures.includes(value)) {
+        const detail = element2(value);
+        setProperty(detail, "open", true);
+        return detail.querySelector("summary");
       }
+      return element2(selected2).querySelector("h2");
     }
     function choose(value, remember = true) {
-      selected2 = settingsSection(value);
-      shown = "";
-      render2(active);
+      const target = restore(value);
       if (remember) options.remember(selected2);
-      panels.find((p) => p.id === selected2)?.querySelector("summary")?.focus();
+      target.focus();
     }
     for (const button of buttons) button.addEventListener("click", () => choose(button.dataset.settingsPanel));
-    for (const panel of panels) panel.addEventListener("toggle", () => {
-      if (active && panel.open && panel.hidden) choose(panel.id);
-    });
-    return { render: render2, choose, value: () => selected2, restore(value) {
-      selected2 = settingsSection(value);
-      render2(active);
-    } };
+    restore(options.initial);
+    return { render: render2, choose, value: () => selected2, restore };
   }
 
   // src/ui/pages/settings/settings-model.ts
@@ -6742,7 +7312,8 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
       const nextKey = JSON.stringify(policy);
       if (nextKey === key2) return missing;
       key2 = nextKey;
-      missing = Object.freeze(terms.filter((hostname2) => !policy || evaluate({ hostname: hostname2 }, policy).outcome !== "ALLOW"));
+      const decisions2 = policy && evaluateMany(terms.map((hostname2) => ({ hostname: hostname2 })), policy);
+      missing = decisions2 ? Object.freeze(terms.filter((_, i) => decisions2[i].outcome !== "ALLOW")) : terms;
       return missing;
     };
   }
@@ -6755,12 +7326,12 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
   var durationUnits = { seconds: 1e3, minutes: 6e4, hours: 36e5, days: 864e5 };
   var timingFields = [
     { id: "access-wait", label: "Temporary access wait", value: (config) => config.accessTiming.waitMs },
-    { id: "access-window", label: "Temporary access confirmation", value: (config) => config.accessTiming.confirmationWindowMs },
+    { id: "access-window", label: "Temporary access time to confirm", value: (config) => config.accessTiming.confirmationWindowMs },
     { id: "grant-duration", label: "Access duration", value: (config) => config.accessTiming.grantDurationMs },
     { id: "vault-wait", label: "Vault wait", value: (config) => config.vaultTiming.waitMs },
-    { id: "vault-window", label: "Vault confirmation", value: (config) => config.vaultTiming.confirmationWindowMs },
-    { id: "journey-lifetime", label: "Journey lifetime", value: (config) => config.journeyLimits.lifetimeMs },
-    { id: "journey-hops", label: "Maximum hops", value: (config) => config.journeyLimits.maxHops }
+    { id: "vault-window", label: "Vault time to confirm", value: (config) => config.vaultTiming.confirmationWindowMs },
+    { id: "journey-lifetime", label: "Journey time limit", value: (config) => config.journeyLimits.lifetimeMs },
+    { id: "journey-hops", label: "Maximum steps", value: (config) => config.journeyLimits.maxHops }
   ];
   function timingDisplay(field, config) {
     const value = field.value(config);
@@ -6772,10 +7343,8 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
   }
   function timingLabel(field, config) {
     const { amount, unit } = timingDisplay(field, config);
-    return `${amount} ${amount === "1" ? unit.slice(0, -1) : unit}`;
-  }
-  function settingsCopy(config) {
-    return timingFields.map((field) => `${field.label}: ${timingLabel(field, config)}`).join(" \xB7 ");
+    const label = unit === "hops" ? "steps" : unit;
+    return `${amount} ${amount === "1" ? label.slice(0, -1) : label}`;
   }
   function timingValue(value, unit) {
     const parts = value.trim().match(/^\+?(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i);
@@ -6804,72 +7373,218 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
   }
 
   // src/ui/pages/settings/panels/waiting-times.ts
-  function initializeWaitingTimes(root, configuration, send2, feedback2, openVault) {
-    const element2 = within(root);
-    const text2 = (id, value) => setProperty(element2(id), "textContent", value);
-    let settingsKey = "";
-    for (const field of timingFields) {
-      if (field.id !== "journey-hops") {
-        const select = element2(`${field.id}-unit`);
-        for (const unit of Object.keys(durationUnits)) select.add(new Option(unit, unit));
+  var dateFormat = new Intl.DateTimeFormat(void 0, { dateStyle: "medium", timeStyle: "medium" });
+  var groups = ["settings", "journey"];
+  var groupOf = (id) => id.startsWith("journey-") ? "journey" : "settings";
+  var waitField = timingFields.find((f) => f.id === "vault-wait");
+  var same7 = (a, b) => timingFields.every((f) => f.value(a) === f.value(b));
+  function baseline(snapshot, now) {
+    const change = snapshot.vaultState.changes.find((c) => c.kind === "SETTINGS" && c.confirmBy > now);
+    const pending = change?.kind === "SETTINGS" ? change : void 0;
+    const { configuration: active, configurationRevision: revision } = snapshot;
+    return { active, revision, pending, values: pending?.candidateConfiguration ?? active, key: `${revision}/${pending?.id ?? ""}` };
+  }
+  function initializeWaitingTimes(root, options) {
+    const el = within(root);
+    const amount = (id) => el(id);
+    const units = (id) => el(`${id}-unit`);
+    const button = (id) => el(id);
+    const fields2 = timingFields.map((field) => ({
+      ...field,
+      input: amount(field.id),
+      select: field.id === "journey-hops" ? null : units(field.id),
+      group: groupOf(field.id)
+    }));
+    for (const { select } of fields2) if (select) {
+      for (const unit of Object.keys(durationUnits)) select.add(new Option(unit, unit));
+    }
+    let base;
+    let dirty = null, saving = false, disabled = true, verified = false, now = 0;
+    let notice = "";
+    let unverified;
+    const shown = (group) => group === "settings" ? !el("timing-settings").hidden : !el("advanced-settings").hidden && el("journey-settings").open;
+    function populate(next) {
+      base = next;
+      for (const field of fields2) {
+        const { amount: amount2, unit } = timingDisplay(field, next.values);
+        setProperty(field.input, "value", amount2);
+        if (field.select) setProperty(field.select, "value", unit);
       }
+      notice = "";
     }
-    function timingUnit(id) {
-      return element2(`${id}-unit`).value;
-    }
-    function renderTimingEdits() {
-      const config = configuration();
-      let count = 0;
-      for (const field of timingFields) {
-        const input = element2(field.id);
-        if (field.id !== "journey-hops") {
-          for (const option of element2(`${field.id}-unit`).options) {
-            setProperty(option, "label", Number(input.value) === 1 ? option.value.slice(0, -1) : option.value);
-          }
+    function candidate(group, values) {
+      const draft = {}, selected2 = {};
+      for (const field of fields2) {
+        if (field.group === group) {
+          draft[field.id] = field.input.value;
+          if (field.select) selected2[field.id] = field.select.value;
+        } else {
+          const { amount: amount2, unit } = timingDisplay(field, values);
+          draft[field.id] = amount2;
+          if (unit !== "hops") selected2[field.id] = unit;
         }
-        const value = timingValue(input.value, field.id === "journey-hops" ? "hops" : timingUnit(field.id));
-        const edited = config != null && value !== field.value(config);
-        const invalid = edited && !(value > 0);
-        setAttribute(input, "aria-invalid", invalid ? "true" : null);
-        input.setCustomValidity(invalid ? field.id === "journey-hops" ? "Enter a positive whole number of hops." : "Enter a positive duration that is exact to a millisecond." : "");
-        setProperty(input.dataset, "edited", String(edited));
-        setProperty(element2(`active-${field.id}`), "hidden", !edited);
-        if (edited) count++;
       }
-      text2("timing-edited-count", count ? `${count} ${count === 1 ? "edited value" : "edited values"}` : "");
+      return configurationFromDraft(draft, selected2);
     }
-    element2("settings-form").addEventListener("input", renderTimingEdits);
-    element2("settings-form").addEventListener("submit", (event) => {
-      event.preventDefault();
-      const draft = Object.fromEntries(timingFields.map((field) => [field.id, element2(field.id).value]));
-      const units = {};
-      for (const field of timingFields) if (field.id !== "journey-hops") units[field.id] = timingUnit(field.id);
-      const candidateConfiguration = configurationFromDraft(draft, units);
-      if (candidateConfiguration === null) {
-        feedback2("Enter a positive duration for each field and a whole number of hops. Durations must be exact to a millisecond.", "error");
+    function renderEdits() {
+      const snapshot = options.snapshot();
+      const latest = snapshot && baseline(snapshot, now);
+      if (unverified && verified && snapshot && latest && !disabled && (snapshot !== unverified || latest.key !== base?.key)) {
+        unverified = void 0;
+        const proposed = base && dirty && candidate(dirty, base.values);
+        if (proposed && same7(proposed, latest.values)) dirty = null;
+        else notice = "The saved values differ from your edit. Review them before trying again.";
+      }
+      if (!dirty && !saving && latest && latest.key !== base?.key) populate(latest);
+      const stale = latest && base && latest.key !== base.key;
+      const pending = base?.pending;
+      const wait = base && timingLabel(waitField, base.active);
+      const locked = !latest || disabled || saving || !!unverified;
+      for (const field of fields2) {
+        const { input, select, id, group } = field;
+        const blocked = locked || dirty !== null && dirty !== group;
+        setProperty(input, "disabled", blocked);
+        if (select) {
+          setProperty(select, "disabled", blocked);
+          for (const option of select.options)
+            setProperty(option, "label", Number(input.value) === 1 ? option.value.slice(0, -1) : option.value);
+        }
+        if (!base) continue;
+        const value = timingValue(input.value, select ? select.value : "hops");
+        const invalid2 = !(value > 0);
+        if (invalid2 !== (input.getAttribute("aria-invalid") === "true")) {
+          setAttribute(input, "aria-invalid", invalid2 ? "true" : null);
+          input.setCustomValidity(!invalid2 ? "" : select ? "Enter a positive duration exact to a millisecond." : "Enter a positive whole number of steps.");
+        }
+        const edited = value !== field.value(base.active);
+        setProperty(input.dataset, "edited", String(edited));
+        const hint = el(`active-${id}`);
+        setProperty(hint, "hidden", !edited);
+        if (edited) setProperty(hint, "textContent", `Current value \xB7 ${timingLabel(field, base.active)}`);
+      }
+      setProperty(el("settings-unsaved"), "hidden", dirty === null || shown(dirty));
+      if (dirty) setProperty(el("settings-unsaved-message"), "textContent", dirty === "journey" ? "You have unsaved Journey limits." : "You have unsaved access settings.");
+      for (const group of groups) {
+        const editing = dirty === group;
+        const submit2 = button(`propose-${group}`);
+        const draft = editing && base && candidate(group, base.values);
+        const reset = pending && draft && base && same7(draft, base.active);
+        setProperty(el(`${group}-actions`), "hidden", !editing);
+        setProperty(button(`discard-${group}`), "disabled", saving || !latest || !!unverified);
+        setProperty(submit2, "disabled", locked || !!stale || !!reset || !editing);
+        setAttribute(submit2, "aria-busy", editing && saving ? "true" : null);
+        setProperty(submit2, "textContent", saving && editing ? "Saving\u2026" : pending ? "Update pending change" : "Save changes");
+        let message = "";
+        if (base && latest && !stale && pending) {
+          const waiting = now < pending.readyAt;
+          const date2 = new Date(waiting ? pending.readyAt : pending.confirmBy);
+          const when = Number.isFinite(date2.getTime()) ? ` ${waiting ? "after" : "by"} ${dateFormat.format(date2)}` : "";
+          message = `Proposed values shown. Current values stay active until you confirm in Vault${when}.`;
+        }
+        if (editing) {
+          if (!latest) message = "Your edits are here. Verify saved settings before trying again.";
+          else if (stale) message = "These values are out of date. Your edits are still here. Discard them to load the latest settings.";
+          else if (notice) message = notice;
+          else if (reset) message = "To keep all current values, cancel the pending settings change in Vault.";
+          else if (pending) {
+            const retained = fields2.filter((f) => f.group !== group && f.value(base.values) !== f.value(base.active)).map((f) => `${f.label} (${timingLabel(f, base.values)})`);
+            message = `Updating this change restarts its ${wait} wait in Vault.`;
+            if (retained.length) message += ` Other proposed values stay the same, including ${retained.join(", ")}.`;
+          } else message = `Confirm in Vault after ${wait}. Current values stay in effect until confirmation.`;
+        }
+        setProperty(el(`${group}-notice`), "hidden", !message);
+        setProperty(el(`${group}-message`), "textContent", message);
+        setProperty(el(`${group}-vault`), "hidden", !latest?.pending && !(editing && snapshot?.vaultState.pendingProposal));
+      }
+    }
+    function focusEdit(group) {
+      const target = fields2.find((f) => f.group === group && f.input.getAttribute("aria-invalid") === "true") ?? fields2.find((f) => f.group === group && f.input.dataset.edited === "true") ?? fields2.find((f) => f.group === group);
+      target?.input.focus();
+    }
+    function resume(group) {
+      options.showGroup(group);
+      renderEdits();
+      focusEdit(group);
+    }
+    async function submit(group) {
+      if (saving || disabled || unverified || !base || dirty !== group || !shown(group)) return;
+      const snapshot = options.snapshot();
+      if (!snapshot || baseline(snapshot, now).key !== base.key) {
+        renderEdits();
         return;
       }
-      void send2({ kind: "PROPOSE_SETTINGS", candidateConfiguration }).then((response) => {
-        if (response?.result?.type === "COMMITTED") openVault();
-      });
-    });
-    return { render(disabled) {
-      const activeConfiguration = configuration();
-      if (activeConfiguration) {
-        const configKey = JSON.stringify(activeConfiguration);
-        if (configKey !== settingsKey) {
-          settingsKey = configKey;
-          for (const field of timingFields) {
-            const { amount, unit } = timingDisplay(field, activeConfiguration);
-            setProperty(element2(field.id), "value", amount);
-            if (unit !== "hops") setProperty(element2(`${field.id}-unit`), "value", unit);
-            text2(`active-${field.id}`, `Current: ${timingLabel(field, activeConfiguration)}`);
-          }
-          renderTimingEdits();
+      const proposed = candidate(group, base.values);
+      if (!proposed || same7(proposed, base.values) || same7(proposed, base.active)) {
+        focusEdit(group);
+        return;
+      }
+      saving = true;
+      const command = {
+        kind: "PROPOSE_SETTINGS",
+        candidateConfiguration: proposed,
+        baseConfigurationRevision: base.revision,
+        ...base.pending && { replaceId: base.pending.id }
+      };
+      renderEdits();
+      try {
+        const response = await options.send(command);
+        if (response?.result?.type === "COMMITTED") dirty = null;
+        else if (!response?.result || response.result.reason === "COMMIT_UNKNOWN") {
+          unverified = snapshot;
+          notice = "Save could not be verified. Checking saved settings before trying again.";
+        } else notice = response.result.reason === "PROPOSAL_CONFLICT" ? "Another pending change affects these settings. Review it in Vault before trying again." : "Your settings could not be saved. Check the message above before retrying.";
+      } finally {
+        saving = false;
+        renderEdits();
+        if (shown(group) && document.activeElement === document.body) {
+          if (dirty) focusEdit(group);
+          else button(`${group}-vault`).focus();
         }
       }
-      setProperty(element2("propose-settings"), "disabled", disabled);
-    } };
+    }
+    for (const group of groups) {
+      const form = el(`${group}-form`);
+      form.addEventListener("input", () => {
+        if (!base || saving || unverified || dirty && dirty !== group) return;
+        const next = candidate(group, base.values);
+        dirty = next && same7(next, base.values) ? null : group;
+        notice = "";
+        renderEdits();
+      });
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        void submit(group);
+      });
+      button(`discard-${group}`).addEventListener("click", () => {
+        if (saving || unverified) return;
+        dirty = null;
+        base = void 0;
+        renderEdits();
+        focusEdit(group);
+      });
+      button(`${group}-vault`).addEventListener("click", options.openVault);
+    }
+    el("settings-resume").addEventListener("click", () => {
+      if (dirty) resume(dirty);
+    });
+    el("journey-settings").addEventListener("toggle", renderEdits);
+    return {
+      render(locked, at = Date.now(), confirmed = !locked) {
+        disabled = locked;
+        verified = confirmed;
+        now = at;
+        renderEdits();
+      },
+      editPending(id) {
+        if (dirty) {
+          resume(dirty);
+          return;
+        }
+        if (!base || base.pending?.id !== id) return;
+        const first = fields2.find((f) => f.value(base.active) !== f.value(base.values));
+        resume(first?.group ?? "settings");
+      }
+    };
   }
 
   // src/ui/pages/settings/panels/troubleshooting.ts
@@ -6881,21 +7596,23 @@ ${entry.method}${entry.sourceHostname ? ` from ${entry.sourceHostname}` : " \xB7
     element2("recover").addEventListener("click", () => {
       void send2({ kind: "RECOVER" });
     });
-    element2("propose-defaults").addEventListener("click", () => {
-      void send2({ kind: "PROPOSE_CURATED_DEFAULTS" });
-      openVault();
+    element2("propose-defaults").addEventListener("click", async () => {
+      const response = await send2({ kind: "PROPOSE_CURATED_DEFAULTS" });
+      if (response?.result?.type === "COMMITTED") openVault();
     });
+    element2("restoration-vault").addEventListener("click", openVault);
     return function render2(view2, ready, busy2, showCoverage) {
       const controller = view2?.controller;
       const status = controller?.status;
       const policy = controller?.snapshot?.policy;
-      const proposal = controller?.snapshot?.vaultState.pendingProposal;
-      const missingDefaults = showCoverage ? presetCoverage(policy) : null;
-      const missingCount = policy ? missingDefaults?.length ?? 0 : 0;
-      setProperty(element2("curated-settings"), "hidden", missingCount === 0);
-      if (missingCount) text2("preset-update-status", `${missingCount} bundled ${missingCount === 1 ? "address is" : "addresses are"} missing from your allowed sites. Your saved sites and blocks are kept.`);
-      setProperty(element2("propose-defaults"), "hidden", missingCount === 0);
-      setProperty(element2("propose-defaults"), "disabled", busy2 || !ready || proposal != null);
+      const now = Date.now();
+      const pending = controller?.snapshot?.vaultState.changes.some((c) => c.kind === "RESTORE" && now < c.confirmBy);
+      const missing = showCoverage && policy ? presetCoverage(policy).filter((host2) => !policy.blacklist.includes(host2)) : [];
+      setProperty(element2("curated-settings"), "hidden", !pending && !missing.length);
+      text2("preset-update-status", pending ? "A request to restore bundled sites is in Vault." : `${missing.length} bundled ${missing.length === 1 ? "address is" : "addresses are"} missing. Restoring them requires a wait and confirmation in Vault. Your sites and blocks are kept.`);
+      setProperty(element2("restoration-vault"), "hidden", !pending);
+      setProperty(element2("propose-defaults"), "hidden", !missing.length || !!pending);
+      setProperty(element2("propose-defaults"), "disabled", busy2 || !ready);
       setProperty(element2("recover"), "disabled", busy2 || ready || status === "UNINITIALIZED" || status === "COMMITTING");
       text2("recover", view2?.startup.status === "FAILED" ? "Retry startup" : "Recover saved rules");
       const interruption = authorityInterruptionCopy(view2?.authorityInterruption);
@@ -6927,56 +7644,110 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     };
   }
 
+  // src/ui/pages/settings/panels/journeys.ts
+  function initializeJourneys(root, send2) {
+    const el = within(root), list = el("other-journeys");
+    const rows = /* @__PURE__ */ new Map();
+    const keyOf = ({ tabId, contextId, journey }) => `${tabId}/${contextId}/${journey.id}`;
+    function createRow(item) {
+      const { tabId, contextId, journey } = item;
+      const li = document.createElement("li"), copy = document.createElement("span");
+      const host2 = document.createElement("strong"), timer = document.createElement("span");
+      host2.textContent = journey.rootHostname;
+      timer.className = "note";
+      const end = document.createElement("button");
+      end.type = "button";
+      end.className = "size-small destructive";
+      end.textContent = "End Journey";
+      end.dataset.action = "end-journey";
+      setAttribute(end, "aria-label", `End Journey to ${journey.rootHostname} in tab ${tabId}`);
+      end.addEventListener("click", () => {
+        if (end.disabled || rows.get(keyOf(item))?.end !== end) return;
+        void send2({ kind: "CANCEL_JOURNEY", tabId, contextId, journeyId: journey.id });
+      });
+      copy.append(host2, timer);
+      li.append(copy, end);
+      return { li, timer, end };
+    }
+    return function render2(view2, now, disabled) {
+      const summary = homeAccessSummary(view2, now);
+      const active = new Set(summary.journeys.map(keyOf));
+      const nodes = summary.journeys.map((item) => {
+        const key2 = keyOf(item), row = rows.get(key2) ?? createRow(item);
+        rows.set(key2, row);
+        const { journey, tabId } = item;
+        setProperty(row.timer, "textContent", `Tab ${tabId} \xB7 ${journey.hopCount} of ${journey.maxHops} steps \xB7 ${countdown(journey.expiresAt, now)} left`);
+        setProperty(row.end, "disabled", disabled);
+        return row.li;
+      });
+      for (const [key2, row] of rows) if (!active.has(key2)) {
+        if (row.end === document.activeElement) root.querySelector("summary")?.focus();
+        rows.delete(key2);
+      }
+      reconcileChildren(list, nodes);
+      setProperty(list, "hidden", !nodes.length);
+      setProperty(el("journey-status"), "textContent", summary.available ? "" : "Active Journeys could not be verified.");
+    };
+  }
+
   // src/ui/pages/settings/settings-page.ts
   function initializeSettings(root, options) {
     const element2 = within(root);
     const navigation2 = initializeSettingsNavigation(root, { initial: options.initial, remember: options.remember });
-    const diagnosticRoot = element2("diagnostics");
-    const diagnostics = initializeDiagnosticsPanel(diagnosticRoot, {
-      visible: () => options.visible() && !diagnosticRoot.hidden,
+    const advanced = () => options.visible() && navigation2.value() === "advanced-settings";
+    const diagnostics = initializeDiagnosticsPanel(element2("diagnostics"), {
+      visible: advanced,
       selected: options.selected,
       feedback: options.feedback
     });
-    const waitingTimes = initializeWaitingTimes(
-      element2("timing-settings"),
-      () => options.current()?.controller?.snapshot?.configuration,
-      options.send,
-      options.feedback,
-      () => options.openVault(true)
-    );
-    const troubleshoot = initializeTroubleshooting(element2("recovery-section"), options.send, () => options.openVault());
+    const waitingTimes = initializeWaitingTimes(element2("settings-workspace"), {
+      snapshot: () => options.current()?.controller?.snapshot ?? void 0,
+      send: options.send,
+      openVault: () => options.openVault(),
+      showGroup: (group) => navigation2.choose(group === "journey" ? "journey-settings" : "timing-settings")
+    });
+    const recoveryPanel = element2("recovery-section");
+    const troubleshoot = initializeTroubleshooting(recoveryPanel, options.send, () => options.openVault());
     const managed = initializeManagedBlocking(element2("managed-section"));
+    const journeyPanel = element2("journey-settings");
+    const journeys = initializeJourneys(journeyPanel, options.send);
     const editPins = element2("edit-pins");
     editPins.addEventListener("click", () => options.openBookmarkEditor(editPins));
-    element2("show-vault").addEventListener("click", () => options.openVault());
-    for (const button of root.querySelectorAll("[data-settings-panel]")) {
-      button.addEventListener("click", () => {
-        if (options.inVault()) options.leaveVault();
-      });
+    function recovery() {
+      navigation2.choose("recovery-section");
+      const recover = element2("recover");
+      if (!recover.disabled) recover.focus();
     }
-    function render2(view2, ready, busy2, vaultStatus) {
-      const proposal = view2?.controller?.snapshot?.vaultState.pendingProposal;
-      const visible = options.inVault();
-      setAttribute(element2("show-vault"), "aria-current", visible ? "page" : "false");
-      setProperty(element2("settings-pending"), "textContent", vaultStatus);
-      setProperty(element2("settings-pending"), "hidden", proposal == null);
-      setProperty(element2("settings-vault-label"), "hidden", proposal != null);
-      setAttribute(element2("show-vault"), "aria-label", proposal ? `Vault, ${vaultStatus}` : "Vault");
-      waitingTimes.render(busy2 || !ready || proposal != null);
-      troubleshoot(view2, ready, busy2, options.visible() && navigation2.value() === "recovery-section");
-      managed(view2?.managed);
+    element2("settings-troubleshoot").addEventListener("click", recovery);
+    let locked = true, available2 = false, working = false;
+    recoveryPanel.addEventListener("toggle", () => {
+      if (recoveryPanel.open && advanced()) troubleshoot(options.current(), available2, working, true);
+    });
+    journeyPanel.addEventListener("toggle", () => {
+      if (journeyPanel.open && advanced()) journeys(options.current(), Date.now(), locked);
+    });
+    function render2(view2, ready, busy2, queryAttempted2 = false) {
+      const now = Date.now();
+      available2 = ready;
+      working = busy2;
+      locked = busy2 || !ready;
+      const status = view2?.controller?.status;
+      const failed = !view2 && queryAttempted2 || status === "UNAVAILABLE" || status === "RECONCILING" || view2?.startup.status === "FAILED";
+      setProperty(element2("settings-unavailable"), "hidden", !failed || advanced() && recoveryPanel.open);
+      waitingTimes.render(locked, now, status === "READY");
+      troubleshoot(view2, ready, busy2, advanced() && recoveryPanel.open);
+      if (advanced() && journeyPanel.open) journeys(view2, now, locked);
+      if (advanced()) managed(view2?.managed);
       diagnostics.render(view2);
     }
     return {
       navigation: navigation2,
       diagnostics,
       render: render2,
-      setBookmarkEditorAvailable(available2) {
-        setProperty(editPins, "disabled", !available2);
-      },
-      recovery() {
-        navigation2.choose("recovery-section");
-        element2("recover").focus();
+      recovery,
+      editPending: waitingTimes.editPending,
+      setBookmarkEditorAvailable(available3) {
+        setProperty(editPins, "disabled", !available3);
       }
     };
   }
@@ -7006,7 +7777,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     return Array.isArray(left) && Array.isArray(right) && JSON.stringify([...new Set(left)].sort()) === JSON.stringify([...new Set(right)].sort());
   });
   var metadataFingerprint = (entries) => JSON.stringify(entries);
-  var same7 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  var same8 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   var canonicalHosts = (hosts) => Array.isArray(hosts) && hosts.length <= 1e4 && hosts.every((host2) => typeof host2 === "string" && normalizeTarget({ hostname: host2 })?.hostname === host2) && new Set(hosts).size === hosts.length;
   function draftBaseline(snapshot, preferences, pins) {
     return structuredClone({
@@ -7033,29 +7804,29 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       ...policy.whitelistSubdomains?.includes(entry.hostname) ? { includeSubdomains: true } : {}
     }));
   }
-  function newDestinationDraft(id, baseline) {
-    return { version: 1, id, baseline: structuredClone(baseline), changes: [], editor: null };
+  function newDestinationDraft(id, baseline2) {
+    return { version: 1, id, baseline: structuredClone(baseline2), changes: [], editor: null };
   }
   function stageDestination(draft, id, after) {
     const before = draft.changes.find((item) => item.id === id)?.before ?? draft.baseline.entries.find((item) => item.metadata.id === id) ?? null;
     const change = { id, before, after: after ? structuredClone(after) : null };
     const changes = draft.changes.filter((item) => item.id !== id);
     if (before !== null || after !== null) {
-      if (!same7(before, after)) changes.splice(Math.min(draft.changes.findIndex((item) => item.id === id) < 0 ? changes.length : draft.changes.findIndex((item) => item.id === id), changes.length), 0, change);
+      if (!same8(before, after)) changes.splice(Math.min(draft.changes.findIndex((item) => item.id === id) < 0 ? changes.length : draft.changes.findIndex((item) => item.id === id), changes.length), 0, change);
     }
     return { ...draft, changes, editor: null };
   }
   function unstageDestination(draft, id) {
     return { ...draft, changes: draft.changes.filter((item) => item.id !== id), editor: draft.editor?.id === id ? null : draft.editor };
   }
-  function assessDraft(draft, baseline) {
+  function assessDraft(draft, baseline2) {
     const stale = [];
-    if (draft.baseline.policyRevision !== baseline.policyRevision || !samePolicy3(draft.baseline.policy, baseline.policy)) stale.push("Committed policy changed");
-    if (metadataFingerprint(draft.baseline.metadata) !== metadataFingerprint(baseline.metadata)) stale.push("Committed destination details changed");
-    if (!same7(draft.baseline.pins, baseline.pins)) stale.push("Saved pins changed");
+    if (draft.baseline.policyRevision !== baseline2.policyRevision || !samePolicy3(draft.baseline.policy, baseline2.policy)) stale.push("Committed policy changed");
+    if (metadataFingerprint(draft.baseline.metadata) !== metadataFingerprint(baseline2.metadata)) stale.push("Committed destination details changed");
+    if (!same8(draft.baseline.pins, baseline2.pins)) stale.push("Saved pins changed");
     const conflicts = [];
     const touched = new Set(draft.changes.map((change) => change.id));
-    const desired = [...baseline.entries.filter((entry) => !touched.has(entry.metadata.id)), ...draft.changes.flatMap((item) => item.after ? [item.after] : [])];
+    const desired = [...baseline2.entries.filter((entry) => !touched.has(entry.metadata.id)), ...draft.changes.flatMap((item) => item.after ? [item.after] : [])];
     const owners = /* @__PURE__ */ new Map();
     for (const item of desired) for (const host2 of item.metadata.hostnames) {
       const other = owners.get(host2);
@@ -7066,26 +7837,26 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       owners.set(host2, item.metadata.id);
     }
     const removed = new Set(draft.changes.flatMap((item) => [...item.before?.metadata.hostnames ?? [], ...item.after?.metadata.hostnames ?? []]));
-    const whitelist = baseline.policy.whitelist.filter((host2) => !removed.has(host2));
-    const blacklist = baseline.policy.blacklist.filter((host2) => !removed.has(host2));
-    const scopes = (baseline.policy.whitelistSubdomains ?? []).filter((host2) => !removed.has(host2));
+    const whitelist = baseline2.policy.whitelist.filter((host2) => !removed.has(host2));
+    const blacklist = baseline2.policy.blacklist.filter((host2) => !removed.has(host2));
+    const scopes = (baseline2.policy.whitelistSubdomains ?? []).filter((host2) => !removed.has(host2));
     for (const change of draft.changes) {
       const after = change.after;
       if (!after) continue;
       if (after.classification === "PRESERVE") {
-        if (!change.before || !same7([...change.before.metadata.hostnames].sort(), [...after.metadata.hostnames].sort()))
+        if (!change.before || !same8([...change.before.metadata.hostnames].sort(), [...after.metadata.hostnames].sort()))
           conflicts.push({ id: change.id, message: "Choose Allowed or Blocked when changing exact addresses." });
         if (!!change.before?.includeSubdomains !== !!after.includeSubdomains)
           conflicts.push({ id: change.id, message: "Choose Allowed to change access for all subdomains; display-only edits cannot change permission." });
         after.metadata.hostnames.forEach((host2) => {
-          if (baseline.policy.whitelist.includes(host2)) whitelist.push(host2);
-          if (baseline.policy.blacklist.includes(host2)) blacklist.push(host2);
+          if (baseline2.policy.whitelist.includes(host2)) whitelist.push(host2);
+          if (baseline2.policy.blacklist.includes(host2)) blacklist.push(host2);
         });
-        scopes.push(...(baseline.policy.whitelistSubdomains ?? []).filter((host2) => after.metadata.hostnames.includes(host2)));
+        scopes.push(...(baseline2.policy.whitelistSubdomains ?? []).filter((host2) => after.metadata.hostnames.includes(host2)));
       } else {
         (after.classification === "WHITELIST" ? whitelist : blacklist).push(...after.metadata.hostnames);
         if (after.classification === "WHITELIST") {
-          scopes.push(...(baseline.policy.whitelistSubdomains ?? []).filter((host2) => host2 !== after.metadata.primaryHostname && after.metadata.hostnames.includes(host2)));
+          scopes.push(...(baseline2.policy.whitelistSubdomains ?? []).filter((host2) => host2 !== after.metadata.primaryHostname && after.metadata.hostnames.includes(host2)));
           if (after.includeSubdomains) {
             if (!canUseSubdomainScope(after.metadata.primaryHostname)) conflicts.push({ id: change.id, message: "Choose a registered hostname for all-subdomain access; public and hosting suffixes cannot be trusted as a whole." });
             else scopes.push(after.metadata.primaryHostname);
@@ -7096,7 +7867,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     const candidatePolicy = {
       whitelist: [...new Set(whitelist)].sort(),
       blacklist: [...new Set(blacklist)].sort(),
-      ...scopes.length || baseline.policy.whitelistSubdomains !== void 0 ? { whitelistSubdomains: [...new Set(scopes)].sort() } : {}
+      ...scopes.length || baseline2.policy.whitelistSubdomains !== void 0 ? { whitelistSubdomains: [...new Set(scopes)].sort() } : {}
     };
     if (evaluate("draft-validation.example", candidatePolicy).reason === "INVALID_POLICY") conflicts.push({ id: "", message: "These site rules could not be saved together." });
     for (const item of draft.changes) if (item.after?.pinned && !item.after.metadata.hostnames.some((host2) => evaluate({ hostname: host2 }, candidatePolicy).outcome === "ALLOW"))
@@ -7106,17 +7877,17 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       stale,
       conflicts,
       candidatePolicy: conflicts.length ? null : candidatePolicy,
-      policyChanged: !samePolicy3(candidatePolicy, baseline.policy)
+      policyChanged: !samePolicy3(candidatePolicy, baseline2.policy)
     };
   }
-  function validateDraftCandidate(draft, baseline, snapshot) {
+  function validateDraftCandidate(draft, baseline2, snapshot) {
     if (!readDestinationDraft(draft)) return { dirty: true, stale: [], conflicts: [{ id: "", message: "Local draft is invalid. It cannot be submitted." }], candidatePolicy: null, policyChanged: false };
-    const assessment = assessDraft(draft, baseline);
+    const assessment = assessDraft(draft, baseline2);
     if (!assessment.candidatePolicy || !assessment.policyChanged || assessment.stale.length) return assessment;
     const removal = isWhitelistRemoval(snapshot.policy, assessment.candidatePolicy);
-    if (snapshot.vaultState.pendingProposal && !removal) return assessment;
+    if (pendingLegacy(snapshot) && !removal) return assessment;
     const now = Math.max(snapshot.accessState.lastObservedAt, snapshot.vaultState.lastObservedAt, snapshot.journeyState.lastObservedAt);
-    const operation = removal ? { kind: "REMOVE_WHITELIST", candidatePolicy: assessment.candidatePolicy, basePolicyRevision: baseline.policyRevision } : { kind: "PROPOSE_POLICY", candidatePolicy: assessment.candidatePolicy };
+    const operation = removal ? { kind: "REMOVE_WHITELIST", candidatePolicy: assessment.candidatePolicy, basePolicyRevision: baseline2.policyRevision } : { kind: "PROPOSE_POLICY", candidatePolicy: assessment.candidatePolicy };
     const plan = planAtlasOperation(operation, { snapshot, now, configuration: snapshot.configuration });
     return plan.candidateSnapshot ? assessment : {
       ...assessment,
@@ -7124,24 +7895,24 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       conflicts: [...assessment.conflicts, { id: "", message: "These edits no longer match your saved sites. Review the changes again." }]
     };
   }
-  function reconcileDraft(draft, baseline) {
+  function reconcileDraft(draft, baseline2) {
     const conflicts = [];
     const changes = draft.changes.map((change) => {
-      const current2 = baseline.entries.find((entry) => entry.metadata.id === change.id) ?? null;
-      if (!same7(current2, change.before)) conflicts.push({ id: change.id, message: "Committed destination details changed. Review current and proposed values, then explicitly accept this result, edit the item or remove it." });
+      const current2 = baseline2.entries.find((entry) => entry.metadata.id === change.id) ?? null;
+      if (!same8(current2, change.before)) conflicts.push({ id: change.id, message: "Committed destination details changed. Review current and proposed values, then explicitly accept this result, edit the item or remove it." });
       else if (change.before && !samePolicy3(
         {
           whitelist: draft.baseline.policy.whitelist.filter((h) => change.before.metadata.hostnames.includes(h)),
           blacklist: draft.baseline.policy.blacklist.filter((h) => change.before.metadata.hostnames.includes(h)),
           whitelistSubdomains: draft.baseline.policy.whitelistSubdomains?.filter((h) => change.before.metadata.hostnames.includes(h)) ?? []
         },
-        { whitelist: baseline.policy.whitelist.filter((h) => change.before.metadata.hostnames.includes(h)), blacklist: baseline.policy.blacklist.filter((h) => change.before.metadata.hostnames.includes(h)), whitelistSubdomains: baseline.policy.whitelistSubdomains?.filter((h) => change.before.metadata.hostnames.includes(h)) ?? [] }
+        { whitelist: baseline2.policy.whitelist.filter((h) => change.before.metadata.hostnames.includes(h)), blacklist: baseline2.policy.blacklist.filter((h) => change.before.metadata.hostnames.includes(h)), whitelistSubdomains: baseline2.policy.whitelistSubdomains?.filter((h) => change.before.metadata.hostnames.includes(h)) ?? [] }
       ))
         conflicts.push({ id: change.id, message: "Committed exact rules changed. Review current and proposed classifications, then explicitly accept this result, edit the item or remove it." });
       return { ...change, before: current2 };
     });
-    const next = { ...draft, baseline: structuredClone(baseline), changes };
-    return { draft: next, conflicts: [...conflicts, ...assessDraft(next, baseline).conflicts] };
+    const next = { ...draft, baseline: structuredClone(baseline2), changes };
+    return { draft: next, conflicts: [...conflicts, ...assessDraft(next, baseline2).conflicts] };
   }
   function destinationChangeSummary(change, beforePolicy, afterPolicy) {
     const before = change.before, after = change.after;
@@ -7164,38 +7935,54 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     const validEntry = (entry) => entry !== null && typeof entry === "object" && ["WHITELIST", "BLACKLIST", "PRESERVE"].includes(entry.classification) && typeof entry.pinned === "boolean" && (entry.includeSubdomains === void 0 || typeof entry.includeSubdomains === "boolean") && readDestinationPreferences({ version: 1, destinations: [entry.metadata], pending: null }).destinations.length === 1;
     if (!item.baseline.entries.every(validEntry) || new Set(item.baseline.entries.map((e) => e.metadata.id)).size !== item.baseline.entries.length || readDestinationPreferences({ version: 1, destinations: item.baseline.metadata, pending: null }).destinations.length !== item.baseline.metadata.length || item.changes.some((change) => !change || !validDestinationId(change.id) || change.before === null && change.after === null || change.before !== null && (!validEntry(change.before) || change.before.metadata.id !== change.id) || change.after !== null && (!validEntry(change.after) || change.after.metadata.id !== change.id)) || new Set(item.changes.map((c) => c.id)).size !== item.changes.length) return null;
     const expected = baselineEntries(item.baseline.policy, item.baseline.metadata, item.baseline.pins);
-    const legacy = !same7(expected, item.baseline.entries) && same7(baselineEntries(item.baseline.policy, item.baseline.metadata, item.baseline.pins, false), item.baseline.entries);
-    if (!same7(expected, item.baseline.entries) && !legacy || item.changes.some((change) => !same7(
+    const legacy = !same8(expected, item.baseline.entries) && same8(baselineEntries(item.baseline.policy, item.baseline.metadata, item.baseline.pins, false), item.baseline.entries);
+    if (!same8(expected, item.baseline.entries) && !legacy || item.changes.some((change) => !same8(
       change.before,
       item.baseline.entries.find((entry) => entry.metadata.id === change.id) ?? null
     ))) return null;
     if (item.editor !== null) {
       const e = item.editor;
-      if (!e || e.id !== null && !validDestinationId(e.id) || typeof e.name !== "string" || e.name.length > 100 || typeof e.hostname !== "string" || e.hostname.length > 253 || typeof e.category !== "string" || e.category.length > 64 || typeof e.extra !== "string" || e.extra.length > 4e3 || !["WHITELIST", "BLACKLIST", "PRESERVE"].includes(e.access) || typeof e.www !== "boolean" || typeof e.pinned !== "boolean" || e.includeSubdomains !== void 0 && typeof e.includeSubdomains !== "boolean") return null;
+      if (!e || e.replaceId !== void 0 && (!Number.isSafeInteger(e.replaceId) || e.replaceId < 1) || e.id !== null && !validDestinationId(e.id) || typeof e.name !== "string" || e.name.length > 100 || typeof e.hostname !== "string" || e.hostname.length > 253 || typeof e.category !== "string" || e.category.length > 64 || typeof e.extra !== "string" || e.extra.length > 4e3 || !["WHITELIST", "BLACKLIST", "PRESERVE"].includes(e.access) || typeof e.www !== "boolean" || typeof e.pinned !== "boolean" || e.includeSubdomains !== void 0 && typeof e.includeSubdomains !== "boolean") return null;
     }
     return structuredClone(item);
   }
 
   // src/ui/pages/sites/pending-changes.ts
-  function createPendingChanges(root, openReview, resume, vault2) {
+  function createPendingChanges(root, openReview, resume, options, workflow) {
     const element2 = within(root);
     const review = element2("review-destination-draft"), edit = element2("resume-destination-editor");
+    const owner = workflow.submissions;
     review.addEventListener("click", openReview);
     edit.addEventListener("click", resume);
-    element2("sites-review-pending").addEventListener("click", vault2);
+    element2("sites-review-pending").addEventListener("click", options.vault);
+    element2("verify-site-save").addEventListener("click", () => void owner.check());
+    function retry(keep = false) {
+      const item = owner.failed();
+      if (!item || owner.busy || workflow.submitting) return;
+      if (keep && !window.confirm("Keep current site details and discard the remaining edits? Your access rules will stay the same.")) return;
+      void owner.settle(void 0, item, keep).finally(options.changed);
+      options.changed();
+    }
+    element2("retry-site-details").addEventListener("click", () => retry());
+    element2("keep-site-details").addEventListener("click", () => retry(true));
     return {
       render(count, unfinished, reviewing, editing) {
-        setProperty(edit, "hidden", !unfinished || editing || reviewing);
+        const prepared = owner.prepared(), failed = owner.failed(), warning = element2("site-details-warning");
+        setProperty(edit, "hidden", !unfinished || editing || reviewing || !!prepared);
         setProperty(review, "disabled", !count);
         setProperty(review, "hidden", !count || reviewing);
         setAttribute(review, "aria-expanded", String(reviewing));
-        setProperty(review, "textContent", `${count} ${count === 1 ? "change" : "changes"} to review`);
+        setProperty(element2("verify-site-save"), "hidden", !prepared || workflow.submitting);
+        setProperty(element2("retry-site-details"), "hidden", !failed);
+        setProperty(element2("keep-site-details"), "hidden", !failed);
+        for (const id of ["verify-site-save", "retry-site-details", "keep-site-details"])
+          setProperty(element2(id), "disabled", owner.busy || workflow.submitting || !!workflow.session?.conflict || !!workflow.session?.failure);
+        setProperty(warning, "hidden", !failed && (!prepared || workflow.submitting));
+        setProperty(warning, "textContent", failed ? "Access confirmed. Check the details for " + (failed.change.after ?? failed.change.before).metadata.label + "." : prepared ? "Check whether this change was saved." : "");
+        setProperty(element2("sites-status"), "hidden", !element2("sites-feedback").hidden || !warning.hidden);
       },
       vaultPending(pending) {
         setProperty(element2("sites-pending"), "hidden", !pending);
-      },
-      setVaultStatus(label) {
-        setProperty(element2("sites-review-pending"), "textContent", label);
       },
       focusReview() {
         review.focus({ preventScroll: true });
@@ -7301,10 +8088,13 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       if (!page2.available() || pinSaving) return;
       const selected2 = entries().find((entry) => destinationId(entry) === view2.selection);
       if (!selected2) return;
+      const pinned = !!pinnedDestinations([selected2], options.pins()).length;
+      const warning = pinned && unpinWarning(destinationId(selected2));
+      if (warning && !window.confirm(warning + " Continue?")) return;
       pinSaving = true;
       options.changed();
       try {
-        const result = await options.pin(destinationId(selected2), !pinnedDestinations([selected2], options.pins()).length, selected2.hostnames);
+        const result = await options.pin(destinationId(selected2), !pinned, selected2.hostnames);
         notice(result === "SAVED" ? "" : uiText.pinSaveFailed, result === "SAVED" ? "status" : result === "UNCERTAIN" ? "uncertain" : "error");
       } catch {
         notice(uiText.pinSaveFailed, "uncertain");
@@ -7418,18 +8208,18 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
 
   // src/ui/pages/sites/directory-model.ts
   function directoryCategories(entries, order = []) {
-    const groups = /* @__PURE__ */ new Map();
+    const groups3 = /* @__PURE__ */ new Map();
     for (const entry of entries) {
       const label = categoryLabel(entry.category) || "Uncategorized", key2 = categoryKey(label);
-      const group = groups.get(key2) ?? { key: key2, label, count: 0 };
+      const group = groups3.get(key2) ?? { key: key2, label, count: 0 };
       group.count++;
-      groups.set(key2, group);
+      groups3.set(key2, group);
     }
     const rank = (key2) => {
       const i = order.indexOf(key2);
       return i < 0 ? order.length : i;
     };
-    return [...groups.values()].sort((a, b) => rank(a.key) - rank(b.key) || a.label.localeCompare(b.label));
+    return [...groups3.values()].sort((a, b) => rank(a.key) - rank(b.key) || a.label.localeCompare(b.label));
   }
   function matchesSite(entry, query) {
     const value = `${entry.label} ${entry.category} ${entry.hostnames.join(" ")}`.toLowerCase();
@@ -7453,27 +8243,27 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
           const id = destinationId(entry);
           let row = siteRows.get(id);
           if (!row) {
-            const node = document.createElement("button");
-            node.type = "button";
-            node.className = "site-row";
-            node.dataset.destinationId = id;
+            const node2 = document.createElement("button");
+            node2.type = "button";
+            node2.className = "site-row";
+            node2.dataset.destinationId = id;
             const name = document.createElement("strong"), category = document.createElement("span"), badge = document.createElement("span");
             category.className = "note";
             badge.className = "policy-result";
             const mark = options.siteMark?.(entry.hostname);
-            if (mark) node.append(mark);
-            node.append(name, category, badge);
-            node.addEventListener("click", () => openSite(id));
-            const wrapper = siteItem(node, id, entry.label);
+            if (mark) node2.append(mark);
+            node2.append(name, category, badge);
+            node2.addEventListener("click", () => openSite(id));
+            const wrapper = siteItem(node2, id, entry.label);
             wrapper.dataset.destinationId = id;
-            row = { wrapper, node, name, category, badge, mark };
+            row = { wrapper, node: node2, name, category, badge, mark };
             siteRows.set(id, row);
           }
           setProperty(row.name, "textContent", entry.label);
           setProperty(row.category, "textContent", `${entry.hostname} \xB7 ${entry.category}`);
           if (row.mark && row.mark.dataset.hostname !== entry.hostname) options.siteMark(entry.hostname, row.mark);
           const kind = classification2(entry);
-          setProperty(row.badge, "textContent", `${kind === "WHITELIST" ? "Allowed" : kind === "BLACKLIST" ? "Blocked" : "Mixed rules"}${marked.has(id) ? " \xB7 Draft" : ""}`);
+          setProperty(row.badge, "textContent", `${kind === "WHITELIST" ? "Allowed" : kind === "BLACKLIST" ? "Blocked" : "Mixed rules"}${marked.has(id) ? " \xB7 Unfinished edit" : ""}`);
           setProperty(row.node, "title", entry.hostnames.join(", "));
           setAttribute(row.wrapper.children[1], "aria-label", "Actions for " + entry.label);
           return row.wrapper;
@@ -7585,16 +8375,16 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         if (document.hidden) clearDrag();
       });
     }
-    function render2(groups, selected2 = null, canMove = true) {
-      latest = [groups, selected2, canMove];
+    function render2(groups3, selected2 = null, canMove = true) {
+      latest = [groups3, selected2, canMove];
       if (settling) return;
-      const nextKeys = groups.map((group) => group.key);
+      const nextKeys = groups3.map((group) => group.key);
       if (drag && (keys.length !== nextKeys.length || keys.some((key2, i) => key2 !== nextKeys[i]))) clearDrag();
       keys = nextKeys;
       movable = canMove;
       if (drag && (!keys.includes(drag.key) || !movable)) clearDrag();
       const focused = document.activeElement;
-      const nodes = groups.map((group) => {
+      const nodes = groups3.map((group) => {
         const { key: key2, label } = group;
         let button = buttons.get(key2);
         if (!button) {
@@ -7703,8 +8493,8 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         entriesKey = key2;
         savedEntries = policy ? policyDestinationIndex(policy, workflow.preferences.destinations, options.pins()) : [];
         const hosts = [...new Set(savedEntries.flatMap((entry) => entry.hostnames))];
-        const decisions = evaluateMany(hosts, policy);
-        savedOutcomes = new Map(hosts.map((host2, index) => [host2, decisions[index].outcome]));
+        const decisions2 = evaluateMany(hosts, policy);
+        savedOutcomes = new Map(hosts.map((host2, index) => [host2, decisions2[index].outcome]));
       }
       return savedEntries;
     };
@@ -7720,21 +8510,21 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         suggestionKey = key2;
         const nodes = [];
         const button = (label, action, wrap) => {
-          const node = document.createElement("button");
-          node.type = "button";
-          if (typeof label === "string") node.textContent = label;
-          else node.append(label);
-          node.addEventListener("click", action);
-          node.disabled = !ready;
-          node.className = "directory-result";
-          nodes.push(wrap ? wrap(node) : node);
+          const node2 = document.createElement("button");
+          node2.type = "button";
+          if (typeof label === "string") node2.textContent = label;
+          else node2.append(label);
+          node2.addEventListener("click", action);
+          node2.disabled = !ready;
+          node2.className = "directory-result";
+          nodes.push(wrap ? wrap(node2) : node2);
         };
         for (const category of matchingCategories) button(`${category.label} \xB7 ${category.count} sites`, () => {
           input("sites-search").value = "";
           chooseCategory(category.key);
           remember();
-        }, (node) => categoryItem(node, category.key, category.label));
-        for (const entry of matches.slice(0, 12)) button(siteResultCopy(entry.label, entry.hostname), () => openSite(destinationId(entry)), (node) => siteItem(node, destinationId(entry), entry.label));
+        }, (node2) => categoryItem(node2, category.key, category.label));
+        for (const entry of matches.slice(0, 12)) button(siteResultCopy(entry.label, entry.hostname), () => openSite(destinationId(entry)), (node2) => siteItem(node2, destinationId(entry), entry.label));
         if (matches.length) button(`View all ${matches.length} results`, () => {
           chooseDirectory("all");
           queueMicrotask(() => {
@@ -7864,6 +8654,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       chooseCategory,
       navigation: navigation2,
       remember,
+      category: () => directory?.startsWith("category:") ? directoryCategories(entries()).find((c) => c.key === directory.slice(9))?.label : void 0,
       directory: () => directory,
       search: () => input("sites-search").value,
       restoreDirectory(value) {
@@ -7898,6 +8689,228 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     return { name: "", hostname: hostname2 };
   }
 
+  // src/ui/destinations/pending-sites.ts
+  function changeHosts(change) {
+    return [.../* @__PURE__ */ new Set([...change.before?.metadata.hostnames ?? [], ...change.after?.metadata.hostnames ?? []])].sort();
+  }
+  function siteTerms(policy, hosts) {
+    const match = (host2) => hosts.includes(host2);
+    return {
+      whitelist: policy.whitelist.filter(match),
+      blacklist: policy.blacklist.filter(match),
+      whitelistSubdomains: policy.whitelistSubdomains?.filter(match) ?? []
+    };
+  }
+  var validMetadata = (item, id) => item?.id === id && readDestinationPreferences({ version: 1, destinations: [item], pending: null }).destinations.length === 1;
+  var validId = (id) => Number.isSafeInteger(id) && id > 0;
+  var validPolicy = (policy) => policy && Array.isArray(policy.whitelist) && Array.isArray(policy.blacklist) && evaluate("validation.example", policy).reason !== "INVALID_POLICY";
+  function validSite(s) {
+    if (!s || typeof s.submissionId !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(s.submissionId) || !["PREPARED", "PROPOSED", "APPLYING"].includes(s.phase) || (s.phase === "PREPARED" ? s.proposalId !== null : !validId(s.proposalId)) || s.replaceId !== void 0 && (!validId(s.replaceId) || s.replaceId === s.proposalId) || !validPolicy(s.before) || !validPolicy(s.after) || samePolicy3(s.before, s.after)) return false;
+    const c = s.change;
+    if (!c || !validDestinationId(c.id) || !c.before && !c.after || s.previous !== null && !validMetadata(s.previous, c.id)) return false;
+    for (const entry of [c.before, c.after]) if (entry !== null && (!entry || !validMetadata(entry.metadata, c.id) || typeof entry.pinned !== "boolean" || !["WHITELIST", "BLACKLIST", "PRESERVE"].includes(entry.classification) || entry.includeSubdomains !== void 0 && typeof entry.includeSubdomains !== "boolean")) return false;
+    const baseline2 = { policyRevision: 0, policy: s.before, metadata: [], pins: [], entries: c.before ? [c.before] : [] };
+    const expected = assessDraft({ version: 1, id: s.submissionId, baseline: baseline2, changes: [c], editor: null }, baseline2).candidatePolicy;
+    return !!expected && samePolicy3(expected, s.after) && samePolicy3(s.before, siteTerms(s.before, changeHosts(c)));
+  }
+  function validPendingSites(sites2) {
+    return Array.isArray(sites2) && sites2.length <= 512 && sites2.every(validSite) && new Set(sites2.map((s) => s.submissionId)).size === sites2.length && new Set(sites2.map((s) => s.proposalId)).size === sites2.length;
+  }
+  function siteOutcome(item, state) {
+    const { changes, applied, nextProposalId } = state.vaultState;
+    const match = changes.find((p) => p.kind === "SITE" && p.submissionId === item.submissionId && (item.proposalId === null || p.id === item.proposalId));
+    const hosts = changeHosts(item.change);
+    if (match?.kind === "SITE" && match.confirmBy > state.vaultState.lastObservedAt && match.scopeHostnames.length === hosts.length && match.scopeHostnames.every((host2) => hosts.includes(host2)) && samePolicy3(item.before, match.before) && samePolicy3(item.after, match.after)) {
+      return { type: "WAITING", proposal: match, id: match.id };
+    }
+    const committed = applied.find((p) => p.submissionId === item.submissionId && (item.proposalId === null || p.proposalId === item.proposalId));
+    if (committed) return {
+      type: samePolicy3(item.after, siteTerms(state.policy, changeHosts(item.change))) ? "COMMITTED" : "CONFLICT",
+      id: committed.proposalId
+    };
+    return { type: item.proposalId !== null && nextProposalId <= item.proposalId ? "UNVERIFIED" : "RESOLVED" };
+  }
+
+  // src/ui/pages/sites/site-submissions.ts
+  function waitText(ms) {
+    for (const [amount, unit] of [[864e5, "day"], [36e5, "hour"], [6e4, "minute"], [1e3, "second"], [1, "millisecond"]]) {
+      if (ms % amount === 0) return `${ms / amount} ${unit}${ms === amount ? "" : "s"}`;
+    }
+    return "";
+  }
+  function deadline(time2) {
+    return new Date(time2).toLocaleString(void 0, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  }
+  function siteSubmissions(options, owner) {
+    const { notice } = owner;
+    const items = () => owner.session()?.value.sites ?? [];
+    const prepared = () => items().find((i) => i.phase === "PREPARED");
+    const failed = () => items().find((i) => i.phase === "APPLYING");
+    let settling = false;
+    async function replace(session, item, next, close = false) {
+      const sites2 = items().filter((i) => i.submissionId !== item.submissionId && !(close && item.replaceId && i.proposalId === item.replaceId));
+      if (next) sites2.push(next);
+      const before = session.value;
+      const writing = session.set({ ...before, version: 2, sites: sites2, draft: close ? null : before.draft });
+      const attempted = session.value;
+      if (await writing) return true;
+      if (attempted === session.value) {
+        session.value = before;
+        if (settling && session.conflict && !before.draft) {
+          await session.load();
+        }
+      }
+      return false;
+    }
+    let acknowledged = null;
+    function success(item, proposal, duplicate = false) {
+      acknowledged = proposal.id;
+      const name = item.change.after?.metadata.label ?? item.change.before.metadata.label;
+      notice(`${name} ${duplicate ? "is already in" : item.replaceId ? "updated in" : "added to"} Vault. Confirm from ${deadline(proposal.readyAt)}.`, "success");
+    }
+    async function submit(session, draft, candidate, state) {
+      const change = draft.changes[0], hosts = changeHosts(change), replaceId = session.value.draft?.editor?.replaceId;
+      const previous = draft.baseline.metadata.find((m) => m.id === change.id) ?? null;
+      const item = {
+        submissionId: owner.newId(),
+        proposalId: null,
+        phase: "PREPARED",
+        change,
+        previous,
+        before: siteTerms(state.policy, hosts),
+        after: siteTerms(candidate, hosts),
+        ...replaceId ? { replaceId } : {}
+      };
+      const pending = state.vaultState.changes.filter((c) => c.kind !== "SETTINGS").filter((c) => c.kind === "SITE");
+      const target = pending.find((c) => c.id === replaceId);
+      if (replaceId && (!target || vaultChangeStatus(target, state, state.vaultState.lastObservedAt) === "EXPIRED")) {
+        notice("That change has ended. Check Vault before trying again.", "error");
+        return false;
+      }
+      const identical = pending.find((c) => !options.vaultConflicts?.().includes(c.id) && c.scopeHostnames.length === hosts.length && c.scopeHostnames.every((h) => hosts.includes(h)) && samePolicy3(siteTerms(c.after, hosts), item.after) && samePolicy3(siteTerms(c.before, hosts), item.before) && ["WAITING", "READY"].includes(vaultChangeStatus(c, state, state.vaultState.lastObservedAt)));
+      if (identical && (!replaceId || replaceId === identical.id)) {
+        const { replaceId: _prior, ...details } = item;
+        const saved = replaceId && identical.submissionId ? await replace(session, item, { ...details, submissionId: identical.submissionId, proposalId: identical.id, phase: "PROPOSED" }, true) : await replace(session, item, null, true);
+        if (saved) success(item, identical, true);
+        return saved;
+      }
+      if (items().length >= 512) {
+        notice("Finish pending changes or retry saving site details before adding more sites.", "error");
+        return false;
+      }
+      if (!await replace(session, item, item)) {
+        notice("Atlas couldn\u2019t save your edits. Keep this window open and retry.", "error");
+        return false;
+      }
+      let response;
+      try {
+        response = await options.propose({
+          kind: "PROPOSE_SITE",
+          basePolicyRevision: state.policyRevision,
+          candidatePolicy: candidate,
+          scopeHostnames: hosts,
+          submissionId: item.submissionId,
+          ...replaceId ? { replaceId } : {}
+        });
+      } catch {
+      }
+      const result = response?.result, current2 = response?.view?.controller;
+      if (result?.type === "COMMITTED" && current2?.status === "READY" && current2.snapshot) {
+        const match = siteOutcome(item, current2.snapshot);
+        if (match.type === "WAITING") {
+          if (!await replace(session, item, { ...item, proposalId: match.id, phase: "PROPOSED" }, true)) {
+            notice("The change is in Vault. Retry saving its name, category and pin in Sites.", "uncertain");
+            return false;
+          }
+          success(item, match.proposal);
+          return true;
+        }
+      }
+      if (result?.type === "REJECTED" || result?.type === "BLOCKED" && result.status === "READY" || response?.error === "POLICY_DRAFT_STALE") {
+        await replace(session, item, null);
+        notice(result && "reason" in result && result.reason === "PROPOSAL_CONFLICT" ? "Another pending change covers these addresses. Edit or cancel that change in Vault first." : result && "reason" in result && result.reason === "VAULT_FULL" ? "Vault is full. Finish some changes before adding another." : "This change could not be saved. Check your saved sites and try again.", "error");
+      } else notice("Atlas couldn\u2019t verify the save. Close this edit and check its status in Sites before trying again.", "uncertain");
+      return false;
+    }
+    async function check() {
+      const item = prepared(), session = owner.session();
+      if (!session || !item || settling || session.conflict || session.unsaved || session.failure) return;
+      settling = true;
+      options.changed();
+      try {
+        const response = await options.propose({ kind: "RECOVER" });
+        const controller = response?.view?.controller;
+        if (controller?.status !== "READY" || !controller.snapshot) {
+          notice("The save is still unverified. Recover saved rules in Settings and try again.", "uncertain");
+          return;
+        }
+        const result = siteOutcome(item, controller.snapshot);
+        if (result.type === "WAITING" || result.type === "COMMITTED" || result.type === "CONFLICT") {
+          if (await replace(session, item, { ...item, proposalId: result.id, phase: "PROPOSED" }, true)) {
+            if (result.type === "WAITING") success(item, result.proposal);
+            else notice("Access was confirmed. Atlas will check the accompanying site details.");
+          }
+        } else if (await replace(session, item, null)) {
+          notice("No matching change is pending. Your edits are available to resume.");
+        }
+      } catch {
+        notice("Atlas couldn\u2019t check the save. Try again.", "uncertain");
+      } finally {
+        settling = false;
+        options.changed();
+      }
+    }
+    async function settle(state, retry, keep = false) {
+      const session = owner.session();
+      if (!session || settling || session.unsaved || session.failure || session.conflict || !items().length) return;
+      settling = true;
+      try {
+        for (const item of retry ? [retry] : items()) {
+          if (item.phase === "PREPARED" || item.phase === "APPLYING" && !retry) continue;
+          const latest = retry ? await owner.verify() : state;
+          if (!latest || session.failure || session.conflict || session.unsaved) return;
+          const outcome = siteOutcome(item, latest);
+          if (outcome.type === "WAITING" || outcome.type === "UNVERIFIED") continue;
+          if (outcome.type === "RESOLVED" || keep) {
+            await replace(session, item, null);
+            continue;
+          }
+          const claim = { ...item, phase: "APPLYING" };
+          if (!await replace(session, item, claim)) return;
+          const verified = retry ? latest : await owner.verify();
+          if (!verified || siteOutcome(item, verified).type !== "COMMITTED") {
+            notice("The saved rules changed. Check this site before retrying its details.", "error");
+            continue;
+          }
+          if (await owner.saveDetails(claim) && await replace(session, claim, null) && retry)
+            notice("Site details saved.", "success");
+        }
+      } finally {
+        settling = false;
+      }
+    }
+    return {
+      submit,
+      prepared,
+      failed,
+      check,
+      settle,
+      clearAcknowledgement() {
+        acknowledged = null;
+      },
+      acknowledgementEnded(state) {
+        return acknowledged !== null && !state.vaultState.changes.some((c) => c.id === acknowledged && c.confirmBy > state.vaultState.lastObservedAt);
+      },
+      receipt(id) {
+        const item = items().find((i) => i.proposalId === id);
+        return item ? { draft: { changes: [item.change] }, candidatePolicy: item.after } : null;
+      },
+      get busy() {
+        return settling;
+      }
+    };
+  }
+
   // src/ui/destinations/destination-policy.ts
   function commonWwwCounterpart(input) {
     const host2 = normalizeTarget({ hostname: input })?.hostname;
@@ -7925,15 +8938,20 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     const text2 = (id, value) => setProperty(element2(id), "textContent", value);
     const json2 = (value) => JSON.stringify(value);
     let editorKey = "";
+    function accessChoice() {
+      if (input("site-preserve").checked) return "PRESERVE";
+      return input("site-block").checked ? "BLACKLIST" : "WHITELIST";
+    }
     function currentEditor() {
       const editor = options.editor();
       if (!editor) return null;
       return {
+        ...editor.replaceId ? { replaceId: editor.replaceId } : {},
         id: editor.id,
         name: input("site-name").value,
         hostname: editorHostname(input("site-hostname").value),
         category: input("site-category").value,
-        access: element2("site-access").value,
+        access: accessChoice(),
         www: input("site-www").checked,
         extra: input("site-extra").value,
         pinned: input("site-pin").checked,
@@ -7952,12 +8970,15 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       error.clear();
       editorKey = json2(editor);
       setProperty(root, "hidden", false);
-      text2("site-draft-title", editor.id ? `Edit ${editor.name || "destination"}` : "Add a site");
+      text2("site-draft-title", editor.replaceId ? "Edit pending change" : editor.id ? "Edit site" : "Add site");
+      text2("site-name-label", editor.id ? "Name" : "Name (optional)");
       setProperty(input("site-name"), "value", editor.name);
       setProperty(input("site-hostname"), "value", editor.hostname);
       setProperty(input("site-category"), "value", editor.category);
       setProperty(element2("site-preserve-rules"), "hidden", editor.id === null);
-      setProperty(element2("site-access"), "value", editor.access);
+      setProperty(input("site-preserve"), "checked", editor.access === "PRESERVE");
+      setProperty(input("site-allow"), "checked", editor.access === "WHITELIST");
+      setProperty(input("site-block"), "checked", editor.access === "BLACKLIST");
       setProperty(input("site-www"), "checked", editor.www);
       setProperty(input("site-extra"), "value", editor.extra);
       setProperty(input("site-pin"), "checked", editor.pinned);
@@ -7971,19 +8992,43 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       setProperty(input("site-www"), "disabled", locked || counterpart === null);
       text2("site-www-label", counterpart === null ? "Include the matching www address" : `Include ${counterpart}`);
       const hosts = explicitDestinationHosts(hostname2, counterpart !== null && input("site-www").checked, input("site-extra").value);
-      text2("site-scope-preview", hosts ? `Websites: ${hosts.join(", ")}` : "Use website names such as example.com.");
-      const access = element2("site-access").value;
+      const access = accessChoice(), editor = options.editor(), policy = options.policy();
       const scopeAvailable = canUseSubdomainScope(hostname2);
       setProperty(input("site-subdomains"), "disabled", locked || access !== "WHITELIST" || !scopeAvailable);
       text2("site-subdomains-label", `Also allow all subdomains of ${hostname2 || "this website"}`);
       text2("site-subdomains-help", subdomainScopeDescription(hostname2));
       setProperty(element2("site-subdomains-help"), "hidden", !input("site-subdomains").checked && scopeAvailable);
-      if (input("site-subdomains").checked && hosts && access !== "BLACKLIST") text2("site-scope-preview", `Exact hosts: ${hosts.join(", ")}. Additional scope: ${hosts[0]} and all current/future subdomains at any depth. Managed blocking applies to additional subdomains.`);
-      text2("site-next-step", access === "PRESERVE" ? "Your access stays the same." : access === "BLACKLIST" ? "Blocking starts after you confirm in Vault." : "Access starts after you confirm in Vault.");
+      const coverage = [];
+      const originals = editor?.id ? options.originalHosts(editor.id) : null;
+      const roots2 = !hosts || access === "BLACKLIST" ? [] : hosts.filter((h) => h === hosts[0] && access !== "PRESERVE" ? input("site-subdomains").checked : policy?.whitelistSubdomains?.includes(h));
+      if (hosts && (editor?.id || hosts.length > 1 || input("site-subdomains").checked)) {
+        if (access === "PRESERVE" && policy) {
+          const allowed = hosts.filter((h) => policy.whitelist.includes(h)), blocked = hosts.filter((h) => policy.blacklist.includes(h));
+          if (allowed.length) coverage.push("Allowed: " + allowed.join(", ") + ".");
+          if (blocked.length) coverage.push("Blocked: " + blocked.join(", ") + ".");
+        } else coverage.push("Exact addresses: " + hosts.join(", ") + ".");
+        const removed = originals?.filter((h) => !hosts.includes(h));
+        if (removed?.length && access !== "PRESERVE") coverage.push("Removing rules for " + removed.join(", ") + ".");
+        if (roots2.length) coverage.push("Includes all current and future subdomains of " + roots2.join(", ") + ". Built-in and manual blocks still apply to additional subdomains.");
+      }
+      text2("site-scope-preview", coverage.join(" "));
+      const time2 = options.wait(), after = time2 ? " after " + waitText(time2) : "";
+      let display = access === "PRESERVE", immediate = false;
+      if (originals && policy && hosts && access !== "PRESERVE" && !editor?.replaceId) {
+        const current2 = siteTerms(policy, originals);
+        const desired = {
+          whitelist: access === "WHITELIST" ? hosts : [],
+          blacklist: access === "BLACKLIST" ? hosts : [],
+          whitelistSubdomains: roots2
+        };
+        display = samePolicy3(current2, desired);
+        immediate = !display && isWhitelistRemoval(current2, desired);
+      }
+      text2("propose-site", editor?.replaceId ? "Save changes" : !editor?.id ? "Add site" : display ? "Save details" : "Save changes");
+      text2("site-next-step", editor?.replaceId ? `Changing access or addresses restarts this change\u2019s wait. Confirm in Vault${after}.` : immediate ? "You can remove this access now. You\u2019ll be asked to confirm the removal." : display ? access === "PRESERVE" ? "Details save immediately. Choose a new access rule to change addresses." : "Details save immediately. Access stays the same." : access === "BLACKLIST" ? `Confirm the block in Vault${after}.` : `You can confirm ${editor?.id ? "this change" : "this site"} in Vault${after}.`);
       const meaningfulPin = access !== "BLACKLIST" && (access !== "PRESERVE" || hosts?.some((host2) => evaluate({ hostname: host2 }, options.policy() ?? { whitelist: [], blacklist: [] }).outcome === "ALLOW"));
       setProperty(element2("site-pin-field"), "hidden", !meaningfulPin);
       setProperty(input("site-pin"), "disabled", locked || !meaningfulPin);
-      setProperty(element2("save-site-display"), "hidden", !options.editor()?.id || access !== "PRESERVE" || options.hasOtherEdits());
     }
     return {
       read: currentEditor,
@@ -8022,15 +9067,13 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     const text2 = (id, value) => setProperty(element2(id), "textContent", value);
     const { notice, closeDetails, showView, view: view2 } = page2;
     let pending = null;
-    const savingForm = () => !!pending && (!pending.value || pending.value === workflow.session?.value);
+    const savingForm = () => !!pending || workflow.submitting;
     const editorControls = editorFields(element2("site-draft"), {
       editor: () => workflow.session?.value.draft?.editor,
+      originalHosts: (id) => workflow.session?.value.draft?.baseline.entries.find((e) => e.metadata.id === id)?.metadata.hostnames,
       policy: () => workflow.session?.value.draft?.baseline.policy,
       live: () => !page2.disposed(),
-      hasOtherEdits: () => {
-        const draft = workflow.session?.value.draft;
-        return draft?.changes.some((change) => change.id !== draft.editor?.id) ?? false;
-      }
+      wait: () => page2.getViewSnapshot()?.configuration.vaultTiming.waitMs
     });
     const { read: currentEditor, restore: restoreEditor, scope } = editorControls;
     async function saveEditor(action, next, retained) {
@@ -8078,9 +9121,13 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       return true;
     }
     function persistEditor(event) {
-      if (!workflow.session?.value.draft || workflow.submitting || workflow.activeReceipt() || workflow.session.conflict) return;
+      if (!workflow.session?.value.draft || workflow.submitting || workflow.editorLocked() || workflow.submissions.prepared() || workflow.session.conflict) return;
       const website = input("site-hostname");
-      if (event?.target === website) {
+      if (event?.target === input("site-extra") && /[:/?#@\\]/.test(input("site-extra").value)) {
+        editorControls.error.show(input("site-extra"), "Use individual website addresses without links or sign-in details.");
+        return;
+      }
+      if (event?.target === website && (event.type !== "change" || /^https?:\/\//i.test(website.value))) {
         const pastedLink = /^https?:\/\//i.test(website.value) && editorHostname(website.value);
         text2("site-address-note", pastedLink ? `Applies to all pages and ports on ${pastedLink}.` : "");
         setProperty(element2("site-address-note"), "hidden", !pastedLink);
@@ -8091,7 +9138,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       }
       scope();
       const editor = currentEditor();
-      if (!editor) return;
+      if (!editor || /[:/?#@\\]/.test(editor.extra)) return;
       const feedback2 = element2("site-field-error");
       if (!feedback2.hidden) {
         const { error } = siteFieldsForReview(editor);
@@ -8102,14 +9149,14 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       editorControls.remember(editor);
       workflow.session.setEditor(editor);
     }
-    function initialEditor(draft, id) {
-      const item = id ? draft.changes.find((c) => c.id === id)?.after ?? draft.baseline.entries.find((e) => e.metadata.id === id) : null;
+    function initialEditor(draft, id, pendingItem) {
+      const item = pendingItem ?? (id ? draft.changes.find((c) => c.id === id)?.after ?? draft.baseline.entries.find((e) => e.metadata.id === id) : null);
       const counterpart = commonWwwCounterpart(item?.metadata.primaryHostname ?? "");
       return {
         id: item?.metadata.id ?? null,
         name: item?.metadata.label ?? "",
         hostname: item?.metadata.primaryHostname ?? "",
-        category: item?.metadata.category ?? "Your destinations",
+        category: item?.metadata.category ?? page2.category() ?? "Your destinations",
         access: item?.classification ?? "WHITELIST",
         www: item?.metadata.hostnames.includes(counterpart ?? "") ?? false,
         extra: item?.metadata.hostnames.filter((h) => h !== item.metadata.primaryHostname && h !== counterpart).join(", ") ?? "",
@@ -8120,36 +9167,65 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     function meaningfulEditor() {
       const draft = workflow.session?.value.draft, editor = draft?.editor;
       if (!draft || !editor) return false;
+      if (editor.replaceId) return true;
       const initial = initialEditor(draft, editor.id ?? void 0);
       const category = editor.category.trim() || (!editor.id ? initial.category : "");
       return editor.name.trim() !== initial.name || editor.hostname.trim() !== initial.hostname || category !== initial.category || editor.extra.trim() !== initial.extra || editor.access !== initial.access || editor.www !== initial.www || editor.pinned !== initial.pinned || !!editor.includeSubdomains !== !!initial.includeSubdomains;
     }
-    function begin(id) {
-      const state = options.controller()?.snapshot;
-      if (!state || !options.canEdit() || !workflow.session?.loaded || workflow.submitting || workflow.activeReceipt() || workflow.session.conflict) return;
-      const draft = workflow.session.value.draft ?? newDestinationDraft(workflow.newId(), workflow.baseline(state));
-      if (id && !draft.changes.some((change) => change.id === id) && !draft.baseline.entries.some((entry) => entry.metadata.id === id)) {
-        notice("This site was added after your draft baseline. Review and reconcile the stale draft before editing its new terms. Your current work is preserved.");
-        page2.focusReconcile();
+    function begin(id, prefill, replaceId) {
+      const state = options.controller()?.snapshot, session = workflow.session;
+      if (!state || !options.canEdit() || !session?.loaded || workflow.submitting || workflow.editorLocked() || workflow.submissions.prepared() || session.conflict) return;
+      if (session.value.draft?.editor && (meaningfulEditor() || session.failure)) {
+        revealEditor();
+        notice("Finish or discard your unfinished edit before starting another.");
         return;
       }
-      if (draft.editor) {
-        if (draft.editor.id === (id ?? null)) {
-          revealEditor();
+      const legacy = session.value.draft?.changes.length ? session.value.draft : null;
+      if (legacy && (!id || !legacy.changes.some((c) => c.id === id))) {
+        notice("Finish or discard the edits recovered from the previous version first.");
+        showView("review");
+        return;
+      }
+      const draft = legacy ?? newDestinationDraft(workflow.newId(), workflow.baseline(state));
+      let pendingItem;
+      if (replaceId) {
+        const current2 = state.vaultState.changes.find((c) => c.id === replaceId);
+        if (current2?.kind !== "SITE") {
+          notice("This change is no longer pending. Check Vault.", "error");
           return;
         }
-        if (meaningfulEditor()) {
-          notice("Review or discard your unfinished edit before editing another site.");
-          revealEditor();
+        const saved = workflow.submissions.receipt(replaceId)?.draft.changes[0];
+        const existing = draft.baseline.entries.find((e) => saved ? e.metadata.id === saved.id : e.metadata.hostnames.some((h) => current2.scopeHostnames.includes(h)));
+        id = existing?.metadata.id;
+        pendingItem = saved?.after ?? existing;
+        if (!saved) {
+          const hosts = [.../* @__PURE__ */ new Set([...current2.after.whitelist, ...current2.after.blacklist, ...current2.after.whitelistSubdomains ?? []])];
+          const host2 = hosts[0];
+          if (host2) pendingItem = {
+            metadata: {
+              id: id ?? `host:${host2}`,
+              label: existing?.metadata.label ?? host2,
+              category: existing?.metadata.category ?? "Your destinations",
+              primaryHostname: host2,
+              hostnames: hosts
+            },
+            classification: current2.after.blacklist.includes(host2) ? "BLACKLIST" : "WHITELIST",
+            includeSubdomains: current2.after.whitelistSubdomains?.includes(host2) ?? false,
+            pinned: existing?.pinned ?? false
+          };
+        }
+        if (!pendingItem) {
+          notice("The site no longer exists. Cancel the change in Vault.", "error");
           return;
         }
       }
       setProperty(element2("site-address-note"), "hidden", true);
+      setProperty(element2("site-addresses"), "open", false);
       text2("site-address-note", "");
-      const initial = initialEditor(draft, id);
+      const initial = initialEditor(draft, id, pendingItem);
       const noMatches = !page2.entries().some((entry) => matchesSite(entry, page2.search()));
-      const editor = !id && noMatches ? { ...initial, ...siteSearchPrefill(page2.search()) } : initial;
-      void workflow.session.setDraft({ ...draft, editor });
+      const editor = replaceId ? { ...initial, id: id ?? null, replaceId } : !id && (prefill !== void 0 || noMatches) ? { ...initial, ...siteSearchPrefill(prefill ?? page2.search()) } : initial;
+      void session.setDraft({ ...draft, editor });
       restoreEditor();
       revealEditor();
       notice("");
@@ -8167,9 +9243,9 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         input("site-hostname").focus({ preventScroll: true });
       });
     }
-    async function stage(immediateDisplay = false) {
+    async function stage() {
       const state = page2.getViewSnapshot(), editor = currentEditor(), draft = workflow.session?.value.draft;
-      if (!state || !editor || !draft || !workflow.session || savingForm() || !options.canEdit() || workflow.submitting || workflow.session.conflict || workflow.session.failure || workflow.activeReceipt()) return;
+      if (!state || !editor || !draft || !workflow.session || savingForm() || !options.canEdit() || workflow.submitting || workflow.session.conflict || workflow.session.failure || workflow.editorLocked()) return;
       const { hosts, name, error } = siteFieldsForReview(editor);
       if (error) {
         const field = input(error.field);
@@ -8181,6 +9257,10 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       }
       const suggestions = categorySuggestions(workflow.preferences.destinations.map((d) => d.category), draft.changes.flatMap((c) => c.after ? [c.after.metadata.category] : []));
       const id = editor.id ?? `host:${hosts[0]}`;
+      if (!editor.id && draft.baseline.entries.some((entry) => entry.metadata.id === id || entry.metadata.hostnames.includes(hosts[0]))) {
+        editorControls.error.show(input("site-hostname"), "This address is already saved. Use Edit site to change it.");
+        return;
+      }
       const after = {
         metadata: { id, label: name, category: canonicalCategory(editor.category, suggestions), primaryHostname: hosts[0], hostnames: hosts },
         classification: editor.access,
@@ -8188,20 +9268,34 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         ...editor.includeSubdomains && editor.access !== "BLACKLIST" ? { includeSubdomains: true } : {}
       };
       const staged = stageDestination(draft, id, after);
-      const action = immediateDisplay ? "save-site-display" : "propose-site";
-      immediateDisplay = immediateDisplay && staged.changes.every((change) => change.id === id) && !assessDraft(staged, workflow.baseline(state)).policyChanged;
-      if (!await saveEditor(action, staged, { ...staged, editor })) return;
-      restoreEditor();
-      closeDetails();
-      notice("");
-      if (immediateDisplay) {
-        view2.reviewOpen = true;
-        await workflow.submit();
+      if (draft.changes.length) {
+        if (await saveEditor("propose-site", staged, draft)) {
+          restoreEditor();
+          closeDetails();
+        }
+        return;
       }
+      if (!staged.changes.length && !editor.replaceId) {
+        if (await saveEditor("propose-site", null, draft)) {
+          restoreEditor();
+          closeDetails();
+        }
+        return;
+      }
+      if (!staged.changes.length) {
+        notice("To keep current access, cancel this change in Vault.");
+        return;
+      }
+      if (JSON.stringify(draft.editor) !== JSON.stringify(editor)) workflow.session.setEditor(editor);
+      const saved = await workflow.submit(staged);
+      if (saved && !page2.disposed()) {
+        restoreEditor();
+        closeDetails();
+      } else if (!workflow.session.value.draft?.editor) closeDetails();
     }
     async function stageRemoval(id) {
       const state = options.controller()?.snapshot;
-      if (!state || !workflow.session?.loaded || workflow.submitting || workflow.activeReceipt() || workflow.session.conflict) return;
+      if (!state || !workflow.session?.loaded || workflow.submitting || workflow.editorLocked() || workflow.submissions.prepared() || workflow.session.conflict) return;
       if (workflow.session.value.draft?.editor) {
         if (meaningfulEditor()) {
           revealEditor();
@@ -8210,25 +9304,31 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         }
         if (!await clearIdleEditor()) return;
       }
-      const draft = workflow.session.value.draft ?? newDestinationDraft(workflow.newId(), workflow.baseline(state));
-      const saved = await workflow.session.setDraft(stageDestination(draft, id, null));
-      notice(saved ? "" : "The removal could not be saved. Keep this page open and retry.", saved ? "status" : "uncertain");
+      if (workflow.session.value.draft?.changes.length) {
+        if (!view2.reviewOpen) {
+          showView("review");
+          return;
+        }
+        await workflow.session.setDraft(stageDestination(workflow.session.value.draft, id, null));
+        return;
+      }
+      const draft = newDestinationDraft(workflow.newId(), workflow.baseline(state));
+      await workflow.submit(stageDestination(draft, id, null));
     }
     input("site-hostname").addEventListener("change", persistEditor);
     element2("site-form").addEventListener("submit", (event) => {
       event.preventDefault();
       void stage();
     });
-    element2("save-site-display").addEventListener("click", () => void stage(true));
     element2("cancel-site-draft").addEventListener("click", async () => {
       const draft = workflow.session?.value.draft;
-      if (!draft?.editor || workflow.activeReceipt() || workflow.submitting || savingForm()) return;
-      if (!await saveEditor("cancel-site-draft", { ...draft, editor: null }, draft)) return;
+      if (!draft?.editor || workflow.editorLocked() || workflow.submissions.prepared() || workflow.submitting || savingForm()) return;
+      if (!await saveEditor("cancel-site-draft", draft.changes.length ? { ...draft, editor: null } : null, draft)) return;
       restoreEditor();
       closeDetails();
       notice("");
     });
-    for (const id of ["site-name", "site-hostname", "site-category", "site-access", "site-www", "site-extra", "site-pin", "site-subdomains"]) element2(id).addEventListener("input", persistEditor);
+    for (const id of ["site-name", "site-hostname", "site-category", "site-block", "site-allow", "site-preserve", "site-www", "site-extra", "site-pin", "site-subdomains"]) element2(id).addEventListener("input", persistEditor);
     function setCategories(categories) {
       const list = element2("site-categories"), key2 = JSON.stringify(categories);
       if (list.dataset.categories === key2) return;
@@ -8250,18 +9350,16 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         setProperty(element2("sites-back"), "hidden", !selected2 || editing);
         setProperty(element2("site-selection-empty"), "hidden", selected2 || editing);
         const session = workflow.session;
-        const issue = session?.conflict ? "A newer draft exists. Close this dialog to review the conflict." : session?.failure === "UNCERTAIN" ? "Save not verified. Keep this page open. Close this dialog to check the saved draft." : session?.failure ? "Edits could not be saved. Keep this page open. Close this dialog to retry saving." : "";
-        text2("keep-edit-note", issue || (savingForm() ? "Saving changes\u2026" : "Close keeps your unfinished edit for later."));
+        const issue = workflow.submissions.prepared() && !workflow.submitting ? "Close this edit and check its saved status in Sites." : session?.conflict ? "Another window has newer edits. Close this dialog to review the conflict." : session?.failure === "UNCERTAIN" ? "Save not verified. Keep this page open. Close this dialog to check the saved edit." : session?.failure ? "Edits could not be saved. Keep this page open. Close this dialog to retry saving." : "";
+        text2("keep-edit-note", issue || (savingForm() ? "Saving changes\u2026" : unfinished ? "Cancel keeps this edit for later." : ""));
         setAttribute(element2("keep-edit-note"), "data-tone", issue ? "uncertain" : "status");
-        for (const id of ["propose-site", "save-site-display", "keep-site-edit", "cancel-site-draft"])
-          setAttribute(element2(id), "aria-busy", savingForm() && pending?.action === id ? "true" : null);
-        for (const id of ["propose-site", "save-site-display"]) {
-          setProperty(element2(id), "disabled", locked || !!session?.failure || savingForm());
-        }
+        for (const id of ["propose-site", "keep-site-edit", "cancel-site-draft"])
+          setAttribute(element2(id), "aria-busy", savingForm() && (pending?.action ?? "propose-site") === id ? "true" : null);
+        setProperty(element2("propose-site"), "disabled", locked || !!session?.failure || savingForm());
         setProperty(element2("keep-site-edit"), "disabled", savingForm());
-        setProperty(element2("cancel-site-draft"), "disabled", savingForm() || workflow.submitting || !!workflow.activeReceipt());
+        setProperty(element2("cancel-site-draft"), "disabled", savingForm() || workflow.submitting || !!workflow.editorLocked() || !!workflow.submissions.prepared());
         setProperty(element2("cancel-site-draft"), "hidden", !unfinished && !(savingForm() && pending?.action === "cancel-site-draft"));
-        editorControls.lock(savingForm() || workflow.submitting || !!workflow.activeReceipt() || !!workflow.session?.conflict);
+        editorControls.lock(savingForm() || workflow.submitting || !!workflow.editorLocked() || !!workflow.submissions.prepared() || !!workflow.session?.conflict);
       }
     };
   }
@@ -8273,18 +9371,18 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     element2("retry-destination-draft").addEventListener("click", () => void workflow.retryDraft());
     element2("discard-damaged-draft").addEventListener("click", () => void workflow.discardDamagedDraft());
     element2("reload-shared-draft").addEventListener("click", () => void (async () => {
-      if (!workflow.session || !window.confirm("Load the newer shared draft? Unsaved local edits in this window will be discarded.")) return;
+      if (!workflow.session || !window.confirm("Load the edits saved in the other window? Unsaved local edits in this window will be discarded.")) return;
       await workflow.session.idle();
       await workflow.session.load();
       reloaded();
-      notice("Newer saved draft loaded. Review it before submission.");
+      notice("Saved edits loaded.");
     })());
     return function render2() {
       const { session, loadFailure } = workflow;
       const problem = !!loadFailure || !!session?.failure || !!session?.conflict;
       setProperty(root, "hidden", !problem);
-      text2("draft-problem-title", session?.conflict ? "A newer draft exists in another Atlas page" : !session?.loaded ? "Your saved draft could not be loaded" : session.failure === "UNCERTAIN" ? "Your draft save could not be verified" : "Your draft could not be saved");
-      text2("draft-problem-copy", session?.conflict ? "Your edits remain in this page. Loading the newer shared draft will ask before replacing them." : !session?.loaded ? "Existing saved data has not been replaced. Retry loading before preparing or submitting changes." : session.failure === "UNCERTAIN" ? "Your entered values remain in this page. The saved outcome is uncertain. Keep this page open and retry verification before submitting or closing." : "Your entered values remain in this page. Keep it open and retry saving before submitting or closing.");
+      text2("draft-problem-title", session?.conflict ? "Another window has newer edits" : !session?.loaded ? "Your saved edits could not be loaded" : session.failure === "UNCERTAIN" ? "Atlas couldn\u2019t verify the save" : "Atlas couldn\u2019t save your edits");
+      text2("draft-problem-copy", session?.conflict ? "Your edits remain in this page. Loading the saved edits will ask before replacing them." : !session?.loaded ? "Existing saved data has not been replaced. Retry loading before preparing or submitting changes." : session.failure === "UNCERTAIN" ? "Your entered values remain in this page. The saved outcome is uncertain. Keep this page open and retry verification before submitting or closing." : "Your entered values remain in this page. Keep it open and retry saving before submitting or closing.");
       text2("draft-problem-detail", session?.conflict ? "DRAFT_CONFLICT" : session?.loadReason ?? session?.failure ?? (loadFailure ? "DRAFT_STORAGE_UNAVAILABLE" : ""));
       setProperty(element2("retry-destination-draft"), "hidden", !loadFailure && !session?.unsaved && !session?.failure);
       setProperty(element2("discard-damaged-draft"), "hidden", session?.loadReason !== "INVALID");
@@ -8376,9 +9474,12 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
   function readDestinationWorkspace(input) {
     if (!input || typeof input !== "object") return null;
     const value = input;
-    if (value.version !== 1 || value.draft !== null && !readDestinationDraft(value.draft)) return null;
-    if (value.receipt !== null) {
-      const r = value.receipt;
+    if (value.version === 1 ? value.sites !== void 0 : value.version !== 2 || !validPendingSites(value.sites)) return null;
+    if (value.draft !== null && !readDestinationDraft(value.draft)) return null;
+    const parked = value.parkedLegacy;
+    if (parked !== void 0 && (value.version !== 2 || parked?.kind !== "POLICY" || parked.phase !== "PROPOSED" || parked.owner !== null || !value.receipt || value.receipt.kind === "POLICY" || !["PREPARED", "PROPOSED", "APPLYING"].includes(value.receipt.phase) || parked.draft?.id === value.receipt.draft?.id || (parked.proposalId ?? parked.expectedProposalId) >= value.receipt.expectedProposalId)) return null;
+    for (const r of [value.receipt, parked ?? null]) {
+      if (r === null) continue;
       if (!r || typeof r !== "object") return null;
       const d = readDestinationDraft(r.draft);
       if (!d || d.editor !== null || !d.changes.length || !["POLICY", "DISPLAY", "REMOVAL"].includes(r.kind) || !["PREPARED", "PROPOSED", "APPLYING", "DONE", "KEPT", "RESOLVED"].includes(r.phase) || !Number.isSafeInteger(r.expectedProposalId) || r.expectedProposalId < 1 || r.proposalId !== null && (!Number.isSafeInteger(r.proposalId) || r.proposalId < 1) || !Number.isSafeInteger(r.baseConfigurationRevision) || r.baseConfigurationRevision < 0 || r.owner !== null && (typeof r.owner !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(r.owner)) || !r.candidatePolicy || !Array.isArray(r.candidatePolicy.whitelist) || !Array.isArray(r.candidatePolicy.blacklist) || evaluate("receipt-validation.example", r.candidatePolicy).reason === "INVALID_POLICY") return null;
@@ -8517,6 +9618,10 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       }
     }
     set(value, explicitRetry = false) {
+      if (value.parkedLegacy && value.receipt && ["DONE", "KEPT", "RESOLVED"].includes(value.receipt.phase)) {
+        const { parkedLegacy, ...rest } = value;
+        value = { ...rest, receipt: parkedLegacy };
+      }
       const next = structuredClone(value);
       this.editorWrite = null;
       this.value = next;
@@ -8611,40 +9716,112 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
   function receiptOutcome(receipt, snapshot) {
     const assessment = assessDraft(receipt.draft, receipt.draft.baseline);
     if (!assessment.candidatePolicy || !samePolicy3(assessment.candidatePolicy, receipt.candidatePolicy)) return "INVALID";
-    if (receipt.kind === "DISPLAY") return snapshot.policyRevision === receipt.draft.baseline.policyRevision && samePolicy3(snapshot.policy, receipt.candidatePolicy) ? "COMMITTED" : "INVALID";
+    if (receipt.kind === "DISPLAY") {
+      const hosts = receipt.draft.changes.flatMap(changeHosts);
+      return snapshot.policyRevision >= receipt.draft.baseline.policyRevision && samePolicy3(siteTerms(snapshot.policy, hosts), siteTerms(receipt.candidatePolicy, hosts)) ? "COMMITTED" : "INVALID";
+    }
     if (receipt.kind === "REMOVAL") {
       if (!isWhitelistRemoval(receipt.draft.baseline.policy, receipt.candidatePolicy)) return "INVALID";
       return snapshot.policyRevision === receipt.draft.baseline.policyRevision + 1 && snapshot.configurationRevision === receipt.baseConfigurationRevision && samePolicy3(snapshot.policy, receipt.candidatePolicy) ? "COMMITTED" : "RESOLVED";
     }
     const id = receipt.proposalId ?? receipt.expectedProposalId;
     const proposal = snapshot.vaultState.pendingProposal;
-    if (proposal?.id === id && proposal.basePolicyRevision === receipt.draft.baseline.policyRevision && proposal.baseConfigurationRevision === receipt.baseConfigurationRevision && samePolicy3(proposal.candidatePolicy, receipt.candidatePolicy)) return "WAITING";
+    if (proposal?.id === id && proposal.basePolicyRevision === receipt.draft.baseline.policyRevision && proposal.baseConfigurationRevision === receipt.baseConfigurationRevision && samePolicy3(proposal.candidatePolicy, receipt.candidatePolicy))
+      return proposal.confirmBy > snapshot.vaultState.lastObservedAt ? "WAITING" : "RESOLVED";
     if (snapshot.vaultState.lastApplied?.proposalId === id && snapshot.policyRevision === receipt.draft.baseline.policyRevision + 1 && samePolicy3(snapshot.policy, receipt.candidatePolicy)) return "COMMITTED";
     return receipt.proposalId === null ? "UNKNOWN" : "RESOLVED";
   }
 
   // src/ui/pages/vault/vault-presentation.ts
-  function hasSettingsChange(controller) {
-    const state = controller?.snapshot, candidate = state?.vaultState.pendingProposal?.candidateConfiguration;
-    return !!state && !!candidate && timingFields.some((field) => field.value(candidate) !== field.value(state.configuration));
-  }
-  function vaultWait(deadline, now) {
-    const seconds2 = Math.max(0, Math.ceil((deadline - now) / 1e3));
+  function vaultWait(deadline2, now) {
+    const seconds2 = Math.max(0, Math.ceil((deadline2 - now) / 1e3));
     if (seconds2 < 60) return `${seconds2}s left`;
     const minutes = Math.ceil(seconds2 / 60);
     if (minutes < 60) return `${minutes}m left`;
     const hours = Math.floor(minutes / 60), rest = minutes % 60;
     return `${hours}h${rest ? ` ${rest}m` : ""} left`;
   }
-  function matchingReview(controller, review) {
-    const state = controller?.snapshot, proposal = state?.vaultState.pendingProposal;
-    if (!state || !proposal || !review || !["READY", "COMMITTING", "LOADING"].includes(controller.status)) return null;
-    return review.proposalId === proposal.id && review.basePolicyRevision === state.policyRevision && review.baseConfigurationRevision === state.configurationRevision && review.createdAt === proposal.createdAt && review.readyAt === proposal.readyAt && review.confirmBy === proposal.confirmBy && JSON.stringify(review.candidatePolicy) === JSON.stringify(proposal.candidatePolicy) && JSON.stringify(review.candidateConfiguration) === JSON.stringify(proposal.candidateConfiguration) ? review : null;
+  var time = new Intl.DateTimeFormat(void 0, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  var date = new Intl.DateTimeFormat(void 0, { month: "short", day: "numeric", year: "numeric" });
+  function deadlineLabel(deadline2, now) {
+    if (deadline2 - now <= 36e5) {
+      const seconds2 = Math.max(0, Math.ceil((deadline2 - now) / 1e3));
+      return `${Math.floor(seconds2 / 60)}:${String(seconds2 % 60).padStart(2, "0")}`;
+    }
+    const target = new Date(deadline2), today = new Date(now), tomorrow = new Date(now);
+    if (!Number.isFinite(target.getTime())) return vaultWait(deadline2, now);
+    tomorrow.setDate(today.getDate() + 1);
+    const day = target.toDateString() === today.toDateString() ? "Today" : target.toDateString() === tomorrow.toDateString() ? "Tomorrow" : date.format(target);
+    return `${day}, ${time.format(target)}`;
   }
-  function needsPolicyReview(controller, review, now) {
-    if (controller?.status !== "READY" || !controller.snapshot?.vaultState.pendingProposal) return false;
-    const matched = matchingReview(controller, review);
-    return !matched || matched.phase === "WAITING" && now >= matched.readyAt || matched.phase === "READY" && now >= matched.confirmBy;
+  function configurationDiff(before, after) {
+    return timingFields.filter((field) => field.value(before) !== field.value(after)).map((field) => `${field.label} \xB7 ${timingLabel(field, before)} \u2192 ${timingLabel(field, after)}`);
+  }
+  function ruleDiff(before, after) {
+    const changes = [];
+    for (const [key2, add, remove] of [
+      ["whitelist", "Allow", "Remove allowance for"],
+      ["blacklist", "Block", "Unblock"],
+      ["whitelistSubdomains", "Allow all subdomains of", "Remove subdomain rule for"]
+    ]) {
+      const old = new Set(before[key2]), next = new Set(after[key2]);
+      for (const host2 of next) if (!old.has(host2)) changes.push(`${add} ${host2}`);
+      for (const host2 of old) if (!next.has(host2)) changes.push(`${remove} ${host2}`);
+    }
+    return changes;
+  }
+  function describe(item, snapshot, label) {
+    if (!("kind" in item)) {
+      const policy = ruleDiff(snapshot.policy, item.candidatePolicy);
+      const settings2 = item.candidateConfiguration ? configurationDiff(snapshot.configuration, item.candidateConfiguration) : [];
+      return { name: "Earlier change \xB7 confirm together", terms: [...policy, ...settings2], details: [], policy: policy.length > 0 };
+    }
+    if (item.kind === "SETTINGS") return {
+      name: "Change protection settings",
+      terms: configurationDiff(snapshot.configuration, item.candidateConfiguration),
+      details: [],
+      policy: false
+    };
+    const terms = ruleDiff(item.before, item.after);
+    const action = item.kind === "RESTORE" ? "Restore bundled sites" : item.after.blacklist.some((host2) => !item.before.blacklist.includes(host2)) ? "Block" : item.after.whitelist.some((host2) => !item.before.whitelist.includes(host2)) ? "Allow" : item.before.blacklist.some((host2) => !item.after.blacklist.includes(host2)) ? "Unblock" : "Change access for";
+    const name = item.kind === "RESTORE" ? action : `${action} ${label || item.scopeHostnames[0]}`;
+    if (terms.length === 1 && terms[0] === `${action} ${item.scopeHostnames[0]}`) {
+      if (label && label !== item.scopeHostnames[0]) terms[0] = item.scopeHostnames[0];
+      else terms.length = 0;
+    }
+    if (item.managedExceptions.length) terms.unshift(`Overrides the built-in block list for ${item.managedExceptions.join(", ")}`);
+    if (item.after.whitelistSubdomains?.length) terms.push("Subdomain rules include future subdomains. Blocked sites stay blocked.");
+    const details = item.scopeHostnames.filter((host2) => ["whitelist", "blacklist", "whitelistSubdomains"].every((key2) => !!item.before[key2]?.includes(host2) === !!item.after[key2]?.includes(host2))).map((host2) => `Unchanged \xB7 ${host2}`);
+    for (const root of item.coverage.whitelistSubdomains ?? []) details.push(`Subdomains of ${root} remain allowed unless blocked.`);
+    return { name, terms, details, policy: true };
+  }
+  function decisions(snapshot, now, conflicts, label) {
+    const { changes, pendingProposal } = snapshot.vaultState;
+    const items = pendingProposal ? [...changes, pendingProposal] : changes;
+    const rows = [];
+    for (const entry of items) {
+      const phase = phaseOf(entry, snapshot, now, conflicts);
+      if (!phase) continue;
+      rows.push({
+        id: entry.id,
+        phase,
+        kind: "kind" in entry ? entry.kind : "LEGACY",
+        deadline: phase === "waiting" ? entry.readyAt : entry.confirmBy,
+        ...describe(entry, snapshot, label(entry.id))
+      });
+    }
+    return rows.sort((a, b) => a.deadline - b.deadline || a.id - b.id);
+  }
+  function phaseOf(entry, snapshot, now, conflicts) {
+    if (now >= entry.confirmBy) return null;
+    const conflict = "kind" in entry ? conflicts.includes(entry.id) : entry.baseConfigurationRevision !== snapshot.configurationRevision || entry.basePolicyRevision !== snapshot.policyRevision;
+    return conflict ? "conflict" : now >= entry.readyAt ? "ready" : "waiting";
+  }
+  function readyCount(snapshot, now, conflicts) {
+    const { pendingProposal, changes } = snapshot.vaultState;
+    let count = pendingProposal && phaseOf(pendingProposal, snapshot, now, conflicts) === "ready" ? 1 : 0;
+    for (const change of changes) if (phaseOf(change, snapshot, now, conflicts) === "ready") count++;
+    return count;
   }
 
   // src/ui/pages/sites/site-review.ts
@@ -8654,7 +9831,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     const json2 = JSON.stringify;
     const { begin, stageRemoval, restore: restoreEditor, reveal: revealEditor } = editor;
     const { showView, notice } = page2;
-    const { baseline, activeReceipt } = workflow;
+    const { baseline: baseline2, activeReceipt } = workflow;
     let batchKey = "";
     let discardTarget = null, discarding = false;
     let reconciliation = null;
@@ -8669,7 +9846,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       const draft = discarding ? discardTarget?.draft : session?.value.draft, receipt = session?.value.receipt;
       const workspace = session?.loaded && !draft && (!receipt || ["DONE", "KEPT"].includes(receipt.phase)) && !session.unsaved && !session.failure && !session.conflict && !loadFailure ? "empty" : "work";
       if (element2("destination-draft-panel").dataset.workspace !== workspace) setProperty(element2("destination-draft-panel").dataset, "workspace", workspace);
-      const current2 = draft ? state ? baseline(state) : draft.baseline : void 0;
+      const current2 = draft?.changes.length ? state ? baseline2(state) : draft.baseline : void 0;
       const assessment = draft && current2 ? state ? validateDraftCandidate(draft, current2, state) : assessDraft(draft, current2) : null;
       let status = !session?.loaded ? session?.loadReason === "INVALID" ? "Atlas couldn\u2019t read your saved edits. Your existing sites are safe." : loadFailure ? "Your saved edits are unavailable. Retry loading them." : "Loading your edits\u2026" : session.conflict ? "Another Atlas window saved a newer draft. Your local work is retained. Explicitly reload the shared draft before continuing." : session.failure ? "Unsaved local work. Keep this page open and retry saving; recovery is not guaranteed." : "";
       if (!state && draft) status += " Your saved rules are unavailable. Keep this page open.";
@@ -8689,9 +9866,9 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
           retained.add(change.id);
           let row = draftRows.get(change.id);
           if (!row) {
-            const node = document.createElement("li");
-            node.className = "draft-item";
-            node.dataset.destinationId = change.id;
+            const node2 = document.createElement("li");
+            node2.className = "draft-item";
+            node2.dataset.destinationId = change.id;
             const content = document.createElement("div"), actions2 = document.createElement("div");
             actions2.className = "actions";
             const edit = document.createElement("button");
@@ -8701,19 +9878,19 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
             edit.addEventListener("click", () => begin(change.id));
             const remove = document.createElement("button");
             remove.type = "button";
-            remove.textContent = "Remove from draft";
+            remove.textContent = "Discard this edit";
             remove.className = "text-button destructive size-small";
             remove.dataset.draftAction = "REMOVE";
             remove.addEventListener("click", () => void discardChanges(remove, change.id));
             const removeRule = document.createElement("button");
             removeRule.type = "button";
-            removeRule.textContent = "Stage removal";
+            removeRule.textContent = "Remove site";
             removeRule.className = "text-button destructive size-small";
             removeRule.dataset.draftAction = "REMOVE_RULE";
             removeRule.addEventListener("click", () => void stageRemoval(change.id));
             actions2.append(edit, remove, removeRule);
-            node.append(content, actions2);
-            row = { node, content, edit, removeRule, key: "" };
+            node2.append(content, actions2);
+            row = { node: node2, content, edit, removeRule, key: "" };
             draftRows.set(change.id, row);
           }
           const lines = destinationChangeSummary(change, draft.baseline.policy, assessment?.candidatePolicy ?? draft.baseline.policy);
@@ -8765,10 +9942,10 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       setProperty(element2("accept-draft-reconciliation"), "disabled", locked || !reconciliation || assessDraft(reconciliation.draft, reconciliation.draft.baseline).conflicts.length > 0 || reconciliation.draft.editor !== null);
       setProperty(element2("destination-draft-items"), "hidden", !reviewOpen && !conflicts.length);
       const removal = !!state && !!assessment?.candidatePolicy && isWhitelistRemoval(state.policy, assessment.candidatePolicy);
-      setProperty(element2("submit-destination-draft"), "disabled", locked || !!session?.unsaved || !!session?.failure || !reviewOpen || !assessment?.candidatePolicy || !!assessment.stale.length || !!draft?.editor || !draft?.changes.length || assessment.policyChanged && !removal && state?.vaultState.pendingProposal != null || preferences.pending !== null);
+      setProperty(element2("submit-destination-draft"), "disabled", locked || !!session?.unsaved || !!session?.failure || !reviewOpen || !assessment?.candidatePolicy || !!assessment.stale.length || !!draft?.editor || !draft?.changes.length || assessment.policyChanged && !removal && pendingLegacy(state) != null || preferences.pending !== null);
       setAttribute(element2("submit-destination-draft"), "aria-busy", String(submitting));
-      text2("submit-destination-draft", submitting ? "Saving\u2026" : removal ? "Apply removal" : assessment?.policyChanged ? "Send to Vault" : "Save details");
-      text2("draft-submit-help", activeReceipt() ? "Review the waiting change in Vault before editing." : state?.vaultState.pendingProposal && !removal ? "Finish or cancel the change already in Vault first." : session?.unsaved || session?.failure ? "Retry saving your edits before continuing." : !state ? "Your saved rules are unavailable. Open Troubleshooting to recover them." : draft?.editor ? "Finish or discard your unfinished edit first." : !reviewOpen && draft?.changes.length ? "Review your changes before applying them." : assessment?.stale.length ? "Review the newer saved changes first." : conflicts.length ? "Resolve the conflicting changes above first." : removal ? "You can apply this removal now." + (state?.vaultState.pendingProposal ? " The change waiting in Vault will need a new review." : "") : assessment?.policyChanged ? `Wait ${vaultWait(state.configuration.vaultTiming.waitMs, 0).replace(" left", "")} in Vault, then confirm here.` : "Names, categories and pins save without waiting.");
+      text2("submit-destination-draft", submitting ? "Saving\u2026" : removal ? "Apply removal" : assessment?.policyChanged ? "Submit recovered changes" : "Save details");
+      text2("draft-submit-help", activeReceipt() ? "Review the waiting change in Vault before editing." : pendingLegacy(state) && !removal ? "Finish or cancel the change already in Vault first." : session?.unsaved || session?.failure ? "Retry saving your edits before continuing." : !state ? "Your saved rules are unavailable. Open Troubleshooting to recover them." : draft?.editor ? "Finish or discard your unfinished edit first." : !reviewOpen && draft?.changes.length ? "Review your changes before applying them." : assessment?.stale.length ? "Review the newer saved changes first." : conflicts.length ? "Resolve the conflicting changes above first." : removal ? "You can apply this removal now." + (pendingLegacy(state) ? " The change waiting in Vault will need a new review." : "") : assessment?.policyChanged ? `Wait ${vaultWait(state.configuration.vaultTiming.waitMs, 0).replace(" left", "")} in Vault, then confirm here.` : "Names, categories and pins save without waiting.");
       setProperty(element2("discard-destination-draft"), "disabled", submitting || discarding || !draft || !!activeReceipt() || !!session?.conflict);
       setProperty(element2("destination-receipt"), "hidden", !receipt || ["DONE", "KEPT"].includes(receipt.phase));
       setProperty(element2("destination-draft-panel"), "hidden", !reviewOpen && !assessment?.stale.length && !conflicts.length && !displayFailed && !legacyFailed && !reconciliation && !status.trim() && (!receipt || ["DONE", "KEPT"].includes(receipt.phase)));
@@ -8782,7 +9959,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       text2("destination-receipt-status", !receipt ? "" : receipt.phase === "DONE" ? "Changes applied." : receipt.phase === "KEPT" ? "Your saved site details were kept." : receipt.phase === "RESOLVED" ? "The waiting change ended. Restore your edits to review them again." : outcome === "COMMITTED" ? receipt.kind !== "DISPLAY" ? "Access changes are active. Site details still need saving." : "Site details are waiting to be saved." : outcome === "WAITING" ? "Waiting for confirmation in Vault." : "Check the saved change before trying again.");
       setProperty(element2("check-draft-submission"), "hidden", !receipt || ["DONE", "KEPT", "RESOLVED"].includes(receipt.phase));
       setProperty(element2("retry-site-save"), "hidden", !legacyFailed && !(receipt?.phase === "APPLYING" || displayFailed));
-      const uncorrelated = receipt?.phase === "PREPARED" && outcome === "UNKNOWN" && state && !state.vaultState.pendingProposal && state.vaultState.nextProposalId > receipt.expectedProposalId;
+      const uncorrelated = receipt?.phase === "PREPARED" && outcome === "UNKNOWN" && state && !pendingLegacy(state) && state.vaultState.nextProposalId > receipt.expectedProposalId;
       setProperty(element2("restore-submitted-draft"), "hidden", receipt?.phase !== "RESOLVED");
       setProperty(element2("keep-current-display"), "hidden", receipt?.phase !== "APPLYING" && !uncorrelated);
       text2("keep-current-display", uncorrelated ? "Discard these local edits" : "Keep saved site details");
@@ -8977,39 +10154,87 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         return null;
       }
     };
-    const baseline = (state) => draftBaseline(state, preferences, options.pins());
+    const baseline2 = (state) => draftBaseline(state, preferences, options.pins());
     const activeReceipt = () => session?.value.receipt && !["DONE", "KEPT", "RESOLVED"].includes(session.value.receipt.phase) ? session.value.receipt : null;
-    async function submit() {
-      if (submitting || !session?.loaded) return;
-      const draft = session.value.draft;
+    const editorLocked = () => {
+      const receipt = activeReceipt(), state = snapshot();
+      return !!receipt && !(receipt.kind === "POLICY" && receipt.phase === "PROPOSED" && state && receiptOutcome(receipt, state) === "WAITING");
+    };
+    const submissions = siteSubmissions(options, {
+      session: () => session,
+      newId,
+      notice,
+      verify: verifiedSnapshot,
+      saveDetails(item) {
+        return writeDetails([item.change], item.previous ? [item.previous] : [], true);
+      }
+    });
+    async function submit(direct) {
+      if (submitting || !session?.loaded) return false;
+      const original = session.value.draft;
+      let draft = direct ?? original;
       submitting = true;
       options.changed();
       try {
         await session.idle();
         const state = await verifiedSnapshot();
-        if (disposed2) return;
-        if (session.value.draft !== draft) {
+        if (disposed2) return false;
+        if (session.value.draft !== original) {
           notice("Your edits changed. Review them again before continuing.", "error");
-          return;
+          return false;
         }
         preferences = readPreferences();
         if (!state) {
           notice("Atlas couldn\u2019t check your saved sites. Recover your rules in Troubleshooting, then review your edits again.", "error");
-          return;
+          return false;
         }
-        if (!options.canEdit() || !preferencesAvailable || !view2.reviewOpen() || !draft || draft.editor || !draft.changes.length || session.unsaved || session.failure || session.conflict || activeReceipt()) {
+        if (!options.canEdit() || !preferencesAvailable || !direct && !view2.reviewOpen() || !draft || draft.editor || !draft.changes.length || session.unsaved || session.failure || session.conflict || (direct ? editorLocked() : activeReceipt())) {
           notice("Finish saving your edits and resolve any conflicting changes before continuing.", "error");
-          return;
+          return false;
         }
-        const assessment = validateDraftCandidate(draft, baseline(state), state);
+        const current2 = baseline2(state);
+        let assessment = direct ? assessDraft(draft, current2) : validateDraftCandidate(draft, current2, state);
+        if (direct && assessment.stale.length && draft.changes.length === 1) {
+          const change = draft.changes[0], hosts = changeHosts(change), prior2 = draft.baseline;
+          const related = (host2) => hosts.some((h) => h.endsWith("." + host2) || host2.endsWith("." + h));
+          const affected = [...hosts, ...[prior2.policy, current2.policy].flatMap((policy) => [...policy.whitelist, ...policy.blacklist, ...policy.whitelistSubdomains ?? []].filter(related))];
+          if (samePolicy3(siteTerms(prior2.policy, affected), siteTerms(current2.policy, affected)) && json(prior2.metadata.find((m) => m.id === change.id)) === json(current2.metadata.find((m) => m.id === change.id))) {
+            const reconciled = reconcileDraft(draft, current2);
+            if (!reconciled.conflicts.length) {
+              draft = reconciled.draft;
+              assessment = assessDraft(draft, current2);
+            }
+          }
+        }
         if (!assessment.candidatePolicy || assessment.stale.length || assessment.conflicts.length) {
-          notice("Review the changes that differ from your saved sites.", "error");
-          return;
+          notice(assessment.conflicts[0]?.message ?? "Your saved sites changed. Close this edit to check them before continuing.", "error");
+          return false;
         }
         const removal = isWhitelistRemoval(state.policy, assessment.candidatePolicy);
-        if (assessment.policyChanged && !removal && state.vaultState.pendingProposal || preferences.pending) {
+        if (direct) {
+          const change = draft.changes[0], replacing = !!original?.editor?.replaceId;
+          if (draft.changes.length !== 1 || !change || submissions.prepared() || submissions.busy) return false;
+          const warning = change.before?.pinned && !change.after?.pinned ? unpinWarning(change.id) : "";
+          if (replacing && (!assessment.policyChanged || removal)) {
+            notice("Cancel this change in Vault before removing an active rule or keeping current access.", "error");
+            return false;
+          }
+          if (removal) {
+            const removed = state.policy.whitelist.filter((h) => !assessment.candidatePolicy.whitelist.includes(h));
+            const scopes = state.policy.whitelistSubdomains?.filter((h) => !assessment.candidatePolicy.whitelistSubdomains?.includes(h)) ?? [];
+            const remaining = [.../* @__PURE__ */ new Set([...removed, ...scopes])].filter((h) => evaluate(h, assessment.candidatePolicy).outcome === "ALLOW");
+            const terms = [...removed, ...scopes.map((h) => h + " and all subdomains")].join(", ");
+            const effect = remaining.length ? "Still allowed by another saved rule: " + remaining.join(", ") + "." : "Future visits require temporary access unless blocked or allowed by another rule.";
+            if (!window.confirm([`Remove from Allowed sites now? ${terms}.`, effect, "This ends current temporary access, requests and Journeys.", warning].filter(Boolean).join("\n"))) return false;
+          } else if (warning && !window.confirm(warning + " Continue?")) return false;
+          if (assessment.policyChanged && !removal) {
+            if (!change.after && !window.confirm(`Remove ${change.before.metadata.hostnames.join(", ")} in Vault? Confirm after ${waitText(state.configuration.vaultTiming.waitMs)}. Built-in blocks still apply.`)) return false;
+            return await submissions.submit(session, draft, assessment.candidatePolicy, state);
+          }
+        }
+        if (assessment.policyChanged && !removal && pendingLegacy(state) || preferences.pending) {
           notice("Finish the waiting change or retry saving its details first.");
-          return;
+          return false;
         }
         const receipt = {
           kind: removal ? "REMOVAL" : assessment.policyChanged ? "POLICY" : "DISPLAY",
@@ -9021,30 +10246,35 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
           phase: "PREPARED",
           owner: null
         };
-        if (!await session.set({ ...session.value, receipt })) {
+        const prior = session.value, waiting = activeReceipt();
+        const next = waiting ? { ...prior, version: 2, sites: prior.sites ?? [], parkedLegacy: waiting, receipt } : { ...prior, receipt };
+        if (!await session.set(next)) {
+          session.value = prior;
           notice("Atlas couldn\u2019t save your edits. Retry saving before continuing.", "error");
-          return;
+          return false;
         }
         const latest = await verifiedSnapshot();
         preferences = readPreferences();
-        if (!latest || !preferencesAvailable || assessDraft(draft, baseline(latest)).stale.length) {
+        if (!latest || !preferencesAvailable || assessDraft(draft, baseline2(latest)).stale.length) {
           await session.set({ ...session.value, receipt: { ...receipt, phase: "RESOLVED" } });
           notice(!latest || !preferencesAvailable ? "Atlas couldn\u2019t check your saved sites. Recover your rules in Troubleshooting, then review your edits again." : "Your saved sites changed in another window. Review the newer values first.", "error");
-          return;
+          return false;
         }
         if (!assessment.policyChanged) {
-          if (await session.set({ ...session.value, draft: null, receipt: { ...receipt, phase: "PROPOSED" } })) await applyDisplay(false);
-          return;
+          if (!await session.set({ ...session.value, draft: null, receipt: { ...receipt, phase: "PROPOSED" } })) return false;
+          await applyDisplay(false);
+          return activeReceipt()?.draft.id !== receipt.draft.id;
         }
         let response;
         try {
           response = await options.propose({ kind: removal ? "REMOVE_WHITELIST" : "PROPOSE_POLICY", candidatePolicy: receipt.candidatePolicy, basePolicyRevision: draft.baseline.policyRevision });
         } catch {
         }
-        const proposal = response?.view?.controller?.snapshot?.vaultState.pendingProposal;
+        const proposal = pendingLegacy(response?.view?.controller?.snapshot);
         const committed = response?.view?.controller;
         if (removal && response?.result?.type === "COMMITTED" && response.result.operation === "REMOVE_WHITELIST" && committed?.status === "READY" && committed.snapshot && receiptOutcome(receipt, committed.snapshot) === "COMMITTED") {
           if (await session.set({ ...session.value, draft: null, receipt: { ...receipt, phase: "PROPOSED" } })) await applyDisplay(false);
+          return activeReceipt()?.draft.id !== receipt.draft.id;
         } else if (!removal && response?.result?.type === "COMMITTED" && proposal && samePolicy3(proposal.candidatePolicy, receipt.candidatePolicy)) {
           await session.set({ ...session.value, draft: null, receipt: { ...receipt, phase: "PROPOSED", proposalId: proposal.id } });
           restoreEditor();
@@ -9054,6 +10284,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
           await session.set({ ...session.value, receipt: { ...receipt, phase: "RESOLVED" } });
           notice("The change couldn\u2019t be applied. Your edits are saved for review.", "error");
         } else notice("Atlas couldn\u2019t tell whether the change was saved. Check its status before trying again.", "uncertain");
+        return false;
       } finally {
         submitting = false;
         options.changed();
@@ -9078,8 +10309,8 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
             receipt: { ...receipt, proposalId: receipt.kind === "REMOVAL" ? null : receipt.proposalId ?? receipt.expectedProposalId, phase: "PROPOSED", owner: null }
           }, true);
           notice(outcome === "WAITING" ? "Existing saved proposal found. Review it in Vault; no second proposal was created." : "Policy committed and is active. Retry only accompanying display details.", "success");
-        } else if (receipt.kind === "REMOVAL" || receipt.proposalId !== null || state.vaultState.nextProposalId === receipt.expectedProposalId) {
-          await session.set({ ...session.value, draft: session.value.draft ?? receipt.draft, receipt: { ...receipt, phase: "RESOLVED", owner: null } }, true);
+        } else if (outcome === "RESOLVED" || receipt.kind === "REMOVAL" || receipt.proposalId !== null || state.vaultState.nextProposalId === receipt.expectedProposalId) {
+          await session.set({ ...session.value, draft: session.value.draft ?? (session.value.parkedLegacy ? null : receipt.draft), receipt: { ...receipt, phase: "RESOLVED", owner: null } }, true);
           notice("No matching active proposal or commit remains. Editable batch restored for explicit review; no permission or new wait was created.");
         } else notice("Submission cannot be correlated with current authority. Keep frozen intent and inspect Vault before proceeding.", "uncertain");
       } finally {
@@ -9092,7 +10323,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       if (!session || !receipt || submitting || session.unsaved || session.failure || session.conflict) return;
       const uncertainIntent = receipt.phase === "PREPARED";
       const state = await verifiedSnapshot();
-      const canDiscardIntent = uncertainIntent && state && receiptOutcome(receipt, state) === "UNKNOWN" && !state.vaultState.pendingProposal && state.vaultState.nextProposalId > receipt.expectedProposalId;
+      const canDiscardIntent = uncertainIntent && state && receiptOutcome(receipt, state) === "UNKNOWN" && !pendingLegacy(state) && state.vaultState.nextProposalId > receipt.expectedProposalId;
       if (receipt.phase !== "APPLYING" && !canDiscardIntent) return;
       const prompt = uncertainIntent ? "Discard this uncorrelated local batch and its remaining display terms? Its historical outcome cannot be established. Current saved policy and display details remain. No proposal will be sent, confirmed or cancelled." : "Keep saved site details and discard this batch\u2019s remaining display edits? Current access rules will remain active.";
       if (!window.confirm(prompt)) return;
@@ -9102,7 +10333,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         if (uncertainIntent) {
           const response = await options.propose({ kind: "RECOVER" });
           const verified = response?.view?.controller?.status === "READY" ? response.view.controller.snapshot : null;
-          if (!verified || verified.vaultState.pendingProposal || receiptOutcome(receipt, verified) !== "UNKNOWN" || verified.vaultState.nextProposalId <= receipt.expectedProposalId) {
+          if (!verified || pendingLegacy(verified) || receiptOutcome(receipt, verified) !== "UNKNOWN" || verified.vaultState.nextProposalId <= receipt.expectedProposalId) {
             notice("Saved authority is unsettled or a proposal remains. Frozen local intent is preserved; check its outcome and review Vault.", "uncertain");
             return;
           }
@@ -9155,38 +10386,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         return;
       }
       displayFailed = true;
-      const current2 = readPreferences();
-      if (!preferencesAvailable) {
-        notice("The display save outcome could not be verified because storage is unavailable. Frozen terms are preserved for retry; saved policy is unaffected.", "uncertain");
-        return;
-      }
-      let destinations = current2.destinations;
-      for (const change of receipt.draft.changes) {
-        const before = receipt.draft.baseline.metadata.find((item) => item.id === change.id) ?? null;
-        const saved = destinations.find((item) => item.id === change.id) ?? null, after = change.after?.metadata ?? null;
-        if (json(saved) !== json(before) && json(saved) !== json(after) || after && destinations.some((item) => item.id !== change.id && item.hostnames.some((host2) => after.hostnames.includes(host2)))) {
-          notice("Policy is preserved, but another page changed these display details. Retry cannot overwrite them. Review the conflicting site or keep current display details.", "error");
-          return;
-        }
-        destinations = replaceDestinationMetadata(destinations, after, change.id);
-      }
-      if (!savePreferences({ ...current2, destinations })) {
-        notice(receipt.kind !== "DISPLAY" ? "Access changes are active. Retry saving the site details and pins." : "Display details could not be verified as saved. Frozen values are preserved for explicit retry; exact access rules are unchanged.", lastPresentationSave === "FAILED" ? "error" : "uncertain");
-        return;
-      }
-      for (const change of receipt.draft.changes) {
-        const after = change.after, hosts = [.../* @__PURE__ */ new Set([...change.before?.metadata.hostnames ?? [], ...after?.metadata.hostnames ?? []])];
-        const savedPin = pinnedDestinations([{ id: change.id, label: "", category: "", hostname: hosts[0], hostnames: hosts }], options.pins()).length > 0;
-        if (savedPin !== (change.before?.pinned ?? false) && savedPin !== (after?.pinned ?? false)) {
-          notice("A pin changed elsewhere. Review it before retrying display details.", "error");
-          return;
-        }
-        const result = await options.pin(change.id, after?.pinned ?? false, hosts);
-        if (result !== "SAVED") {
-          notice(receipt.kind !== "DISPLAY" ? "Access changes are active. Site details were saved. Retry saving pins." : "Display details saved, but pins could not be verified. Retry the remaining display save; exact access rules are unchanged.", result === "FAILED" ? "error" : "uncertain");
-          return;
-        }
-      }
+      if (!await writeDetails(receipt.draft.changes, receipt.draft.baseline.metadata, receipt.kind !== "DISPLAY")) return;
       if (!await session.set({ ...session.value, receipt: { ...claimed, phase: "DONE", owner: null }, draft: session.value.draft?.id === receipt.draft.id ? null : session.value.draft })) {
         notice("Display details and pins saved. Completion receipt could not be verified; retry only display cleanup.", "uncertain");
         return;
@@ -9196,6 +10396,52 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       options.changed();
       notice(receipt.kind === "REMOVAL" ? "Allowed sites removals applied without a cooldown. Display details and pins are saved." : receipt.kind === "POLICY" ? "Complete batch policy committed. Accompanying display details and pins are saved." : "Display details and pins saved. Exact access rules are unchanged.", "success");
       if (receipt.kind !== "POLICY" && !session.value.draft?.editor) view2.displayApplied();
+    }
+    async function writeDetails(changes, metadata2, protectedChange) {
+      const current2 = readPreferences();
+      if (!preferencesAvailable) {
+        notice("The display save outcome could not be verified because storage is unavailable. Frozen terms are preserved for retry; saved policy is unaffected.", "uncertain");
+        return false;
+      }
+      let destinations = current2.destinations;
+      for (const change of changes) {
+        const before = metadata2.find((item) => item.id === change.id) ?? null;
+        const saved = destinations.find((item) => item.id === change.id) ?? null, after = change.after?.metadata ?? null;
+        if (json(saved) !== json(before) && json(saved) !== json(after) || after && destinations.some((item) => item.id !== change.id && item.hostnames.some((host2) => after.hostnames.includes(host2)))) {
+          notice("Policy is preserved, but another page changed these display details. Retry cannot overwrite them. Review the conflicting site or keep current display details.", "error");
+          return false;
+        }
+        destinations = replaceDestinationMetadata(destinations, after, change.id);
+      }
+      if (!savePreferences({ ...current2, destinations })) {
+        notice(protectedChange ? "Access changes are active. Retry saving the site details and pins." : "Display details could not be verified as saved. Frozen values are preserved for explicit retry; exact access rules are unchanged.", lastPresentationSave === "FAILED" ? "error" : "uncertain");
+        return false;
+      }
+      for (const change of changes) {
+        const after = change.after, hosts = [.../* @__PURE__ */ new Set([...change.before?.metadata.hostnames ?? [], ...after?.metadata.hostnames ?? []])];
+        const savedPin = pinnedDestinations([{ id: change.id, label: "", category: "", hostname: hosts[0], hostnames: hosts }], options.pins()).length > 0;
+        if (savedPin !== (change.before?.pinned ?? false) && savedPin !== (after?.pinned ?? false)) {
+          notice("A pin changed elsewhere. Review it before retrying display details.", "error");
+          return false;
+        }
+        if (savedPin === (after?.pinned ?? false)) continue;
+        const warning = savedPin ? unpinWarning(change.id) : "";
+        if (warning && !window.confirm(warning + " Continue?")) {
+          notice("The site details were saved. The pin was kept. Choose Keep current details or retry later.", "uncertain");
+          return false;
+        }
+        let result;
+        try {
+          result = await options.pin(change.id, after?.pinned ?? false, hosts);
+        } catch {
+          result = "UNCERTAIN";
+        }
+        if (result !== "SAVED") {
+          notice(protectedChange ? "Access changes are active. Site details were saved. Retry saving pins." : "Display details saved, but pins could not be verified. Retry the remaining display save; exact access rules are unchanged.", result === "FAILED" ? "error" : "uncertain");
+          return false;
+        }
+      }
+      return true;
     }
     let legacyApplying = false;
     async function legacyDisplay() {
@@ -9221,14 +10467,17 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       if (refreshing) return refreshing;
       if (disposed2 || !session?.loaded || submitting) return Promise.resolve();
       refreshing = session.refresh().then(async () => {
-        if (disposed2) return;
+        if (disposed2 || submitting) return;
         if (!view2.savingForm()) restoreEditor();
         const receipt = activeReceipt(), current2 = snapshot();
         if (receipt && current2 && !session.unsaved && !session.failure && !session.conflict) {
           const outcome = receiptOutcome(receipt, current2);
           if (outcome === "COMMITTED" && receipt.phase === "PROPOSED") await applyDisplay(false);
-          else if (outcome === "RESOLVED" && receipt.phase === "PROPOSED") await session.set({ ...session.value, receipt: { ...receipt, phase: "RESOLVED" } });
+          else if (outcome === "RESOLVED" && (receipt.phase === "PROPOSED" || receipt.phase === "PREPARED" && receipt.kind === "POLICY")) {
+            await session.set({ ...session.value, receipt: { ...receipt, phase: "RESOLVED" } });
+          }
         }
+        if (!disposed2 && !submitting && current2) await submissions.settle(current2);
       }).finally(() => {
         refreshing = null;
       });
@@ -9271,11 +10520,13 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     }
     return {
       newId,
+      submissions,
       initialized,
       snapshot,
-      baseline,
+      baseline: baseline2,
       verifiedSnapshot,
       activeReceipt,
+      editorLocked,
       submit,
       refresh,
       legacyDisplay,
@@ -9348,6 +10599,10 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
     function notice(message, tone = "status") {
       if (disposed2) return;
       renderFeedback(element2("site-save-feedback"), { message, tone });
+      if (tone !== "success") workflow.submissions.clearAcknowledgement();
+      const local = element2("sites-feedback");
+      renderInlineFeedback(local, tone === "status" || tone === "success" ? message : "");
+      setProperty(local, "hidden", !local.textContent);
       options.feedback(message, tone);
     }
     function entries() {
@@ -9362,7 +10617,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
         if (view2.detailVisible && !workflow.session?.value.draft?.editor) view2.infoOnly = true;
       },
       displayApplied() {
-        if (!root.hidden) {
+        if (!root.hidden && !view2.detailVisible) {
           view2.reviewOpen = false;
           options.changed();
           queueMicrotask(focusSelection);
@@ -9378,7 +10633,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       entries,
       search: () => directory.search(),
       disposed: () => disposed2,
-      focusReconcile: () => element2("reconcile-destination-draft").focus()
+      category: () => directory.category()
     });
     const siteDialog = createSiteDialog(dialog, closeDetails, editor.keepEdit);
     const details = createSiteDetails(element2("site-detail"));
@@ -9392,7 +10647,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       available: () => !disposed2 && options.canEdit() && !!workflow.snapshot()
     });
     const directory = createSiteDirectory(root, options, workflow, view2, actions2, { openSite, display, render: render2 });
-    const pending = createPendingChanges(element2("directory-status"), openReview, editor.reveal, options.vault);
+    const pending = createPendingChanges(element2("directory-status"), openReview, editor.reveal, options, workflow);
     const review = createSiteReview(element2("destination-draft-panel"), element2("draft-problem"), options, workflow, editor, view2, {
       showView,
       notice,
@@ -9460,7 +10715,7 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       if (!root.hidden) {
         const all = directory.render(ready, controller), selected2 = all.find((entry) => destinationId(entry) === view2.selection);
         const editing = (!!draft?.editor || editor.saving()) && !view2.infoOnly;
-        const locked = !ready || workflow.submitting || !workflow.session?.loaded || !!workflow.session?.conflict || !!workflow.activeReceipt();
+        const locked = !ready || workflow.submitting || !workflow.session?.loaded || !!workflow.session?.conflict || !!workflow.editorLocked() || !!workflow.submissions.prepared();
         setProperty(element2("add-site"), "disabled", locked);
         details.render(selected2, display()?.policy, editing);
         editor.render(editing, !!selected2, locked, unfinished);
@@ -9469,15 +10724,19 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
           [...all.map((e) => e.category), ...workflow.preferences.destinations.map((e) => e.category)],
           draft?.changes.flatMap((c) => c.after ? [c.after.metadata.category] : []) ?? []
         ));
-        pending.vaultPending(controller?.snapshot?.vaultState.pendingProposal != null);
+        if (controller?.status === "READY" && controller.snapshot && workflow.submissions.acknowledgementEnded(controller.snapshot)) notice("");
+        const vault2 = controller?.snapshot?.vaultState;
+        pending.vaultPending(!!pendingLegacy(controller?.snapshot) || !!vault2?.changes.some((c) => c.kind === "SITE" && c.confirmBy > vault2.lastObservedAt));
       }
       review.render(hasCommittedCollection(controller) ? controller.snapshot : null, unfinished);
       pending.render(draft?.changes.length ?? 0, unfinished, view2.reviewOpen, view2.detailVisible);
       setProperty(root.dataset, "view", view2.reviewOpen ? "review" : view2.detailVisible ? "detail" : "browse");
       syncDialog();
     }
-    function frozenReceipt() {
-      const proposal = options.controller()?.snapshot?.vaultState.pendingProposal, receipt = workflow.session?.value.receipt;
+    function frozenReceipt(id) {
+      const proposal = pendingLegacy(options.controller()?.snapshot), workspace = workflow.session?.value;
+      const receipt = workspace?.parkedLegacy ?? workspace?.receipt;
+      if (id !== void 0 && id !== proposal?.id) return workflow.submissions.receipt(id);
       return receipt?.kind === "POLICY" && proposal && (receipt.proposalId ?? receipt.expectedProposalId) === proposal.id && samePolicy3(receipt.candidatePolicy, proposal.candidatePolicy) ? receipt : null;
     }
     window.addEventListener("storage", (event) => {
@@ -9499,7 +10758,8 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
       frozenReceipt,
       directory: directory.directory,
       chooseCategory: directory.chooseCategory,
-      setVaultStatus: pending.setVaultStatus,
+      editPending: (id) => editor.begin(void 0, void 0, id),
+      add: (query) => editor.begin(void 0, query),
       syncFeedback(global, visible) {
         const local = element2("site-save-feedback");
         setProperty(local, "hidden", !local.textContent || !visible || !dialog.open && !global.hidden && local.textContent === global.textContent);
@@ -9524,115 +10784,189 @@ Unsupported names skipped: ${managed.ignoredNames}` : "");
   }
 
   // src/ui/pages/vault/vault.ts
-  function initializeVault(root, current2, send2, changed, back) {
-    const element2 = within(root);
-    const text2 = (id, value) => setProperty(element2(id), "textContent", value);
-    let vaultCompletion = "", reviewKey = "";
-    element2("return-to-sites").addEventListener("click", back);
-    for (const [id, kind] of Object.entries({ "confirm-policy": "CONFIRM_POLICY", "cancel-policy": "CANCEL_POLICY" })) {
-      element2(id).addEventListener("click", () => {
-        const proposalId = current2()?.snapshot?.vaultState.pendingProposal?.id;
-        const settingsChange = hasSettingsChange(current2());
-        if (proposalId !== void 0) void send2({ kind, proposalId }).then((response) => {
-          if (response?.result?.type !== "COMMITTED") return;
-          vaultCompletion = kind === "CANCEL_POLICY" ? "Change cancelled. Your saved rules are unchanged." : settingsChange ? "Settings updated." : "Access rules updated.";
-          changed();
+  var groups2 = ["ready", "waiting", "conflict"];
+  function node(tag, className = "") {
+    const element2 = document.createElement(tag);
+    if (className) element2.className = className;
+    return element2;
+  }
+  function initializeVault(root, options) {
+    const el = within(root), bulk = el("confirm-sites");
+    const records = /* @__PURE__ */ new Map();
+    const notice = el("vault-notice");
+    let readySites = [];
+    let pressing = null;
+    let focus = null;
+    let submitting = false;
+    let interrupted = false;
+    el("vault-recovery").addEventListener("click", options.recover);
+    async function submit(command, message) {
+      if (submitting) return;
+      submitting = true;
+      setProperty(notice, "textContent", "");
+      try {
+        const result = await options.send(command);
+        if (result?.result?.type === "COMMITTED") setProperty(notice, "textContent", message);
+      } finally {
+        submitting = false;
+        options.settled();
+      }
+    }
+    const capture = () => {
+      interrupted = false;
+      pressing = readySites;
+    };
+    const release = () => {
+      pressing = null;
+      setProperty(bulk, "textContent", `Confirm all (${readySites.length})`);
+    };
+    bulk.addEventListener("pointerdown", capture);
+    bulk.addEventListener("pointercancel", release);
+    bulk.addEventListener("blur", () => {
+      if (pressing) interrupted = true;
+      release();
+    });
+    bulk.addEventListener("keydown", (event) => {
+      if ((event.key === " " || event.key === "Enter") && !event.repeat) capture();
+    });
+    bulk.addEventListener("click", () => {
+      if (interrupted) {
+        interrupted = false;
+        return;
+      }
+      const proposalIds = pressing ?? readySites;
+      release();
+      if (!bulk.disabled && proposalIds.length >= 2)
+        void submit({ kind: "CONFIRM_SITES", proposalIds }, `${proposalIds.length} site changes confirmed.`);
+    });
+    function createRow(id) {
+      const row = node("li", "vault-row");
+      row.dataset.proposalId = String(id);
+      const copy = node("div", "vault-description"), name = node("strong");
+      const terms = node("div", "vault-rule"), more = node("details"), summary = node("summary"), list = node("ul");
+      more.append(summary, list);
+      copy.append(name, terms, more);
+      const when = node("div", "vault-when"), label = node("span"), time2 = node("time");
+      when.append(label, time2);
+      const actions2 = node("div", "vault-actions");
+      function action(key2, title, style, handler) {
+        const button = node("button", style + " size-small");
+        button.type = "button";
+        button.dataset.action = key2;
+        button.id = `vault-${id}-${key2}`;
+        button.textContent = title;
+        button.addEventListener("click", () => {
+          if (button.isConnected && !button.hidden && !button.disabled && records.has(id)) handler();
         });
+        actions2.append(button);
+        return button;
+      }
+      const confirm = action("confirm", "Confirm", "primary", () => {
+        void submit({ kind: "CONFIRM_POLICY", proposalId: id }, "Change confirmed.");
       });
+      const edit = action("edit", "Edit", "text-button", () => options.edit(id, records.get(id).item.kind));
+      const cancel = action("cancel", "Cancel", "text-button destructive", () => {
+        void submit({ kind: "CANCEL_POLICY", proposalId: id }, "Change cancelled. Your saved rules are unchanged.");
+      });
+      row.append(copy, when, actions2);
+      return {
+        row,
+        name,
+        terms,
+        more,
+        summary,
+        list,
+        label,
+        time: time2,
+        confirm,
+        edit,
+        cancel,
+        key: "",
+        item: null
+      };
     }
-    function renderReview(review, hasProposal) {
-      const tone = review?.phase === "WAITING" ? "wait" : review?.phase === "READY" ? "ready" : review?.phase === "EXPIRED" ? "expired" : "unavailable";
-      if (element2("vault-phase").dataset.tone !== tone) setProperty(element2("vault-phase").dataset, "tone", tone);
-      text2("vault-phase", review?.phase === "WAITING" ? "Waiting" : review?.phase === "READY" ? "Ready to confirm" : review?.phase === "EXPIRED" ? "Expired" : "");
-      text2("vault-summary", review ? review.phase === "WAITING" ? "You can leave and come back. Nothing changes until you confirm." : review.phase === "READY" ? "Review your changes, then confirm to apply them." : "The confirmation window ended. Cancel this change to start again." : hasProposal ? "Checking your saved changes. Confirmation is unavailable." : "");
-      const key2 = JSON.stringify(review ? [review.proposalId, review.whitelist, review.blacklist, review.whitelistSubdomains, review.currentConfiguration, review.candidateConfiguration] : null);
-      if (key2 === reviewKey) return;
-      reviewKey = key2;
-      const changes = [];
-      if (review) for (const [label, diff] of [["Allowed sites", review.whitelist], ["Blocked sites", review.blacklist]]) {
-        if (diff.added.length > 0) changes.push(`${label} \xB7 add: ${diff.added.join(", ")}`);
-        if (diff.removed.length > 0) changes.push(`${label} \xB7 remove: ${diff.removed.join(", ")}`);
+    function update(item, disabled, now) {
+      const r = records.get(item.id) ?? createRow(item.id);
+      records.set(item.id, r);
+      r.item = item;
+      setProperty(r.name, "textContent", item.name);
+      const key2 = JSON.stringify([item.terms, item.details]);
+      if (key2 !== r.key) {
+        r.key = key2;
+        const limit = item.kind === "SETTINGS" ? item.terms.length : 3;
+        const extra = [...item.terms.slice(limit), ...item.details];
+        const lines = (values, tag) => values.map((value) => {
+          const line = node(tag);
+          line.textContent = value;
+          return line;
+        });
+        r.terms.replaceChildren(...lines(item.terms.slice(0, limit), "p"));
+        setProperty(r.more, "hidden", !extra.length);
+        setProperty(r.summary, "textContent", `Show ${extra.length} more ${extra.length === 1 ? "detail" : "details"}`);
+        r.list.replaceChildren(...lines(extra, "li"));
       }
-      if (review?.whitelistSubdomains) {
-        if (review.whitelistSubdomains.added.length) changes.push(`Also allow all current/future subdomains at any depth \xB7 add bases: ${review.whitelistSubdomains.added.join(", ")}. Managed and manual blocking still apply to these additional descendants.`);
-        if (review.whitelistSubdomains.removed.length) changes.push(`All-subdomain access \xB7 remove bases: ${review.whitelistSubdomains.removed.join(", ")}`);
+      const soon = item.deadline - now <= 36e5;
+      setProperty(r.label, "textContent", item.phase === "ready" ? soon ? "Confirm within" : "Confirm by" : item.phase === "waiting" ? soon ? "Ready in" : "Ready" : soon ? "Expires in" : "Expires");
+      setProperty(r.time, "textContent", deadlineLabel(item.deadline, now));
+      setProperty(r.time, "title", new Date(item.deadline).toLocaleString());
+      setProperty(r.confirm, "hidden", item.phase !== "ready");
+      setProperty(r.edit, "hidden", item.kind !== "SITE" && item.kind !== "SETTINGS");
+      for (const button of [r.confirm, r.edit, r.cancel]) {
+        setProperty(button, "disabled", disabled || !!button.hidden);
+        setAttribute(button, "aria-label", `${button.textContent} \xB7 ${item.name}`);
       }
-      element2("vault-changes").replaceChildren(...changes.map((value) => {
-        const li = document.createElement("li");
-        setProperty(li, "textContent", value);
-        return li;
-      }));
-      setProperty(element2("vault-changes"), "hidden", changes.length === 0);
-      const rows = review?.currentConfiguration && review.candidateConfiguration ? timingFields.flatMap((field) => {
-        const current3 = field.value(review.currentConfiguration);
-        const proposed = field.value(review.candidateConfiguration);
-        if (current3 === proposed) return [];
-        const row = document.createElement("tr");
-        for (const cell of [field.label, timingLabel(field, review.currentConfiguration), timingLabel(field, review.candidateConfiguration)]) {
-          const td = document.createElement("td");
-          setProperty(td, "textContent", cell);
-          row.append(td);
-        }
-        return [row];
-      }) : [];
-      element2("vault-settings-rows").replaceChildren(...rows);
-      setProperty(element2("vault-settings-comparison"), "hidden", rows.length === 0);
+      return r.row;
     }
-    function renderReceipt(receipt) {
-      const panel = element2("vault-destination-review");
-      setProperty(panel, "hidden", !receipt);
-      if (receipt) setProperty(element2("vault-changes"), "hidden", true);
-      const key2 = receipt ? JSON.stringify(receipt) : "";
-      if (panel.dataset.review === key2) return;
-      setProperty(panel.dataset, "review", key2);
-      element2("vault-destination-items").replaceChildren(...(receipt?.draft.changes ?? []).map((change) => {
-        const row = document.createElement("li");
-        renderDestinationChange(row, change, receipt.draft.baseline.policy, receipt.candidatePolicy);
-        return row;
-      }));
-    }
-    function render2(policyReview2, policyReviewError2, ready, busy2, now, vaultSection2, visible) {
-      const controller = current2();
-      const proposal = controller?.snapshot?.vaultState.pendingProposal;
-      text2("vault-section-title", visible ? "Proposal review" : "Vault");
-      setProperty(root, "hidden", !visible);
-      setProperty(element2("vault-empty"), "hidden", proposal != null);
-      if (proposal) vaultCompletion = "";
-      text2("vault-empty", hasCommittedCollection(controller) ? vaultCompletion || "No changes are waiting. Submit a site change or new waiting times to review them here." : "Your saved changes are unavailable. Open Troubleshooting in Settings before continuing.");
-      setProperty(element2("vault-panel"), "hidden", proposal == null);
-      const vaultReturn = element2("return-to-sites"), vaultActions = element2(proposal ? "vault-protection-actions" : "vault-empty-actions");
-      text2("return-to-sites", vaultSection2 === "settings" ? "Back to Settings" : "Back to Sites");
-      if (vaultReturn.parentElement !== vaultActions) {
-        if (proposal) vaultActions.insertBefore(vaultReturn, element2("cancel-policy"));
-        else vaultActions.append(vaultReturn);
+    function render2(view2, now, busy2, attempted, visible) {
+      const controller = view2?.controller, snapshot = controller?.snapshot;
+      const available2 = !!snapshot && hasCommittedCollection(controller);
+      const loading = !attempted || view2?.startup?.status === "LOADING" || controller?.status === "LOADING";
+      const conflicts = view2?.vaultConflicts ?? [];
+      if (!visible) {
+        focus = null;
+        pressing = null;
+        setProperty(notice, "textContent", "");
+        return available2 ? readyCount(snapshot, now, conflicts) : 0;
       }
-      setProperty(element2("vault-empty-actions"), "hidden", proposal != null);
-      const review = matchingReview(controller, policyReview2);
-      const vaultStatus = ready && review?.phase === "READY" && now < review.confirmBy ? "Ready to confirm" : review?.phase === "WAITING" ? "Waiting in Vault" : "View Vault change";
-      renderReview(review, proposal != null);
-      text2("vault-review", review ? `Proposal ${review.proposalId} \xB7 policy revision ${review.basePolicyRevision}
-Allowed sites additions: ${review.whitelist.added.join(", ") || "(none)"}
-Allowed sites removals: ${review.whitelist.removed.join(", ") || "(none)"}
-Blocked sites additions: ${review.blacklist.added.join(", ") || "(none)"}
-Blocked sites removals: ${review.blacklist.removed.join(", ") || "(none)"}${review.whitelistSubdomains ? `
-All-subdomain bases added: ${review.whitelistSubdomains.added.join(", ") || "(none)"}
-All-subdomain bases removed: ${review.whitelistSubdomains.removed.join(", ") || "(none)"}` : ""}
-Classification changes:
-${review.classifications.map((change) => `${change.hostname}: ${change.before} \u2192 ${change.after}`).join("\n") || "(none)"}${review.candidateConfiguration ? `
-Current settings: ${settingsCopy(review.currentConfiguration)}
-Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : policyReviewError2 ? `Core review unavailable: ${policyReviewError2}. Cancel or recover before proceeding.` : "Loading the frozen Core review\u2026");
-      text2("vault-deadline", review?.phase === "WAITING" ? vaultWait(review.readyAt, now) : review?.phase === "READY" ? `Confirm within ${countdown(review.confirmBy, now)}` : review?.phase === "EXPIRED" ? "This proposal expired. Cancel it before starting a new proposal." : "");
-      const deadlineFormat = { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" };
-      text2("vault-ready-at", review?.phase === "WAITING" ? `Ready ${new Date(review.readyAt).toLocaleString([], deadlineFormat)}` : review?.phase === "READY" ? `Confirm by ${new Date(review.confirmBy).toLocaleString([], deadlineFormat)}` : review?.phase === "EXPIRED" ? "Confirmation expired" : proposal ? "Review unavailable" : "");
-      setProperty(element2("vault-ready-at"), "title", review ? `Ready at ${new Date(review.readyAt).toLocaleString()}. Confirm by ${new Date(review.confirmBy).toLocaleString()}.` : "");
-      setProperty(element2("confirm-policy"), "hidden", false);
-      text2("confirm-policy", review?.phase === "WAITING" ? "Waiting\u2026" : "Confirm changes");
-      setProperty(element2("confirm-policy"), "disabled", busy2 || !ready || review?.phase !== "READY" || now >= review.confirmBy);
-      setProperty(element2("cancel-policy"), "disabled", busy2 || !ready);
-      text2("vault-impact", !review ? "Checking your saved changes before confirmation." : review.invalidatesAccess ? "Applying these rules ends current temporary access requests, grants and Journeys." : "Existing waits and access keep their original timing. The new settings apply to future activity.");
-      return vaultStatus;
+      const items = available2 ? decisions(snapshot, now, conflicts, options.label) : [];
+      const ready = items.filter((item) => item.phase === "ready");
+      const active = document.activeElement;
+      if (active && root.contains(active)) focus = active;
+      else if (active && active !== document.body) focus = null;
+      setProperty(el("vault-unavailable"), "hidden", available2);
+      if (!available2) setProperty(el("vault-unavailable"), "textContent", loading ? "Checking pending changes\u2026" : "Atlas could not verify your saved changes.");
+      setProperty(el("vault-recovery"), "hidden", available2 || loading);
+      setProperty(el("vault-empty"), "hidden", !available2 || items.length > 0);
+      const affected = !!(view2?.pendingAccess?.length || view2?.temporaryAccess?.length || view2?.contexts.some((c) => c.journey && c.journey.phase !== "ENDED" && c.journey.expiresAt > now));
+      const impact = items.some((item) => item.policy && item.phase !== "conflict") && affected;
+      setProperty(el("vault-impact"), "hidden", !impact);
+      if (impact) setProperty(el("vault-impact"), "textContent", "Confirming site changes ends current temporary visits, requests and Journeys.");
+      const previousCount = records.size;
+      const keep = new Set(items.map((item) => item.id));
+      const transitions = items.filter((item) => records.get(item.id)?.item?.phase !== item.phase);
+      for (const id of records.keys()) if (!keep.has(id)) records.delete(id);
+      for (const group of groups2) {
+        const rows = items.filter((item) => item.phase === group).map((item) => update(item, busy2, now));
+        reconcileChildren(el(`${group}-list`), rows);
+        setProperty(el(`vault-${group}`), "hidden", rows.length === 0);
+      }
+      readySites = ready.filter((item) => item.kind === "SITE").map((item) => item.id);
+      setProperty(el("vault-bulk"), "hidden", readySites.length < 2);
+      setProperty(bulk, "disabled", busy2 || readySites.length < 2);
+      if (!pressing) setProperty(bulk, "textContent", `Confirm all (${readySites.length})`);
+      if (transitions.length || previousCount !== items.length) setProperty(
+        el("vault-phase"),
+        "textContent",
+        available2 ? `${ready.length} ready to confirm. ${items.filter((i) => i.phase === "waiting").length} waiting.` : ""
+      );
+      if (focus && !busy2) {
+        const target = focus.isConnected && !focus.closest("[hidden]") && !focus.matches(":disabled") ? focus : el("vault-heading");
+        if (document.activeElement !== target) target.focus({ preventScroll: target === focus });
+        focus = null;
+      }
+      return ready.length;
     }
-    return { render: render2, renderReceipt };
+    return { render: render2 };
   }
 
   // src/ui/app/verified-view.ts
@@ -9706,10 +11040,10 @@ Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : pol
 
   // src/ui/app/viewport-scroll.ts
   function viewportScrollSurface(page2, sitesView) {
-    const ids = page2 === "home" ? [] : page2 === "sites" ? sitesView === "review" ? ["destination-draft-panel", "destination-draft-items"] : sitesView === "detail" ? ["sites-editor"] : ["sites-categories", "sites-list"] : page2 === "settings" ? ["settings-workspace"] : page2 === "vault" ? ["vault-contents", "sites-vault-host", "settings-workspace"] : ["pending-access-list"];
+    const ids = page2 === "home" ? [] : page2 === "sites" ? sitesView === "review" ? ["destination-draft-panel", "destination-draft-items"] : sitesView === "detail" ? ["sites-editor"] : ["sites-categories", "sites-list"] : page2 === "settings" ? ["settings-workspace"] : page2 === "vault" ? [] : ["pending-access-list"];
     for (const id of [...ids, "main-content"]) {
-      const node = document.getElementById(id);
-      if (node && !node.closest("[hidden]") && node.clientHeight > 0 && ["auto", "scroll"].includes(getComputedStyle(node).overflowY)) return node;
+      const node2 = document.getElementById(id);
+      if (node2 && !node2.closest("[hidden]") && node2.clientHeight > 0 && ["auto", "scroll"].includes(getComputedStyle(node2).overflowY)) return node2;
     }
     return document.scrollingElement ?? document.documentElement;
   }
@@ -9717,8 +11051,8 @@ Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : pol
   // src/ui/main.ts
   var element = within(document.body);
   var text = (id, value) => {
-    const node = element(id);
-    if (node.textContent !== value) setProperty(node, "textContent", value);
+    const node2 = element(id);
+    if (node2.textContent !== value) setProperty(node2, "textContent", value);
   };
   var params = new URL(location.href).searchParams;
   var navigation = navigationMemory({ getItem: (key2) => sessionStorage.getItem(key2), setItem: (key2, value) => sessionStorage.setItem(key2, value) });
@@ -9740,11 +11074,7 @@ Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : pol
   }
   var epoch = 0;
   var preparingScopes = /* @__PURE__ */ new Set();
-  var policyReview = null;
-  var policyReviewError = "";
   var page = atlasPage(location.hash.slice(1)) ?? (params.get("view") === "access" ? "access" : "home");
-  var vaultSection = history.state?.atlasVaultSection === "settings" ? "settings" : "sites";
-  var section = page === "vault" ? vaultSection : page;
   var setup = initializeSetup(element("setup"), send);
   var topNavigation = initializeTopNavigation(element("atlas-sidebar"), (target) => navigate2(target));
   var siteMarks = initializeSiteMarks(element("main-content"));
@@ -9753,11 +11083,9 @@ Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : pol
     current: () => view,
     selected: () => selected,
     visible: () => page === "settings",
-    inVault: () => page === "vault",
     send,
     feedback,
     openVault: (preserve) => navigate2("vault", preserve),
-    leaveVault: () => navigate2("settings", true),
     openBookmarkEditor: (trigger) => home.openBookmarkEditor(trigger),
     initial: history.state?.atlasSettings,
     remember: () => {
@@ -9765,7 +11093,26 @@ Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : pol
       requestRender();
     }
   });
-  var vault = initializeVault(element("vault-section"), () => view?.controller, send, render, () => navigate2(vaultSection, true));
+  var vault = initializeVault(element("vault-section"), {
+    send,
+    recover: openRecovery,
+    settled: () => {
+      void poll();
+    },
+    label: (id) => {
+      const change = sites.frozenReceipt(id)?.draft.changes[0];
+      return (change?.after ?? change?.before)?.metadata.label;
+    },
+    edit: (id, kind) => {
+      if (kind === "SETTINGS") {
+        navigate2("settings");
+        settings.editPending(id);
+      } else {
+        navigate2("sites");
+        sites.editPending(id);
+      }
+    }
+  });
   var homeOrganization = initializeHomeOrganization(element("sites-section"), element("home-layout-warning"), requestRender);
   var bookmarkSync = initializeBookmarkSync(
     element("bookmark-sync-dialog"),
@@ -9780,7 +11127,7 @@ Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : pol
     syncSiteFeedback();
   }
   function syncSiteFeedback() {
-    sites.syncFeedback(element("feedback"), section === "sites");
+    sites.syncFeedback(element("feedback"), page === "sites");
   }
   async function send(command) {
     if (busy) return;
@@ -9790,12 +11137,9 @@ Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : pol
     try {
       const response = await browser.runtime.sendMessage(command);
       if (response?.view) view = response.view;
-      policyReview = matchingReview(view?.controller, policyReview);
-      policyReviewError = "";
       const kind = command.kind;
       const result = actionFeedback(kind, response);
-      const vaultStatusVisible = section === "settings" && response?.result?.type === "COMMITTED" && (kind === "PROPOSE_SETTINGS" || page === "vault" && ["PROPOSE_CURATED_DEFAULTS", "CONFIRM_POLICY", "CANCEL_POLICY"].includes(kind));
-      renderFeedback(element("feedback"), vaultStatusVisible ? { ...result, message: "" } : result);
+      renderFeedback(element("feedback"), result);
       settings.diagnostics.lastAction(result.detail);
       return response;
     } catch {
@@ -9836,6 +11180,7 @@ Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : pol
     requestRender();
   }
   var sites = initializeSites(element("sites-section"), {
+    vaultConflicts: () => view?.vaultConflicts ?? [],
     initialView: history.state?.atlasSitesView,
     initialDirectory: history.state?.atlasSitesDirectory,
     directoryChanged: () => {
@@ -9887,6 +11232,10 @@ Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : pol
     busy: () => busy,
     attempted: () => queryAttempted,
     metadata: () => sites.metadata(),
+    addSite: (query) => {
+      navigate2("sites");
+      sites.add(query);
+    },
     chooseCategory: (key2) => {
       sites.chooseCategory(key2);
       navigate2("sites");
@@ -9906,10 +11255,9 @@ Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : pol
   function render() {
     if (disposed) return;
     renderQueued = false;
-    const focused = document.activeElement;
-    const title = page === "vault" ? "Vault" : section === "settings" ? "Settings" : section === "sites" ? "Sites" : section === "access" ? "Greylist & Journeys" : "Home";
+    const title = page === "vault" ? "Vault" : page === "settings" ? "Settings" : page === "sites" ? "Sites" : page === "access" ? "Temporary access" : "Home";
     setProperty(document, "title", `${title} \xB7 Atlas`);
-    setProperty(document.body.dataset, "section", section);
+    setProperty(document.body.dataset, "section", page);
     setProperty(document.body.dataset, "page", page);
     setProperty(document.body.dataset, "mode", "control");
     const controller = view?.controller;
@@ -9918,28 +11266,23 @@ Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : pol
     const startupMessage = startupCopy(view?.startup);
     text("startup-warning", startupMessage);
     setProperty(element("startup-warning"), "hidden", startupMessage === "");
+    setProperty(element("recover-startup"), "hidden", page !== "home" || !startupMessage && status !== "UNAVAILABLE" && status !== "RECONCILING");
     setup.render(status === "UNINITIALIZED", busy);
-    setProperty(element("workspace"), "hidden", status === "UNINITIALIZED" || section !== "home");
-    setProperty(element("settings"), "hidden", section !== "settings");
-    const vaultHost = element(vaultSection === "sites" ? "sites-vault-host" : "settings-workspace");
-    if (element("vault-section").parentElement !== vaultHost) vaultHost.append(element("vault-section"));
-    settings.navigation.render(section === "settings", page === "vault" ? "vault-section" : void 0);
-    setProperty(element("sites-workspace"), "hidden", page === "vault");
-    setProperty(element("sites-section"), "hidden", section !== "sites");
-    setProperty(element("access-section"), "hidden", section !== "access");
+    setProperty(element("workspace"), "hidden", status === "UNINITIALIZED" || page !== "home");
+    setProperty(element("settings"), "hidden", page !== "settings");
+    settings.navigation.render(page === "settings");
+    setProperty(element("vault-section"), "hidden", page !== "vault");
+    setProperty(element("sites-section"), "hidden", page !== "sites");
+    setProperty(element("access-section"), "hidden", page !== "access");
     setProperty(element("destinations"), "hidden", false);
-    const proposal = controller?.snapshot?.vaultState.pendingProposal;
-    topNavigation.render(section, proposal != null, hasSettingsChange(controller));
     const now = Date.now();
-    const vaultStatus = vault.render(policyReview, policyReviewError, ready, busy, now, vaultSection, page === "vault");
-    sites.setVaultStatus(vaultStatus);
-    settings.render(view, ready, busy, vaultStatus);
+    topNavigation.render(page, vault.render(view, now, busy, queryAttempted, page === "vault"));
+    settings.render(view, ready, busy, queryAttempted);
     bookmarkSync.render();
     home.render();
     sites.render(ready && !busy);
-    vault.renderReceipt(sites.frozenReceipt());
     syncSiteFeedback();
-    homeGreylist.render(view, now, busy, selected);
+    homeGreylist.render(view, now, busy, selected, queryAttempted);
     if (!restoredPage && ready && sites.session()?.loaded && homeOrganization.session()?.saved) {
       restoredPage = true;
       const position = navigation.value().pages[page], initialPage = page;
@@ -9950,7 +11293,6 @@ Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : pol
         else document.getElementById(position.focus)?.focus({ preventScroll: true });
       });
     }
-    if (focused instanceof HTMLButtonElement && focused.closest("#vault-section") && (focused.disabled || focused.closest("[hidden]")) && page === "vault") element("vault-heading").focus();
   }
   function rememberPage() {
     const focus = document.activeElement;
@@ -9962,7 +11304,7 @@ Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : pol
     });
   }
   function historyData() {
-    return { atlasSitesDirectory: sites.directory(), atlasSettings: settings.navigation.value(), atlasSitesView: sites.view(), atlasSitesSelection: sites.navigation().selection, atlasVaultSection: vaultSection };
+    return { atlasSitesDirectory: sites.directory(), atlasSettings: settings.navigation.value(), atlasSitesView: sites.view(), atlasSitesSelection: sites.navigation().selection };
   }
   function navigate2(name, preserveFeedback = false, fromHistory = false) {
     const accessLink2 = name === "access";
@@ -9971,36 +11313,29 @@ Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : pol
     home.leave();
     sites.leave();
     if (!preserveFeedback) feedback("");
-    if (name === "vault" && !fromHistory && page !== "vault") vaultSection = section === "settings" ? "settings" : "sites";
     if (!fromHistory && page !== name) history.pushState(historyData(), "", `#${name}`);
     if (fromHistory) {
       sites.restoreDirectory(history.state?.atlasSitesDirectory);
       settings.navigation.restore(history.state?.atlasSettings);
       sites.restoreView(history.state?.atlasSitesView, history.state?.atlasSitesSelection);
     }
-    if (fromHistory) vaultSection = history.state?.atlasVaultSection === "settings" ? "settings" : "sites";
     page = name;
-    section = name === "vault" ? vaultSection : name;
     render();
-    const target = name === "vault" ? element("vault-section") : accessLink2 ? element("temporary-title") : element("main-content");
+    const target = name === "vault" ? element("vault-heading") : accessLink2 ? element("access-title") : element("main-content");
     if (name === "sites") sites.focusSelection();
-    else (name === "vault" ? element("vault-heading") : target.id === "main-content" ? target : target.querySelector("summary, h2") ?? target).focus({ preventScroll: true });
+    else target.focus({ preventScroll: true });
     const initialFocus = document.activeElement;
     const saved = navigation.value().pages[name];
     requestAnimationFrame(() => {
-      if (page !== name) return;
+      if (page !== name || document.activeElement !== initialFocus) return;
       if (saved) viewportScrollSurface(page, sites.view()).scrollTop = saved.scroll;
-      else if (name === "vault") target.scrollIntoView({ block: "start" });
-      else window.scrollTo(0, 0);
+      else viewportScrollSurface(name, sites.view()).scrollTop = 0;
       if (name === "settings" && document.activeElement === initialFocus && !fromHistory) {
-        element("settings-workspace").querySelector(".settings-card:not([hidden]) > summary")?.focus();
+        element("settings-workspace").querySelector(".settings-panel:not([hidden]) > h2")?.focus();
       }
       if (saved?.focus && document.activeElement === initialFocus && fromHistory) {
         const remembered = document.getElementById(saved.focus);
         if (remembered && !remembered.closest("[hidden]")) remembered.focus({ preventScroll: true });
-      }
-      if (name === "vault" && document.activeElement === element("vault-heading")) {
-        element("vault-heading").scrollIntoView({ block: "nearest" });
       }
     });
   }
@@ -10034,7 +11369,7 @@ Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : pol
     navigate2("settings");
     settings.recovery();
   }
-  element("sites-recovery").addEventListener("click", openRecovery);
+  for (const id of ["sites-recovery", "access-recovery", "recover-startup"]) element(id).addEventListener("click", openRecovery);
   document.addEventListener("keydown", (event) => {
     if (document.querySelector("dialog[open]")) return;
     if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || event.target instanceof HTMLElement && (event.target.closest("input, textarea, select") || event.target.isContentEditable)) return;
@@ -10050,18 +11385,6 @@ Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : pol
       if (ticket === epoch && response?.view) {
         queryAttempted = true;
         view = response.view;
-        const proposalId = view?.controller?.snapshot?.vaultState.pendingProposal?.id;
-        if (proposalId !== void 0 && !busy && needsPolicyReview(view?.controller, policyReview, Date.now())) {
-          const reviewed = await browser.runtime.sendMessage({ kind: "REVIEW_POLICY", proposalId });
-          if (ticket === epoch && reviewed?.view) {
-            view = reviewed.view;
-            policyReview = reviewed.result?.type === "REVIEW" ? reviewed.result.review : null;
-            policyReviewError = reviewed.result?.reason ?? "";
-          }
-        } else if (proposalId === void 0) {
-          policyReview = null;
-          policyReviewError = "";
-        }
         if (ticket === epoch) render();
         if (ticket === epoch) void homeOrganization.refresh();
         if (ticket === epoch) void home.refresh();
@@ -10071,7 +11394,6 @@ Candidate settings: ${settingsCopy(review.candidateConfiguration)}` : ""}` : pol
       if (ticket === epoch) {
         queryAttempted = true;
         view = null;
-        policyReview = null;
         render();
       }
     } finally {

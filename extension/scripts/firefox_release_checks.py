@@ -70,7 +70,7 @@ def run_release_upgrade(client, ui_handle, ui_url, port, wait_for, restart_brows
     assert client.message({'kind': 'CONFIRM_POLICY', 'proposalId': proposal['id']})['result']['type'] == 'COMMITTED'
     client.script('document.getElementById("show-sites").click();')
     fields({'sites-search': 'root.localhost'})
-    directory_menu = baseline_version in ('0.3.5', '0.4.0', '0.4.1', '0.4.3', '0.4.4')
+    directory_menu = baseline_version in ('0.3.5', '0.4.0', '0.4.1', '0.4.3', '0.4.4', '0.4.5')
     has_directory_order = directory_menu or baseline_version in ('0.3.1', '0.3.2', '0.3.3', '0.3.4')
     wait_for(lambda: client.script('const r=document.querySelector("#sites-list .site-row");if(r){(arguments[0]?r.nextElementSibling:r).click();return !document.getElementById("edit-site").disabled;}return false;', directory_menu), 'selected custom host')
     client.script('document.getElementById("edit-site").click();')
@@ -176,11 +176,35 @@ def run_release_upgrade(client, ui_handle, ui_url, port, wait_for, restart_brows
     test_orbital = directory_menu and tuple(map(int, candidate_version.split('.'))) >= (0, 3, 6)
     theme_choice = 'oppenheimer' if test_orbital else 'parchment'
     saved_orbital = None
+    before_theme = client.script('return localStorage.getItem("atlas-theme-v1");')
+    before_orbital = client.script('return localStorage.getItem("atlas-oppenheimer-v1");')
     # A full restart removes the temporary overlay and restores the actual signed
     # baseline. Never uninstall: its stable extension origin keeps the real data.
+    migration = tuple(map(int, candidate_version.split('.'))) >= (0, 4, 6)
     for label, overlay in [('upgrade', True), ('candidate-restart', True), ('rollback', False)]:
-        client, ui_handle = restart_browser(overlay=overlay)
+        if migration and label == 'upgrade':
+            client, ui_handle = restart_browser(backup=True)
+        elif migration and not overlay:
+            client, ui_handle = restart_browser(overlay=False)
+            refused = wait_for(lambda: (v := view()) and (
+                (v.get('controller') or {}).get('status') == 'UNAVAILABLE' or
+                v['startup']['status'] == 'FAILED') and v,
+                'signed baseline refuses the newer storage format', 20)
+            assert client.script('return browser.runtime.getManifest().version;') == baseline_version
+            if refused['startup']['status'] == 'FAILED':
+                assert refused['startup']['stage'] == 'INITIALIZATION' and not refused['controller'], refused['startup']
+            assert not client.script('return document.querySelector("#setup")?.checkVisibility()')
+            observations.append({'step': 'incompatible-downgrade', 'version': baseline_version,
+                                 'unavailable': True, 'startup': refused['startup']['status']})
+            client, ui_handle = restart_browser(overlay=False, restore=True)
+        else:
+            client, ui_handle = restart_browser(overlay=overlay)
         after = state()
+        if migration and overlay:
+            assert after['vaultState']['schema'] == 2 and after['vaultState']['changes'] == []
+            assert after['vaultState']['lastApplied'] == before['vaultState']['lastApplied']
+        if migration and not overlay:
+            assert 'schema' not in after['vaultState']
         expected_version = candidate_version if overlay else baseline_version
         assert client.script('return browser.runtime.getManifest().version;') == expected_version
         for key in ['policy', 'policyRevision', 'configuration', 'configurationRevision']:
@@ -194,7 +218,10 @@ def run_release_upgrade(client, ui_handle, ui_url, port, wait_for, restart_brows
         assert bookmark_sync() == before_sync, label
         assert category_icons() == expected_icons, label
         if has_directory_order: assert directory_order() == before_order, label
-        if themed_candidate:
+        if migration and not overlay:
+            assert client.script('return localStorage.getItem("atlas-theme-v1");') == before_theme
+            assert client.script('return localStorage.getItem("atlas-oppenheimer-v1");') == before_orbital
+        elif themed_candidate:
             if label == 'upgrade':
                 client.script('document.getElementById("show-settings").click();document.querySelector("[data-settings-panel=appearance-settings]").click();const e=document.getElementById("atlas-theme");e.value=arguments[0];e.dispatchEvent(new Event("change",{bubbles:true}));', theme_choice)
                 wait_for(lambda: client.script('return document.documentElement.dataset.theme;') == theme_choice, 'acknowledged candidate appearance')
@@ -208,7 +235,7 @@ def run_release_upgrade(client, ui_handle, ui_url, port, wait_for, restart_brows
             if test_orbital:
                 assert client.script('return JSON.parse(localStorage.getItem("atlas-oppenheimer-v1"));') == saved_orbital, label
                 if not overlay:
-                    rollback_theme = 'oppenheimer' if baseline_version in ('0.4.0', '0.4.1', '0.4.3', '0.4.4') else 'celestial'
+                    rollback_theme = 'oppenheimer' if baseline_version in ('0.4.0', '0.4.1', '0.4.3', '0.4.4', '0.4.5') else 'celestial'
                     assert client.script('return document.documentElement.dataset.theme;') == rollback_theme, label
             if overlay:
                 assert client.script('return document.documentElement.dataset.theme;') == theme_choice, label
@@ -225,5 +252,5 @@ def run_release_upgrade(client, ui_handle, ui_url, port, wait_for, restart_brows
             assert layout() == before_layout and bookmarks() == before_bookmarks
         client.script('document.getElementById("show-sites").click();')
         wait_for(lambda: client.script('const resume=document.querySelector("#resume-destination-editor");if(resume?.checkVisibility() && !resume.disabled && !document.querySelector("#sites-editor").open) resume.click(); return document.getElementById("site-name").value==="Unfinished fields retained";'), 'restored unfinished editor')
-        observations.append({'step': label, 'version': expected_version, 'policySettingsPinsCategoriesDraftsPreserved': True, 'namedPagesPreserved': True, 'pendingProposalRequestGrantDeadlinesPreserved': True, 'categoryIconsPreserved': category_icons() == expected_icons, 'bookmarkConnectionPreserved': bookmark_sync() == before_sync, 'themePreferencePreserved': themed_candidate and client.script('return localStorage.getItem("atlas-theme-v1");') == expected_theme})
-    return {'suite': 'release-upgrade-rollback', 'baseline': 'signed '+baseline_version, 'steps': observations, 'fullFirefoxRestarts': 3, 'normalProfileAccessed': False, 'signedArtifactsModified': False, 'mechanism': 'signed baseline plus temporary candidate overlay; restart without overlay restores the original signed baseline, without uninstalling'}
+        observations.append({'step': label, 'version': expected_version, 'policySettingsPinsCategoriesDraftsPreserved': True, 'namedPagesPreserved': True, 'pendingProposalRequestGrantDeadlinesPreserved': True, 'categoryIconsPreserved': category_icons() == expected_icons, 'bookmarkConnectionPreserved': bookmark_sync() == before_sync, 'themePreferencePreserved': themed_candidate and client.script('return localStorage.getItem("atlas-theme-v1");') == (before_theme if migration and not overlay else expected_theme)})
+    return {'suite': 'release-upgrade-rollback', 'baseline': 'signed '+baseline_version, 'steps': observations, 'fullFirefoxRestarts': 4 if migration else 3, 'normalProfileAccessed': False, 'signedArtifactsModified': False, 'mechanism': 'signed baseline, temporary overlay, restart, incompatible downgrade refused, closed-profile backup restored' if migration else 'signed baseline plus temporary candidate overlay; restart without overlay restores the original signed baseline, without uninstalling'}

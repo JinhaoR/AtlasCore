@@ -18,12 +18,12 @@ adds six sample pins, camera, light and search comparisons, and controls for the
 
 | Try | What to check |
 | --- | --- |
-| Navigation in Controls | Try each destination, then change **Pending change** between Sites, Settings and None. The hollow diamond follows the route. The solid dot follows pending work. Check that the labels stay put. This example only changes the header. |
+| Navigation in Controls | Try each of the five destinations. Change the ready count. The current label changes color, and the number beside Vault appears only when there is something to confirm. Check that the labels stay put. This example only changes the header. |
 | Controls | Compare ordinary Cancel, primary Save pages, quiet Edit and destructive Clear log. Compare the normal and compact sizes. Hold the pointer down to compare surfaced feedback and blended ink changes. Tab and press Space to see the selector. Switch the notice between failure, uncertainty and loading. |
-| Access | Compare the four countdowns. Advance one second or jump to the next deadline, then explicitly allow, cancel or end access. Toggle **Show busy actions**. Choose **Fail the next save**, try an action and **Recover saved state**. Recovery ends the interrupted Journey and leaves the failed action unapplied. |
+| Access | Compare waiting, ready and active visits. Advance one second or jump to the next deadline, then explicitly allow, cancel or end access. Toggle **Show busy actions**. Choose **Fail the next save**, try an action and **Recover saved state**. Recovery leaves the failed action unapplied. |
 | Sites and dialogs | Press Shift+F10 on a site, move with arrows and press Escape. Try an empty website in Add site. Enable **Simulate a failed draft save**, type a website and check the warning inside the dialog. Close it, clear the checkbox, retry and resume the edit. Try discarding after a save failure. The failed edit stays available. |
-| Waiting times | Enter zero, then a valid duration. Change theme and width with the field edited. Submit the proposed change to see the comparison. |
-| Vault | Preview a timing change or send a site batch. Advance to ready, then confirm or advance to expiry. |
+| Access & protection | Enter zero, then an exact duration. Switch theme and width. Open Journeys and check that one edit is active at a time. Save changes, follow View Vault and inspect the protected values before confirmation. |
+| Vault | Add two sites separately in Sites. Follow View Vault, preview a timing change and advance the clock. Confirm all (2) applies the sites together. Confirm the settings separately or advance to expiry. |
 
 [build.mjs](build.mjs) copies built styles and assets in the shell's load order
 and adjusts the CSS maps for the gallery's location. [frame.js](frame.js)

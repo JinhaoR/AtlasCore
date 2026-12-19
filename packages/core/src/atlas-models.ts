@@ -53,9 +53,14 @@ export type AtlasOperation =
     readonly target: SiteTarget; readonly context: AtlasNavigationContext }
   | { readonly kind: "START_ACCESS"; readonly target: SiteTarget; readonly scopeHostnames?: readonly string[] }
   | { readonly kind: "CONFIRM_ACCESS" | "CANCEL_ACCESS" | "END_ACCESS"; readonly requestId: number }
+  | { readonly kind: 'PROPOSE_SITE'; readonly candidatePolicy: Policy; readonly basePolicyRevision: number;
+      readonly replaceId?: number; readonly scopeHostnames?: readonly string[]; readonly submissionId?: string }
+  | { readonly kind: 'PROPOSE_RESTORE'; readonly candidatePolicy: Policy; readonly basePolicyRevision: number }
+  | { readonly kind: 'CONFIRM_SITES'; readonly proposalIds: readonly number[] }
   | { readonly kind: "PROPOSE_POLICY"; readonly candidatePolicy: Policy }
   | { readonly kind: "REMOVE_WHITELIST"; readonly candidatePolicy: Policy; readonly basePolicyRevision: number }
-  | { readonly kind: "PROPOSE_SETTINGS"; readonly candidateConfiguration: AtlasConfiguration }
+  | { readonly kind: "PROPOSE_SETTINGS"; readonly candidateConfiguration: AtlasConfiguration;
+      readonly baseConfigurationRevision?: number; readonly replaceId?: number }
   | { readonly kind: "REVIEW_POLICY" | "CONFIRM_POLICY" | "CANCEL_POLICY"; readonly proposalId: number }
   | { readonly kind: "START_JOURNEY"; readonly root: SiteTarget; readonly contextId: string }
   | { readonly kind: "CANCEL_JOURNEY" | "CLOSE_JOURNEY_CONTEXT";

@@ -1,5 +1,16 @@
 # Firefox authority storage reliability
 
+## Independent Vault upgrade
+
+The [Vault migration](independent-vault.md#upgrade-paths-and-limits) changes the
+nested authority record. Current loads stay read-only. For a recognized 0.4.5
+record without the nested marker, the repository validates the old shape,
+checks the same stored version in a write transaction and publishes the
+validated upgrade with a fresh storage version. A partial upgrade or damaged
+initialized record stays unavailable. Preserve the last commit identity for
+unknown-outcome reconciliation. [Editor recovery](destination-polish.md#presentation-persistence-and-upgrade)
+uses separate storage and never submits a change on reload.
+
 ## Clock catch-up recovery (development, 2026-11-15)
 
 The user requests a fix for the separate CLOCK_ROLLBACK interruption below.

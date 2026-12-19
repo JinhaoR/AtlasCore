@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compileManagedBlacklist, evaluate } from '@atlas/core';
+import { compileManagedBlacklist, evaluate, vaultCandidatePolicy } from '@atlas/core';
 import { canUseSubdomainScope, subdomainScopeDescription } from '../dist/lib/ui/destinations/subdomain-scope.js';
 import { destinationIndex, policyDestinationIndex, searchDestinationTargets } from '../dist/lib/ui/destinations/destinations.js';
 import { destinationId, pinnedDestinations } from '../dist/lib/ui/presentation/home-model.js';
@@ -136,7 +136,9 @@ test('proposing curated defaults preserves scopes without turning covered hosts 
   const before = structuredClone(f.controller.getView().snapshot.policy);
   const response = await f.firefox.send({ kind: 'PROPOSE_CURATED_DEFAULTS' });
   assert.equal(response.result.type, 'COMMITTED');
-  const proposal = f.controller.getView().snapshot.vaultState.pendingProposal;
+  const change = f.controller.getView().snapshot.vaultState.changes[0];
+  assert.equal(change.kind, 'RESTORE');
+  const proposal = {candidatePolicy:vaultCandidatePolicy(change,before)};
   assert.ok(proposal.candidatePolicy.whitelistSubdomains.includes('su.se'));
   assert.ok(proposal.candidatePolicy.whitelistSubdomains.includes('kth.se'));
   assert.equal(evaluate('www.google.com', proposal.candidatePolicy).outcome, 'GREYLIST');

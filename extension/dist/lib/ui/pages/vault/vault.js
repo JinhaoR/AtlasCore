@@ -1,131 +1,191 @@
-import { renderDestinationChange } from '../../components/destination-change/destination-change.js';
-import { within, setProperty } from '../../dom.js';
+import { reconcileChildren, setAttribute, setProperty, within } from '../../dom.js';
 import { hasCommittedCollection } from '../../app/data-view.js';
-import { countdown } from '../../app/presentation.js';
-import { settingsCopy, timingFields, timingLabel } from '../settings/settings-model.js';
-import { hasSettingsChange, matchingReview, vaultWait } from './vault-presentation.js';
-export function initializeVault(root, current, send, changed, back) {
-    const element = within(root);
-    const text = (id, value) => setProperty(element(id), 'textContent', value);
-    let vaultCompletion = '', reviewKey = '';
-    element('return-to-sites').addEventListener('click', back);
-    for (const [id, kind] of Object.entries({ 'confirm-policy': 'CONFIRM_POLICY', 'cancel-policy': 'CANCEL_POLICY' })) {
-        element(id).addEventListener('click', () => {
-            const proposalId = current()?.snapshot?.vaultState.pendingProposal?.id;
-            const settingsChange = hasSettingsChange(current());
-            if (proposalId !== undefined)
-                void send({ kind, proposalId }).then(response => {
-                    if (response?.result?.type !== 'COMMITTED')
-                        return;
-                    vaultCompletion = kind === 'CANCEL_POLICY' ? 'Change cancelled. Your saved rules are unchanged.'
-                        : settingsChange ? 'Settings updated.' : 'Access rules updated.';
-                    changed();
-                });
+import { deadlineLabel, decisions, readyCount } from './vault-presentation.js';
+const groups = ['ready', 'waiting', 'conflict'];
+function node(tag, className = '') {
+    const element = document.createElement(tag);
+    if (className)
+        element.className = className;
+    return element;
+}
+export function initializeVault(root, options) {
+    const el = within(root), bulk = el('confirm-sites');
+    const records = new Map();
+    const notice = el('vault-notice');
+    let readySites = [];
+    let pressing = null;
+    let focus = null;
+    let submitting = false;
+    let interrupted = false;
+    el('vault-recovery').addEventListener('click', options.recover);
+    async function submit(command, message) {
+        if (submitting)
+            return;
+        submitting = true;
+        setProperty(notice, 'textContent', '');
+        try {
+            const result = await options.send(command);
+            if (result?.result?.type === 'COMMITTED')
+                setProperty(notice, 'textContent', message);
+        }
+        finally {
+            submitting = false;
+            // Reread on every outcome. No replay, including after a lost response.
+            options.settled();
+        }
+    }
+    // The target belongs to the displayed button when the gesture starts.
+    // Never pick up a newly ready item between pointerdown/Space and click.
+    const capture = () => { interrupted = false; pressing = readySites; };
+    const release = () => {
+        pressing = null;
+        setProperty(bulk, 'textContent', `Confirm all (${readySites.length})`);
+    };
+    bulk.addEventListener('pointerdown', capture);
+    bulk.addEventListener('pointercancel', release);
+    // A refresh may disable the button and dispatch blur before the click.
+    // Disarm that gesture instead of letting the click select a different set.
+    bulk.addEventListener('blur', () => {
+        if (pressing)
+            interrupted = true;
+        release();
+    });
+    bulk.addEventListener('keydown', event => {
+        if ((event.key === ' ' || event.key === 'Enter') && !event.repeat)
+            capture();
+    });
+    bulk.addEventListener('click', () => {
+        if (interrupted) {
+            interrupted = false;
+            return;
+        }
+        const proposalIds = pressing ?? readySites;
+        release();
+        if (!bulk.disabled && proposalIds.length >= 2)
+            void submit({ kind: 'CONFIRM_SITES', proposalIds }, `${proposalIds.length} site changes confirmed.`);
+    });
+    function createRow(id) {
+        const row = node('li', 'vault-row');
+        row.dataset.proposalId = String(id);
+        const copy = node('div', 'vault-description'), name = node('strong');
+        const terms = node('div', 'vault-rule'), more = node('details'), summary = node('summary'), list = node('ul');
+        more.append(summary, list);
+        copy.append(name, terms, more);
+        const when = node('div', 'vault-when'), label = node('span'), time = node('time');
+        when.append(label, time);
+        const actions = node('div', 'vault-actions');
+        function action(key, title, style, handler) {
+            const button = node('button', style + ' size-small');
+            button.type = 'button';
+            button.dataset.action = key;
+            button.id = `vault-${id}-${key}`;
+            button.textContent = title;
+            button.addEventListener('click', () => {
+                if (button.isConnected && !button.hidden && !button.disabled && records.has(id))
+                    handler();
+            });
+            actions.append(button);
+            return button;
+        }
+        const confirm = action('confirm', 'Confirm', 'primary', () => {
+            void submit({ kind: 'CONFIRM_POLICY', proposalId: id }, 'Change confirmed.');
         });
+        const edit = action('edit', 'Edit', 'text-button', () => options.edit(id, records.get(id).item.kind));
+        const cancel = action('cancel', 'Cancel', 'text-button destructive', () => {
+            void submit({ kind: 'CANCEL_POLICY', proposalId: id }, 'Change cancelled. Your saved rules are unchanged.');
+        });
+        row.append(copy, when, actions);
+        return { row, name, terms, more, summary, list, label, time, confirm, edit, cancel,
+            key: '', item: null };
     }
-    function renderReview(review, hasProposal) {
-        const tone = review?.phase === 'WAITING' ? 'wait' : review?.phase === 'READY' ? 'ready' : review?.phase === 'EXPIRED' ? 'expired' : 'unavailable';
-        if (element('vault-phase').dataset.tone !== tone)
-            setProperty(element('vault-phase').dataset, 'tone', tone);
-        text('vault-phase', review?.phase === 'WAITING' ? 'Waiting' : review?.phase === 'READY' ? 'Ready to confirm' : review?.phase === 'EXPIRED' ? 'Expired' : '');
-        text('vault-summary', review ? review.phase === 'WAITING' ? 'You can leave and come back. Nothing changes until you confirm.'
-            : review.phase === 'READY' ? 'Review your changes, then confirm to apply them.' : 'The confirmation window ended. Cancel this change to start again.'
-            : hasProposal ? 'Checking your saved changes. Confirmation is unavailable.' : '');
-        const key = JSON.stringify(review ? [review.proposalId, review.whitelist, review.blacklist, review.whitelistSubdomains, review.currentConfiguration, review.candidateConfiguration] : null);
-        if (key === reviewKey)
-            return;
-        reviewKey = key;
-        const changes = [];
-        if (review)
-            for (const [label, diff] of [['Allowed sites', review.whitelist], ['Blocked sites', review.blacklist]]) {
-                if (diff.added.length > 0)
-                    changes.push(`${label} · add: ${diff.added.join(', ')}`);
-                if (diff.removed.length > 0)
-                    changes.push(`${label} · remove: ${diff.removed.join(', ')}`);
-            }
-        if (review?.whitelistSubdomains) {
-            if (review.whitelistSubdomains.added.length)
-                changes.push(`Also allow all current/future subdomains at any depth · add bases: ${review.whitelistSubdomains.added.join(', ')}. Managed and manual blocking still apply to these additional descendants.`);
-            if (review.whitelistSubdomains.removed.length)
-                changes.push(`All-subdomain access · remove bases: ${review.whitelistSubdomains.removed.join(', ')}`);
+    function update(item, disabled, now) {
+        const r = records.get(item.id) ?? createRow(item.id);
+        records.set(item.id, r);
+        r.item = item;
+        setProperty(r.name, 'textContent', item.name);
+        const key = JSON.stringify([item.terms, item.details]);
+        if (key !== r.key) {
+            r.key = key;
+            const limit = item.kind === 'SETTINGS' ? item.terms.length : 3;
+            const extra = [...item.terms.slice(limit), ...item.details];
+            const lines = (values, tag) => values.map(value => {
+                const line = node(tag);
+                line.textContent = value;
+                return line;
+            });
+            r.terms.replaceChildren(...lines(item.terms.slice(0, limit), 'p'));
+            setProperty(r.more, 'hidden', !extra.length);
+            setProperty(r.summary, 'textContent', `Show ${extra.length} more ${extra.length === 1 ? 'detail' : 'details'}`);
+            r.list.replaceChildren(...lines(extra, 'li'));
         }
-        element('vault-changes').replaceChildren(...changes.map((value) => { const li = document.createElement('li'); setProperty(li, 'textContent', value); return li; }));
-        setProperty(element('vault-changes'), 'hidden', changes.length === 0);
-        const rows = review?.currentConfiguration && review.candidateConfiguration ? timingFields.flatMap((field) => {
-            const current = field.value(review.currentConfiguration);
-            const proposed = field.value(review.candidateConfiguration);
-            if (current === proposed)
-                return [];
-            const row = document.createElement('tr');
-            for (const cell of [field.label, timingLabel(field, review.currentConfiguration), timingLabel(field, review.candidateConfiguration)]) {
-                const td = document.createElement('td');
-                setProperty(td, 'textContent', cell);
-                row.append(td);
-            }
-            return [row];
-        }) : [];
-        element('vault-settings-rows').replaceChildren(...rows);
-        setProperty(element('vault-settings-comparison'), 'hidden', rows.length === 0);
-    }
-    function renderReceipt(receipt) {
-        const panel = element('vault-destination-review');
-        setProperty(panel, 'hidden', !receipt);
-        if (receipt)
-            setProperty(element('vault-changes'), 'hidden', true);
-        const key = receipt ? JSON.stringify(receipt) : '';
-        if (panel.dataset.review === key)
-            return;
-        setProperty(panel.dataset, 'review', key);
-        element('vault-destination-items').replaceChildren(...(receipt?.draft.changes ?? []).map(change => {
-            const row = document.createElement('li');
-            renderDestinationChange(row, change, receipt.draft.baseline.policy, receipt.candidatePolicy);
-            return row;
-        }));
-    }
-    function render(policyReview, policyReviewError, ready, busy, now, vaultSection, visible) {
-        const controller = current();
-        const proposal = controller?.snapshot?.vaultState.pendingProposal;
-        text('vault-section-title', visible ? 'Proposal review' : 'Vault');
-        setProperty(root, 'hidden', !visible);
-        setProperty(element('vault-empty'), 'hidden', proposal != null);
-        if (proposal)
-            vaultCompletion = '';
-        text('vault-empty', hasCommittedCollection(controller) ? vaultCompletion || 'No changes are waiting. Submit a site change or new waiting times to review them here.'
-            : 'Your saved changes are unavailable. Open Troubleshooting in Settings before continuing.');
-        setProperty(element('vault-panel'), 'hidden', proposal == null);
-        const vaultReturn = element('return-to-sites'), vaultActions = element(proposal ? 'vault-protection-actions' : 'vault-empty-actions');
-        text('return-to-sites', vaultSection === 'settings' ? 'Back to Settings' : 'Back to Sites');
-        if (vaultReturn.parentElement !== vaultActions) {
-            // Keep visual order and keyboard order identical as the action moves.
-            if (proposal)
-                vaultActions.insertBefore(vaultReturn, element('cancel-policy'));
-            else
-                vaultActions.append(vaultReturn);
+        const soon = item.deadline - now <= 3_600_000;
+        setProperty(r.label, 'textContent', item.phase === 'ready' ? soon ? 'Confirm within' : 'Confirm by'
+            : item.phase === 'waiting' ? soon ? 'Ready in' : 'Ready' : soon ? 'Expires in' : 'Expires');
+        setProperty(r.time, 'textContent', deadlineLabel(item.deadline, now));
+        setProperty(r.time, 'title', new Date(item.deadline).toLocaleString());
+        setProperty(r.confirm, 'hidden', item.phase !== 'ready');
+        setProperty(r.edit, 'hidden', item.kind !== 'SITE' && item.kind !== 'SETTINGS');
+        for (const button of [r.confirm, r.edit, r.cancel]) {
+            setProperty(button, 'disabled', disabled || !!button.hidden);
+            setAttribute(button, 'aria-label', `${button.textContent} · ${item.name}`);
         }
-        setProperty(element('vault-empty-actions'), 'hidden', proposal != null);
-        const review = matchingReview(controller, policyReview);
-        const vaultStatus = ready && review?.phase === 'READY' && now < review.confirmBy ? 'Ready to confirm'
-            : review?.phase === 'WAITING' ? 'Waiting in Vault' : 'View Vault change';
-        renderReview(review, proposal != null);
-        text('vault-review', review
-            ? `Proposal ${review.proposalId} · policy revision ${review.basePolicyRevision}\nAllowed sites additions: ${review.whitelist.added.join(', ') || '(none)'}\nAllowed sites removals: ${review.whitelist.removed.join(', ') || '(none)'}\nBlocked sites additions: ${review.blacklist.added.join(', ') || '(none)'}\nBlocked sites removals: ${review.blacklist.removed.join(', ') || '(none)'}${review.whitelistSubdomains ? `\nAll-subdomain bases added: ${review.whitelistSubdomains.added.join(', ') || '(none)'}\nAll-subdomain bases removed: ${review.whitelistSubdomains.removed.join(', ') || '(none)'}` : ''}\nClassification changes:\n${review.classifications.map((change) => `${change.hostname}: ${change.before} → ${change.after}`).join('\n') || '(none)'}${review.candidateConfiguration ? `\nCurrent settings: ${settingsCopy(review.currentConfiguration)}\nCandidate settings: ${settingsCopy(review.candidateConfiguration)}` : ''}`
-            : policyReviewError ? `Core review unavailable: ${policyReviewError}. Cancel or recover before proceeding.` : 'Loading the frozen Core review…');
-        text('vault-deadline', review?.phase === 'WAITING' ? vaultWait(review.readyAt, now)
-            : review?.phase === 'READY' ? `Confirm within ${countdown(review.confirmBy, now)}`
-                : review?.phase === 'EXPIRED' ? 'This proposal expired. Cancel it before starting a new proposal.' : '');
-        const deadlineFormat = { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
-        text('vault-ready-at', review?.phase === 'WAITING' ? `Ready ${new Date(review.readyAt).toLocaleString([], deadlineFormat)}`
-            : review?.phase === 'READY' ? `Confirm by ${new Date(review.confirmBy).toLocaleString([], deadlineFormat)}` : review?.phase === 'EXPIRED' ? 'Confirmation expired' : proposal ? 'Review unavailable' : '');
-        setProperty(element('vault-ready-at'), 'title', review
-            ? `Ready at ${new Date(review.readyAt).toLocaleString()}. Confirm by ${new Date(review.confirmBy).toLocaleString()}.` : '');
-        setProperty(element('confirm-policy'), 'hidden', false);
-        text('confirm-policy', review?.phase === 'WAITING' ? 'Waiting…' : 'Confirm changes');
-        setProperty(element('confirm-policy'), 'disabled', busy || !ready || review?.phase !== 'READY' || now >= review.confirmBy);
-        setProperty(element('cancel-policy'), 'disabled', busy || !ready);
-        text('vault-impact', !review ? 'Checking your saved changes before confirmation.'
-            : review.invalidatesAccess ? 'Applying these rules ends current temporary access requests, grants and Journeys.'
-                : 'Existing waits and access keep their original timing. The new settings apply to future activity.');
-        return vaultStatus;
+        return r.row;
     }
-    return { render, renderReceipt };
+    function render(view, now, busy, attempted, visible) {
+        const controller = view?.controller, snapshot = controller?.snapshot;
+        const available = !!snapshot && hasCommittedCollection(controller);
+        const loading = !attempted || view?.startup?.status === 'LOADING' || controller?.status === 'LOADING';
+        const conflicts = view?.vaultConflicts ?? [];
+        if (!visible) {
+            focus = null;
+            pressing = null;
+            setProperty(notice, 'textContent', '');
+            return available ? readyCount(snapshot, now, conflicts) : 0;
+        }
+        const items = available ? decisions(snapshot, now, conflicts, options.label) : [];
+        const ready = items.filter(item => item.phase === 'ready');
+        const active = document.activeElement;
+        if (active && root.contains(active))
+            focus = active;
+        else if (active && active !== document.body)
+            focus = null;
+        setProperty(el('vault-unavailable'), 'hidden', available);
+        if (!available)
+            setProperty(el('vault-unavailable'), 'textContent', loading
+                ? 'Checking pending changes…' : 'Atlas could not verify your saved changes.');
+        setProperty(el('vault-recovery'), 'hidden', available || loading);
+        setProperty(el('vault-empty'), 'hidden', !available || items.length > 0);
+        const affected = !!(view?.pendingAccess?.length || view?.temporaryAccess?.length ||
+            view?.contexts.some(c => c.journey && c.journey.phase !== 'ENDED' && c.journey.expiresAt > now));
+        const impact = items.some(item => item.policy && item.phase !== 'conflict') && affected;
+        setProperty(el('vault-impact'), 'hidden', !impact);
+        if (impact)
+            setProperty(el('vault-impact'), 'textContent', 'Confirming site changes ends current temporary visits, requests and Journeys.');
+        const previousCount = records.size;
+        const keep = new Set(items.map(item => item.id));
+        const transitions = items.filter(item => records.get(item.id)?.item?.phase !== item.phase);
+        for (const id of records.keys())
+            if (!keep.has(id))
+                records.delete(id);
+        for (const group of groups) {
+            const rows = items.filter(item => item.phase === group).map(item => update(item, busy, now));
+            reconcileChildren(el(`${group}-list`), rows);
+            setProperty(el(`vault-${group}`), 'hidden', rows.length === 0);
+        }
+        readySites = ready.filter(item => item.kind === 'SITE').map(item => item.id);
+        setProperty(el('vault-bulk'), 'hidden', readySites.length < 2);
+        setProperty(bulk, 'disabled', busy || readySites.length < 2);
+        if (!pressing)
+            setProperty(bulk, 'textContent', `Confirm all (${readySites.length})`);
+        if (transitions.length || previousCount !== items.length)
+            setProperty(el('vault-phase'), 'textContent', available ? `${ready.length} ready to confirm. ${items.filter(i => i.phase === 'waiting').length} waiting.` : '');
+        if (focus && !busy) {
+            const target = focus.isConnected && !focus.closest('[hidden]') && !focus.matches(':disabled') ? focus : el('vault-heading');
+            if (document.activeElement !== target)
+                target.focus({ preventScroll: target === focus });
+            focus = null;
+        }
+        return ready.length;
+    }
+    return { render };
 }

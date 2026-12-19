@@ -45,7 +45,7 @@ const operationNames = {
     START_JOURNEY: true, CANCEL_JOURNEY: true, CLOSE_JOURNEY_CONTEXT: true,
     PROPOSE_POLICY: true, PROPOSE_SETTINGS: true, REVIEW_POLICY: true,
     CONFIRM_POLICY: true, CANCEL_POLICY: true, OBSERVE_TIME: true, CHECK_DOWNLOAD: true,
-    REMOVE_WHITELIST: true,
+    REMOVE_WHITELIST: true, PROPOSE_SITE: true, PROPOSE_RESTORE: true, CONFIRM_SITES: true,
 };
 function faultOperation(value) {
     try {
@@ -73,11 +73,24 @@ function faultClass(value) {
         return 'OTHER';
     }
 }
+/** IDs are versions. A concurrent writer may retire a pending row but cannot
+ * bring it back, change its contents in place, or turn it into a legacy batch. */
+function replacedProposal(next, prior) {
+    const before = prior.vaultState, after = next.vaultState;
+    const legacy = after.pendingProposal;
+    if (legacy && legacy.id < before.nextProposalId && !same(legacy, before.pendingProposal))
+        return true;
+    if (!after.changes.length)
+        return false;
+    const known = new Map(before.changes.map(c => [c.id, c]));
+    return after.changes.some(c => c.id < before.nextProposalId && !same(c, known.get(c.id)));
+}
 function rolledBack(next, prior) {
     return next.configurationRevision < prior.configurationRevision
         || next.policyRevision < prior.policyRevision
         || next.accessState.nextRequestId < prior.accessState.nextRequestId
         || next.vaultState.nextProposalId < prior.vaultState.nextProposalId
+        || replacedProposal(next, prior)
         || next.journeyState.nextJourneyId < prior.journeyState.nextJourneyId
         || ["accessState", "vaultState", "journeyState"].some((key) => next[key].lastObservedAt < prior[key].lastObservedAt || next[key].policyRevision < prior[key].policyRevision);
 }

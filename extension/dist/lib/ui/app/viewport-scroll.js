@@ -3,7 +3,7 @@
 export function viewportScrollSurface(page, sitesView) {
     const ids = page === 'home' ? []
         : page === 'sites' ? sitesView === 'review' ? ['destination-draft-panel', 'destination-draft-items'] : sitesView === 'detail' ? ['sites-editor'] : ['sites-categories', 'sites-list']
-            : page === 'settings' ? ['settings-workspace'] : page === 'vault' ? ['vault-contents', 'sites-vault-host', 'settings-workspace'] : ['pending-access-list'];
+            : page === 'settings' ? ['settings-workspace'] : page === 'vault' ? [] : ['pending-access-list'];
     for (const id of [...ids, 'main-content']) {
         const node = document.getElementById(id);
         if (node && !node.closest('[hidden]') && node.clientHeight > 0 && ['auto', 'scroll'].includes(getComputedStyle(node).overflowY))

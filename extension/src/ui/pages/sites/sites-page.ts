@@ -3,9 +3,9 @@ import { within, setProperty } from '../../dom.js';
 import { categorySuggestions } from '../../destinations/categories.js';
 import { hasCommittedCollection } from '../../app/data-view.js';
 import { samePolicy } from '../../destinations/destination-draft.js';
-import { destinationPreferencesKey } from '../../destinations/destination-metadata.js';
+import { destinationPreferencesKey, pendingLegacy } from '../../destinations/destination-metadata.js';
 import type { DestinationEntry } from '../../destinations/destinations.js';
-import { renderFeedback, type FeedbackTone } from '../../components/feedback.js';
+import { renderFeedback, renderInlineFeedback, type FeedbackTone } from '../../components/feedback.js';
 import { destinationId } from '../../presentation/home-model.js';
 import { createPendingChanges } from './pending-changes.js';
 import { createSiteActions } from './site-actions.js';
@@ -35,19 +35,24 @@ export function initializeSites(root: HTMLElement, options: SitesOptions) {
   }
   function notice(message: string, tone: FeedbackTone = 'status'): void {
     if (disposed) return;
-    renderFeedback(element('site-save-feedback'), { message, tone }); options.feedback(message, tone);
+    renderFeedback(element('site-save-feedback'), { message, tone });
+    if (tone !== 'success') workflow.submissions.clearAcknowledgement();
+    const local = element('sites-feedback');
+    renderInlineFeedback(local, tone === 'status' || tone === 'success' ? message : '');
+    setProperty(local, 'hidden', !local.textContent);
+    options.feedback(message, tone);
   }
   function entries(): readonly DestinationEntry[] { return directory.entries(); }
   const workflow = createSiteWorkflow(options, {
     notice, restoreEditor: () => editor.restore(), savingForm: () => editor.saving(), reviewOpen: () => view.reviewOpen,
     loaded() { if (view.detailVisible && !workflow.session?.value.draft?.editor) view.infoOnly = true; },
     displayApplied() {
-      if (!root.hidden) { view.reviewOpen = false; options.changed(); queueMicrotask(focusSelection); }
+      if (!root.hidden && !view.detailVisible) { view.reviewOpen = false; options.changed(); queueMicrotask(focusSelection); }
     },
   });
   const editor = createSiteEditor(dialog, options, workflow, { view, showView, notice, closeDetails, getViewSnapshot: display,
     entries, search: (): string => directory.search(), disposed: () => disposed,
-    focusReconcile: () => element('reconcile-destination-draft').focus(),
+    category: () => directory.category(),
   });
   const siteDialog = createSiteDialog(dialog, closeDetails, editor.keepEdit);
   const details = createSiteDetails(element('site-detail'));
@@ -55,7 +60,7 @@ export function initializeSites(root: HTMLElement, options: SitesOptions) {
     begin: editor.begin, stageRemoval: editor.stageRemoval, available: () => !disposed && options.canEdit() && !!workflow.snapshot(),
   });
   const directory = createSiteDirectory(root, options, workflow, view, actions, { openSite, display, render });
-  const pending = createPendingChanges(element('directory-status'), openReview, editor.reveal, options.vault);
+  const pending = createPendingChanges(element('directory-status'), openReview, editor.reveal, options, workflow);
   const review = createSiteReview(element('destination-draft-panel'), element('draft-problem'), options, workflow, editor, view, {
     showView, notice, focusPending: pending.focusReview, focusBrowse: () => element('add-site').focus(),
   });
@@ -110,22 +115,26 @@ export function initializeSites(root: HTMLElement, options: SitesOptions) {
     if (!root.hidden) {
       const all = directory.render(ready, controller), selected = all.find(entry => destinationId(entry) === view.selection);
       const editing = (!!draft?.editor || editor.saving()) && !view.infoOnly;
-      const locked = !ready || workflow.submitting || !workflow.session?.loaded || !!workflow.session?.conflict || !!workflow.activeReceipt();
+      const locked = !ready || workflow.submitting || !workflow.session?.loaded || !!workflow.session?.conflict || !!workflow.editorLocked() || !!workflow.submissions.prepared();
       setProperty(element<HTMLButtonElement>('add-site'), 'disabled', locked);
       details.render(selected, display()?.policy, editing);
       editor.render(editing, !!selected, locked, unfinished);
       actions.render(selected, ready, locked);
       editor.setCategories(categorySuggestions([...all.map(e => e.category), ...workflow.preferences.destinations.map(e => e.category)],
         draft?.changes.flatMap(c => c.after ? [c.after.metadata.category] : []) ?? []));
-      pending.vaultPending(controller?.snapshot?.vaultState.pendingProposal != null);
+      if (controller?.status === 'READY' && controller.snapshot && workflow.submissions.acknowledgementEnded(controller.snapshot)) notice('');
+      const vault = controller?.snapshot?.vaultState;
+      pending.vaultPending(!!pendingLegacy(controller?.snapshot) || !!vault?.changes.some(c => c.kind === 'SITE' && c.confirmBy > vault.lastObservedAt));
     }
     review.render(hasCommittedCollection(controller) ? controller!.snapshot : null, unfinished);
     pending.render(draft?.changes.length ?? 0, unfinished, view.reviewOpen, view.detailVisible);
     setProperty(root.dataset, 'view', view.reviewOpen ? 'review' : view.detailVisible ? 'detail' : 'browse');
     syncDialog();
   }
-  function frozenReceipt() {
-    const proposal = options.controller()?.snapshot?.vaultState.pendingProposal, receipt = workflow.session?.value.receipt;
+  function frozenReceipt(id?: number) {
+    const proposal = pendingLegacy(options.controller()?.snapshot), workspace = workflow.session?.value;
+    const receipt = workspace?.parkedLegacy ?? workspace?.receipt;
+    if (id !== undefined && id !== proposal?.id) return workflow.submissions.receipt(id);
     return receipt?.kind === 'POLICY' && proposal && (receipt.proposalId ?? receipt.expectedProposalId) === proposal.id
       && samePolicy(receipt.candidatePolicy, proposal.candidatePolicy) ? receipt : null;
   }
@@ -139,7 +148,8 @@ export function initializeSites(root: HTMLElement, options: SitesOptions) {
     render, refresh: workflow.refresh, initialized: workflow.initialized, idle: workflow.idle,
     metadata: () => workflow.preferences.destinations, session: () => workflow.session, frozenReceipt,
     directory: directory.directory, chooseCategory: directory.chooseCategory,
-    setVaultStatus: pending.setVaultStatus,
+    editPending: (id: number) => editor.begin(undefined, undefined, id),
+    add: (query?: string) => editor.begin(undefined, query),
     syncFeedback(global: HTMLElement, visible: boolean) {
       const local = element('site-save-feedback');
       setProperty(local, 'hidden', !local.textContent || !visible || !dialog.open && !global.hidden && local.textContent === global.textContent);

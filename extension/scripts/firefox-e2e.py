@@ -122,13 +122,13 @@ def main():
     parser.add_argument("--ui-stability-indicator-only", action="store_true", help="Measure the passive Journey indicator for 60 seconds in isolation")
     parser.add_argument("--storage-reliability-only", action="store_true", help="Exercise real IndexedDB abort recovery and conservative storage failures in a disposable profile")
     parser.add_argument("--clock-recovery-only", action="store_true", help="Exercise clock rollback and catch-up with the real timer in a disposable profile")
-    parser.add_argument("--site-workflow-only", action="store_true", help="Exercise Add Site, compact review and Vault in an isolated profile")
+    parser.add_argument("--site-workflow-only", action="store_true", help="Exercise direct site additions and independent Vault confirmation in an isolated profile")
     parser.add_argument("--ui-audit-only", action="store_true", help="Capture all current themes, control states and 320 CSS px reflow on the fresh catalog")
     packages = parser.add_mutually_exclusive_group()
     packages.add_argument("--conventions-only", type=Path, metavar="PACKAGE", help="Exercise site edits and retry on a signed XPI, temporary candidate ZIP or development folder")
     packages.add_argument("--appearance-conventions-only", type=Path, metavar="PACKAGE", help="Check navigation, frame clearance and pin scrolling")
     packages.add_argument("--menu-conventions-only", type=Path, metavar="PACKAGE", help="Exercise menus on a signed XPI, temporary candidate ZIP or development folder")
-    parser.add_argument("--settings-only", action="store_true", help="Exercise Settings, capture both themes and verify saved values after restarting Firefox")
+    parser.add_argument("--settings-only", action="store_true", help="Exercise Settings across all three themes and verify saved values after restarting Firefox")
     parser.add_argument("--site-workflow-baseline", action="store_true", help="Record the prior Add Site and Vault navigation")
     parser.add_argument("--clock-recovery-baseline", action="store_true", help="With --clock-recovery-only, reproduce the old permanent clock latch")
     parser.add_argument("--storage-baseline", action="store_true", help="Record the preserved release's sticky storage failure without expecting automatic recovery")
@@ -141,7 +141,7 @@ def main():
     parser.add_argument("--startup-layout-only", action="store_true", help="Measure control-page startup/icons and viewport scroll regions in isolation")
     parser.add_argument("--startup-layout-baseline", action="store_true", help="Record old startup/layout without asserting repaired geometry")
     parser.add_argument("--release-upgrade-only", action="store_true", help="Signed baseline upgrade and rollback in this isolated profile")
-    parser.add_argument("--release-baseline-version", choices=['0.1.19', '0.2.0', '0.2.1', '0.2.2', '0.2.3', '0.2.4', '0.2.5', '0.2.6', '0.2.7', '0.2.8', '0.3.1', '0.3.2', '0.3.3', '0.3.4', '0.3.5', '0.4.0', '0.4.1', '0.4.3', '0.4.4'], default='0.2.8', help="Signed upgrade/rollback baseline (older versions require externally retained artifacts)")
+    parser.add_argument("--release-baseline-version", choices=['0.1.19', '0.2.0', '0.2.1', '0.2.2', '0.2.3', '0.2.4', '0.2.5', '0.2.6', '0.2.7', '0.2.8', '0.3.1', '0.3.2', '0.3.3', '0.3.4', '0.3.5', '0.4.0', '0.4.1', '0.4.3', '0.4.4', '0.4.5'], default='0.2.8', help="Signed upgrade/rollback baseline (older versions require externally retained artifacts)")
     parser.add_argument("--visual-redesign-only", action="store_true", help="0.2.0 presentation screenshots, stable pins and responsive native checks")
     parser.add_argument("--management-ux-only", action="store_true", help="0.2.0 directory, draft review, Vault and Settings presentation workflows")
     parser.add_argument("--visual-redesign-baseline", action="store_true", help="Run matched checks against the preserved prior UI")
@@ -640,12 +640,19 @@ def main():
             print(f'Artifacts: {run}', flush=True)
             return
         if needs_restart:
-            def restart_batch_browser(overlay=True):
+            def restart_batch_browser(overlay=True, *, backup=False, restore=False):
                 nonlocal process, client, ui_handle
                 client.call('Marionette:Quit', flags=['eForceQuit'])
                 client.socket.close()
                 process.wait(timeout=20)
-                process = subprocess.Popen([arguments.firefox, '-headless', '-no-remote', '-profile', str(profile),
+                # Take a closed-profile copy before the one-way Vault migration.
+                # Rollback boots the copy, leaving the migrated profile untouched.
+                rollback = run / 'rollback-profile'
+                if backup:
+                    shutil.copytree(profile, rollback)
+                if restore:
+                    assert not overlay and rollback.is_dir()
+                process = subprocess.Popen([arguments.firefox, '-headless', '-no-remote', '-profile', str(rollback if restore else profile),
                     '-marionette', '--remote-allow-system-access', 'about:blank'], stdout=log, stderr=log, env=environment,
                     creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
                 client = wait_for(connect, 'restarted Firefox automation', 30)
@@ -865,7 +872,7 @@ def main():
             const done = arguments[arguments.length - 1];
             const count = {major: 0, controls: 0, countdown: 0};
             const observers = [];
-            for (const id of ['access-announcement', 'access-title', 'temporary-title', 'pending-access-list']) {
+            for (const id of ['access-announcement', 'access-title', document.getElementById('temporary-count') ? 'temporary-count' : 'temporary-title', 'pending-access-list']) {
                 const observer = new MutationObserver(records => { count.major += records.length; });
                 observer.observe(document.getElementById(id), {childList: true, characterData: true, subtree: id !== 'pending-access-list'});
                 observers.push(observer);
@@ -900,7 +907,7 @@ def main():
         wait_for(lambda: displayed("identity.localhost"), "explicit open reaches the granted homepage")
         assert client.message({"kind": "CONFIRM_ACCESS", "requestId": request_id})["result"]["type"] == "REJECTED"
         assert ("identity.localhost", "/after") not in hits[counts:]
-        client.script("document.getElementById('show-settings').click(); document.querySelector('[data-settings-panel=diagnostics]').click();")
+        client.script("document.getElementById('show-settings').click(); document.querySelector('[data-settings-panel=advanced-settings]')?.click(); document.querySelector('[data-settings-panel=diagnostics], #diagnostics > summary').click();")
         wait_for(lambda: client.script("return document.querySelectorAll('#diagnostic-rows tr').length > 0;"), "visible diagnostics")
         entries = client.message({"kind": "GET_DIAGNOSTICS", "tabId": tab_id})["entries"]
         assert any(item["event"] == "REDIRECT" and item["hostname"] == "identity.localhost" for item in entries)
@@ -978,7 +985,7 @@ def main():
         print("PASS real background reload: pending/grant deadlines preserved; old Journey binding ended", flush=True)
         client.call("WebDriver:SwitchToWindow", handle=ui_handle)
         assert directory_categories() == restored_categories, "restored curated and custom categories"
-        client.script("document.getElementById('show-settings').click(); document.querySelector('[data-settings-panel=managed-section]').click();")
+        client.script("document.getElementById('show-settings').click(); document.querySelector('[data-settings-panel=advanced-settings]')?.click(); document.querySelector('[data-settings-panel=managed-section], #managed-section > summary').click();")
         wait_for(lambda: client.script("const status=document.getElementById('managed-status'); return status.checkVisibility() && status.textContent.startsWith('Active');"),
                  "restored managed status in UI")
         shot = client.call("WebDriver:TakeScreenshot", id=None, highlights=[], full=True)

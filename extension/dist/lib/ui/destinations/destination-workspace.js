@@ -1,4 +1,5 @@
 import { isWhitelistRemoval } from '@atlas/core';
+import { changeHosts, siteTerms } from './pending-sites.js';
 import { assessDraft, samePolicy } from './destination-draft.js';
 import { emptyDestinationWorkspace } from './draft-storage.js';
 /** A single extension-local document, with in-memory failed edits separate from acknowledged storage. */
@@ -37,6 +38,12 @@ export class DestinationWorkspaceSession {
         }
     }
     set(value, explicitRetry = false) {
+        // Finish the one direct operation and return its independent predecessor
+        // to the normal recovery path in the same workspace transaction.
+        if (value.parkedLegacy && value.receipt && ['DONE', 'KEPT', 'RESOLVED'].includes(value.receipt.phase)) {
+            const { parkedLegacy, ...rest } = value;
+            value = { ...rest, receipt: parkedLegacy };
+        }
         const next = structuredClone(value);
         // A stage, close, receipt or explicit retry seals any earlier editor slot.
         // Later typing cannot replace a write on the other side of this barrier.
@@ -144,9 +151,13 @@ export function receiptOutcome(receipt, snapshot) {
     const assessment = assessDraft(receipt.draft, receipt.draft.baseline);
     if (!assessment.candidatePolicy || !samePolicy(assessment.candidatePolicy, receipt.candidatePolicy))
         return 'INVALID';
-    if (receipt.kind === 'DISPLAY')
-        return snapshot.policyRevision === receipt.draft.baseline.policyRevision
-            && samePolicy(snapshot.policy, receipt.candidatePolicy) ? 'COMMITTED' : 'INVALID';
+    if (receipt.kind === 'DISPLAY') {
+        // A different pending site or batch can be confirmed during recovery.
+        // Never replay policy. Retry display only for unchanged exact terms.
+        const hosts = receipt.draft.changes.flatMap(changeHosts);
+        return snapshot.policyRevision >= receipt.draft.baseline.policyRevision
+            && samePolicy(siteTerms(snapshot.policy, hosts), siteTerms(receipt.candidatePolicy, hosts)) ? 'COMMITTED' : 'INVALID';
+    }
     if (receipt.kind === 'REMOVAL') {
         if (!isWhitelistRemoval(receipt.draft.baseline.policy, receipt.candidatePolicy))
             return 'INVALID';
@@ -160,7 +171,7 @@ export function receiptOutcome(receipt, snapshot) {
     const proposal = snapshot.vaultState.pendingProposal;
     if (proposal?.id === id && proposal.basePolicyRevision === receipt.draft.baseline.policyRevision
         && proposal.baseConfigurationRevision === receipt.baseConfigurationRevision && samePolicy(proposal.candidatePolicy, receipt.candidatePolicy))
-        return 'WAITING';
+        return proposal.confirmBy > snapshot.vaultState.lastObservedAt ? 'WAITING' : 'RESOLVED';
     if (snapshot.vaultState.lastApplied?.proposalId === id && snapshot.policyRevision === receipt.draft.baseline.policyRevision + 1
         && samePolicy(snapshot.policy, receipt.candidatePolicy))
         return 'COMMITTED';

@@ -1,21 +1,8 @@
-.access-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
-  gap: var(--space-5);
-  align-items: start;
-  margin-block-start: var(--space-5);
-}
-
-.access-box {
-  min-width: 0;
-  padding: clamp(var(--space-4), 2vw, var(--space-5));
-  border: var(--border-width) solid var(--border-soft);
-  border-radius: var(--radius-panel);
-  background: var(--surface-quiet);
-}
-
-.access-count { color: var(--muted); font-variant-numeric: tabular-nums; }
-.access-box .empty-state { margin-bottom: 0; }
+.decision-page { width: min(100%, 56rem); margin: clamp(1rem, 3dvh, 3rem) auto var(--space-6); }
+.decision-page h1 { font-size: clamp(2.2rem,4vw,var(--heading-display)); margin-block-end: var(--space-5); }
+.decision-empty { padding-block: var(--space-5); border-top: 1px solid var(--border); }
+.decision-empty p { color: var(--muted); }
+.access-count { font: 500 1.15rem/1.3 var(--font-body); color: var(--muted); font-variant-numeric: tabular-nums; }
 .temporary-list { list-style: none; padding: 0; margin: 0; }
 .temporary-row {
   display: flex;
@@ -24,12 +11,11 @@
   justify-content: space-between;
   gap: var(--space-2) var(--space-3);
   border-top: var(--border-width) solid var(--border);
-  margin-top: var(--space-3);
-  padding-top: var(--space-3);
+  padding-block: var(--space-4);
 }
 .temporary-copy { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
 .temporary-name { display: block; font-size: 1.125rem; font-weight: var(--weight-control); }
-.temporary-scope { display: block; color: var(--muted); font-size: var(--text-small); }
+.temporary-scope { display: block; color: var(--muted); font-size: var(--text-control); }
 .temporary-actions { max-width: 100%; display: flex; flex-wrap: wrap; gap: var(--space-2); min-width: 0; }
 
 .temporary-actions:not(:has(button:not([hidden]))) { display: none; }
@@ -42,5 +28,5 @@
 }
 
 .access-status:is([data-phase="waiting"], [data-phase="ready"]) { color: var(--access-wait-ink); }
-.access-status:is([data-phase="active"], [data-phase="journey"]) { color: var(--access-active-ink); }
+.access-status[data-phase="active"] { color: var(--access-active-ink); }
 .access-countdown { font-weight: var(--weight-control); font-variant-numeric: tabular-nums; }

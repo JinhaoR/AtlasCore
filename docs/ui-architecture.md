@@ -11,7 +11,7 @@ Manifest V2. Sources start at [extension/src](../extension/src). Runtime paths s
 
 | Firefox surface | Entry → runtime file | Responsibility |
 | --- | --- | --- |
-| New tab, homepage, options in a tab and control-page shortcuts | `ui/app/shell.html` → `ui/index.html`, `ui/main.ts` → `ui/main.js` | One document for Home, Sites, Greylist & Journeys, Settings and Vault. `ui/startup.ts` selects the initial route. `ui/app/setup.*` is conditional on UNINITIALIZED. Fresh curated profiles already have policy. |
+| New tab, homepage, options in a tab and control-page shortcuts | `ui/app/shell.html` → `ui/index.html`, `ui/main.ts` → `ui/main.js` | One document for Home, Sites, Temporary access, Vault and Settings. `ui/startup.ts` selects the initial route. `ui/app/setup.*` is conditional on UNINITIALIZED. Fresh curated profiles already have policy. |
 | Toolbar | `ui/pages/popup/popup.{html,css,ts}` → `ui/popup.*` | Read current status, then open a known destination in the control page. No editor or policy writes. Firefox measures its initial width from content. |
 | Top-level HTTP(S) document | `content/journey-indicator.ts` → `journey-indicator.js` | Passive, expiring label and clock. No interactive authority. |
 | Persistent background | `background/main.ts` → `background.js` | Browser listeners, trusted message dispatch, controller, storage and effects. |
@@ -25,8 +25,11 @@ specific blocked tab enter the same access page through `?view=access&tab=…`.
 - [main.ts](../extension/src/ui/main.ts) composes page owners with callbacks.
   `navigate`, `app/navigation-state.ts` and `app/viewport-scroll.ts` keep the
   route, section, directory, selection, scroll and focus in history or the tab's
-  session. The same Vault DOM moves to the originating section. Never copy a
-  form just to change its position.
+  session. The header, popup, Sites and Settings use the same `#vault` route.
+  One mounted renderer projects the [independent changes](independent-vault.md).
+  The header counts eligible changes of every kind. The bulk action captures
+  just the ready site IDs on pointer or keyboard activation. A later refresh
+  cannot add an ID to that gesture.
 - `pages/` owns local markup, language, layout and event binding. Reusable
   `components/` take nodes, data and callbacks. They can depend on `dom.ts`
   and the presentation services they edit. They do not import page controllers.
@@ -38,7 +41,7 @@ specific blocked tab enter the same access page through `?view=access&tab=…`.
   before publishing late replies, and release observers and listeners on close.
   A countdown uses supplied deadlines for display. It cannot move a deadline.
 - `destinations/` owns draft data and revisioned workspace saves. Site code
-  separates an editable draft from a frozen proposal receipt. `presentation/`
+  keeps the unfinished edit separate from each pending site’s frozen details. `presentation/`
   handles display records. `theme/` handles the local theme ID. The
   [bookmark owner](everyday-controls.md) serializes participating writes and
   external sync. An icon, pin, cached list or failed save grants nothing.

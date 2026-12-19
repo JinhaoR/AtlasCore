@@ -1,4 +1,79 @@
-# Destination and Firefox polishing (D30)
+# Site editing and recovery
+
+## Directory editing and direct submission
+
+Use **Sites** to open a website through the Firefox navigation gate, inspect
+the exact rules or choose a separate edit, pin or removal action. The ellipsis,
+context menu and Shift+F10 open the same menu. Category order, icons, search,
+sorting, filters and directory position stay with the directory. Manage named
+pages from Home and Firefox bookmark sync in **Settings → Advanced**.
+
+**Add site** focuses Website address. A pasted supported link is reduced to
+the hostname and the editor explains that the rule covers all pages and ports.
+Atlas saves only the hostname from the link. A new site's name defaults to that
+address. The current category is suggested when available. Choose **Always
+allow** or **Block**. Existing sites initially keep their exact and mixed rules.
+The additional addresses and subdomains disclosure is optional. Its selected
+terms and broader scope remain visible when collapsed. A new site defaults to
+one exact address. Pinning never grants access.
+
+**Cancel** or Escape keeps meaningful unfinished input for **Resume edit**.
+**Discard edit** clears it. Neither submits anything. **Save details** updates
+presentation only. A strict removal of existing allowed terms requires explicit
+confirmation of the affected terms and remaining coverage. All other policy
+changes stay together as a single site change. **Add site** or **Save changes**
+submits directly under the current Vault wait. On acknowledgement the dialog
+closes and the directory retains its place. A local status gives the time to
+confirm and a **View Vault** action. The next addition can start immediately.
+
+Vault lists each pending site independently. Editing protected terms replaces
+only that row under a new ID and a fresh wait. Identical submissions point to
+the original change. Using Edit in Vault to change just the proposed display
+details retains the existing deadline. Confirm individually or use **Confirm
+all** on the exact eligible sites in view. Neither settings nor historical
+batches join the site selection.
+
+## Presentation persistence and upgrade
+
+The destination workspace in IndexedDB is separate from Core authority.
+`destinations/draft-storage.ts` still reads version 1. The first independent
+submission or direct save alongside an existing batch upgrades the document
+in place to version 2 and adds a bounded
+collection of up to 512 compact site receipts. The existing editor and prior
+receipt remain intact. A recovered staged batch from the old UI is available
+through **Recover edits** with its original conflicts, review and explicit
+submission. It is never split or submitted on startup. A pending legacy batch
+retains its own confirmation in Vault. During a direct display save or strict
+removal, the same transaction preserves the verified batch receipt separately.
+Finishing or abandoning that local save restores the batch to normal recovery,
+including its original expiry, cancellation and conflict checks. An immediate
+removal can make the historical whole-policy proposal stale.
+Earlier builds cannot read a version 2
+workspace. To go back use a matching pre-upgrade backup and runtime. The
+presentation workspace remains outside authority and portable backup data.
+
+`pages/sites/site-submissions.ts` saves intent before sending a protected
+operation. A random submission ID links one set of exact terms, previous
+metadata and desired presentation to its immutable Core change. An uncertain
+reply preserves the input. **Check saved change** verifies the outcome by ID
+against recovered authority without repeating the command. A coincidental
+next proposal number cannot identify another window’s submission.
+
+After a confirmation, `destinations/pending-sites.ts` checks the matching
+commit evidence and the affected active terms. Confirmations can arrive in
+any order. Each item must claim its own display save through the shared
+workspace revision before writing names, categories and pins. Unrelated
+metadata stays in place. Changed details cannot be overwritten by a stale
+receipt. Expired and cancelled rows have no display effect. **Retry saving
+details** after failure or interruption retries only presentation. **Keep
+current details** abandons the remaining display work without altering access.
+The ordinary directory and Home remain usable without a separate review queue.
+
+## Historical site workflow
+
+The following release notes and evidence describe earlier builds. The direct
+submission and independent Vault behavior above supersede the routine batch
+workflow described below.
 
 ## Directory editing and batch review
 

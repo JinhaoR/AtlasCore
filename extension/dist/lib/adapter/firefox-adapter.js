@@ -1,4 +1,4 @@
-import { evaluate, normalizeTarget, } from '@atlas/core';
+import { evaluate, vaultChangeStatus, normalizeTarget, } from '@atlas/core';
 import { Diagnostics } from './diagnostics.js';
 import { RuntimeDiagnostics } from './runtime-diagnostics.js';
 import { compileCuratedWhitelist } from '../presets/curated-whitelist.js';
@@ -1175,11 +1175,14 @@ export class FirefoxAdapter {
     }
     view() {
         const controller = this.host?.controller.getView() ?? null;
-        return { startup: this.startup, controller, managed: this.host?.managed?.getView(controller?.snapshot?.policy.whitelist) ?? null,
+        const snapshot = controller?.snapshot, now = this.now(), managed = this.host?.managed?.getBlacklist();
+        // Only send conflicting identities. The managed feed never leaves its owner.
+        const vaultConflicts = snapshot?.vaultState.changes.filter(change => vaultChangeStatus(change, snapshot, now, managed) === 'CONFLICT').map(change => change.id) ?? [];
+        return { startup: this.startup, controller, vaultConflicts, managed: this.host?.managed?.getView(controller?.snapshot?.policy.whitelist) ?? null,
             storage: this.storageDiagnostics(),
             authorityInterruption: this.authorityInterruption,
             curatedUpgrade: this.curatedUpgrade(),
-            ...accessOverview(controller, this.now(), this.host?.managed?.getBlacklist()),
+            ...accessOverview(controller, now, managed),
             contexts: [...this.contexts.values()].map((context) => ({ tabId: context.tabId,
                 contextId: context.id, navigationId: context.navigationId,
                 hostname: context.requested?.target.hostname ?? null,
@@ -1253,12 +1256,22 @@ export class FirefoxAdapter {
             PROPOSE_CURATED_DEFAULTS: [], REVIEW_POLICY: ['proposalId'], CONFIRM_POLICY: ['proposalId'], CANCEL_POLICY: ['proposalId'],
             PROPOSE_SETTINGS: ['candidateConfiguration'], PROPOSE_POLICY: ['candidatePolicy'],
             REMOVE_WHITELIST: ['candidatePolicy', 'basePolicyRevision'],
+            PROPOSE_SITE: ['candidatePolicy', 'basePolicyRevision'], CONFIRM_SITES: ['proposalIds'],
         };
-        const fields = command.kind === 'START_ACCESS' && Object.hasOwn(command, 'scopeId')
-            ? ['tabId', 'scopeId'] : command.kind === 'PROPOSE_POLICY' && Object.hasOwn(command, 'basePolicyRevision')
-            ? ['candidatePolicy', 'basePolicyRevision'] : Object.hasOwn(keys, command.kind) ? keys[command.kind] : undefined;
-        if (fields === undefined || Object.keys(command).length !== fields.length + 1
-            || fields.some((field) => !Object.hasOwn(command, field)))
+        const optional = {
+            START_ACCESS: ['scopeId'], PROPOSE_POLICY: ['basePolicyRevision'],
+            PROPOSE_SITE: ['scopeHostnames', 'replaceId', 'submissionId'],
+            PROPOSE_SETTINGS: ['baseConfigurationRevision', 'replaceId'],
+            CLEAR_DIAGNOSTICS: ['tabId'], CANCEL_JOURNEY: ['contextId', 'journeyId'],
+        };
+        const kind = input.kind;
+        if (!Object.hasOwn(keys, kind))
+            return Promise.resolve({ error: 'INVALID_COMMAND' });
+        const required = keys[kind];
+        if (required.some(key => !Object.hasOwn(command, key))
+            || Object.keys(command).some(key => key !== 'kind' && !required.includes(key) && !optional[kind]?.includes(key))
+            || kind === 'CANCEL_JOURNEY' && Object.hasOwn(command, 'contextId') !== Object.hasOwn(command, 'journeyId')
+            || kind === 'PROPOSE_SETTINGS' && Object.hasOwn(command, 'replaceId') && !Object.hasOwn(command, 'baseConfigurationRevision'))
             return Promise.resolve({ error: 'INVALID_COMMAND' });
         if (command.kind === 'GET_VIEW') {
             try {
@@ -1273,7 +1286,9 @@ export class FirefoxAdapter {
             return Promise.resolve(command.tabId === null || Number.isSafeInteger(command.tabId)
                 ? { entries: this.diagnostics.read(command.tabId), storage: this.storageDiagnostics(), authorityInterruption: this.authorityInterruption, curatedUpgrade: this.curatedUpgrade(), runtime: this.runtimeView() } : { error: 'INVALID_CONTEXT' });
         if (command.kind === 'CLEAR_DIAGNOSTICS') {
-            this.diagnostics.clear();
+            if (Object.hasOwn(command, 'tabId') && command.tabId !== null && (!Number.isSafeInteger(command.tabId) || command.tabId < 0))
+                return Promise.resolve({ error: 'INVALID_CONTEXT' });
+            this.diagnostics.clear(command.tabId);
             return Promise.resolve({ entries: [] });
         }
         if (command.kind === 'PREPARE_ACCESS')
@@ -1309,12 +1324,13 @@ export class FirefoxAdapter {
         if (command.kind === 'PROPOSE_CURATED_DEFAULTS') {
             // Refresh verified authority before constructing the explicit proposed batch.
             const observed = await controller.handle({ kind: 'OBSERVE_TIME' });
-            const policy = controller.getView().snapshot?.policy;
-            if (observed.type !== 'OBSERVED' || policy === undefined)
+            const snapshot = controller.getView().snapshot;
+            if (observed.type !== 'OBSERVED' || !snapshot)
                 return { result: observed, view: this.view() };
-            const result = await controller.handle({ kind: 'PROPOSE_POLICY', candidatePolicy: {
+            const { policy, policyRevision } = snapshot;
+            const result = await controller.handle({ kind: 'PROPOSE_RESTORE', basePolicyRevision: policyRevision, candidatePolicy: {
                     ...policy, whitelist: [...new Set([...policy.whitelist, ...compileCuratedWhitelist().whitelist
-                                .filter(host => evaluate({ hostname: host }, policy).outcome !== 'ALLOW')])],
+                                .filter(host => !policy.blacklist.includes(host) && evaluate({ hostname: host }, policy).outcome !== 'ALLOW')])],
                     blacklist: policy.blacklist,
                     whitelistSubdomains: [...new Set([...(policy.whitelistSubdomains ?? []),
                             ...(compileCuratedWhitelist().whitelistSubdomains ?? []).filter(host => !policy.blacklist.includes(host))])],
@@ -1327,7 +1343,10 @@ export class FirefoxAdapter {
                 await this.recheck();
             return { result, view: this.view() };
         }
-        if (command.kind === 'REMOVE_WHITELIST') {
+        if (command.kind === 'PROPOSE_SITE') {
+            return { result: await controller.handle(command), view: this.view() };
+        }
+        if (command.kind === 'REMOVE_WHITELIST' || command.kind === 'CONFIRM_SITES') {
             const result = await controller.handle(command);
             if (result.type === 'COMMITTED')
                 await this.recheck();
@@ -1477,8 +1496,9 @@ export class FirefoxAdapter {
         }
         else {
             const journey = this.journey(context);
-            if (journey === null)
-                return { error: 'JOURNEY_NOT_FOUND' };
+            if (journey === null || Object.hasOwn(command, 'journeyId') &&
+                (command.journeyId !== journey.id || command.contextId !== context.id))
+                return { error: 'JOURNEY_NOT_FOUND', view: this.view() };
             result = await controller.handle({ kind: 'CANCEL_JOURNEY', journeyId: journey.id, contextId: context.id });
         }
         this.trace('COMMAND', context, result);

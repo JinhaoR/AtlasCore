@@ -35,7 +35,7 @@ export function createSiteRows(list, options, openSite, siteItem) {
                 if (row.mark && row.mark.dataset.hostname !== entry.hostname)
                     options.siteMark(entry.hostname, row.mark);
                 const kind = classification(entry);
-                setProperty(row.badge, 'textContent', `${kind === 'WHITELIST' ? 'Allowed' : kind === 'BLACKLIST' ? 'Blocked' : 'Mixed rules'}${marked.has(id) ? ' · Draft' : ''}`);
+                setProperty(row.badge, 'textContent', `${kind === 'WHITELIST' ? 'Allowed' : kind === 'BLACKLIST' ? 'Blocked' : 'Mixed rules'}${marked.has(id) ? ' · Unfinished edit' : ''}`);
                 setProperty(row.node, 'title', entry.hostnames.join(', '));
                 setAttribute(row.wrapper.children[1], 'aria-label', 'Actions for ' + entry.label);
                 return row.wrapper;

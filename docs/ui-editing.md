@@ -31,9 +31,9 @@ extension/
       icon-picker/             selected icon and chooser
     pages/
       home/                    search, compass pins and pin chooser
-      sites/                   directory, editor, actions and batch review
-      vault/                   one protected review in either section
-      access/                  Greylist and Journey summaries and actions
+      sites/                   directory, editor, submissions and edit recovery
+      vault/                   pending changes and confirmation
+      access/                  temporary requests, visits and contextual retry
       settings/panels/         individual Settings tasks
       popup/                   toolbar document, styles and shortcuts
     theme/                     stored choice and theme application
@@ -60,7 +60,7 @@ and reload the temporary add-on. Release styles omit the maps.
    has `<button id="add-site" type="button">{{addSite}}</button>`.
    Edit `uiText.addSite` in [ui-text.ts](../extension/src/ui/ui-text.ts).
    Search for other consumers before changing a shared key. The dialog's
-   **Add to changes** is separate literal copy in
+   **Add site** submit button has its own label in
    [site-editor.html](../extension/src/ui/pages/sites/site-editor.html).
 2. **Follow the rule.** Inspect **Add site** (`#add-site`). The `button` link
    opens [controls.css](../extension/src/ui/components/controls.css#L11).
@@ -77,15 +77,18 @@ and reload the temporary add-on. Release styles omit the maps.
    unfinished edit and uses `workflow.session.setDraft`. The native dialog
    lifecycle uses [nativeDialog](../extension/src/ui/components/dialog.ts) through
    [createSiteDialog](../extension/src/ui/pages/sites/site-dialog.ts).
-4. **Follow the save.** Submitting `#site-form` validates and stages the edit.
-   [Pending changes](../extension/src/ui/pages/sites/pending-changes.ts)
-   opens [review](../extension/src/ui/pages/sites/site-review.ts).
-   `#submit-destination-draft` calls [submit](../extension/src/ui/pages/sites/site-workflow.ts).
-   A permission addition goes through `options.propose` → [main.ts](../extension/src/ui/main.ts)
-   `send` → `browser.runtime.sendMessage` → Firefox adapter and Core.
-   `PROPOSE_POLICY` starts the protected workflow. [Vault](../extension/src/ui/pages/vault/vault.ts)
-   sends `CONFIRM_POLICY` only on a separate action. Keep the existing
-   [strict removal](whitelist-removal.md) and display-only paths separate.
+4. **Follow the save.** Submitting `#site-form` validates the edit and calls
+   [workflow.submit](../extension/src/ui/pages/sites/site-workflow.ts).
+   [Site submissions](../extension/src/ui/pages/sites/site-submissions.ts) keeps
+   the intended details for recovery. A permission addition sends `PROPOSE_SITE`
+   through `options.propose` → [main.ts](../extension/src/ui/main.ts) → Firefox
+   adapter and Core. On acknowledgement, keep the directory position and
+   provide **View Vault**. An uncertain reply requires verification before retry.
+   Keep [strict removal](whitelist-removal.md) and display-only paths separate.
+5. **Check the result.** Add a second site. Confirm each wait starts on its own
+   save. [Vault](../extension/src/ui/pages/vault/vault.ts) sends `CONFIRM_POLICY`
+   for a row or one `CONFIRM_SITES` for the reviewed ready sites. Verify the
+   header count can include ready settings while the bulk count excludes them.
 
 ## Make a small edit
 
@@ -94,14 +97,15 @@ Keep IDs, data attributes and button types intact for paint-only edits.
 
 | Visible change | Markup or component owner | Selector, variant or token | Behavior owner | Intended scope | How to verify |
 | --- | --- | --- | --- | --- | --- |
-| Ordinary button surface | [controls.css](../extension/src/ui/components/controls.css), Sites and popup templates | `:where(button)` background, currently `var(--surface)` | `sites-page.ts`, `popup.ts` | Ordinary commands across routes, including Close | Compare Add site, Close and popup shortcuts. Add to changes, quiet discard, selected views and pins keep their own faces. |
-| Primary hover | Same CSS, `site-editor.html`, `vault.html` | `.primary:where(:enabled:hover)` | `site-editor.ts`, `vault.ts` | Enabled primary actions only | Compare Add to changes and ready Confirm changes with Close. Hold and release. A waiting confirmation stays disabled. |
-| Center and wrap the four routes | `app/top-navigation.html` and [top-navigation.css](../extension/src/ui/app/top-navigation.css) | Adjust `.sidebar-nav` gaps and its two-column rule together. Keep the first and last grid slots for the diamond and pending dot. | `app/top-navigation.ts` renders status. `main.ts` restores positions. | One header across all routes and themes | Toggle pending work in the gallery. Compare all four routes at fixed zoom and width, including a first visit to Settings. Tab through the header. Check Parchment at 2560 × 1440. |
-| Blended controls | `components/controls.css` and `pages/settings/settings.css` | Use `.text-button` for quiet commands and `.line-navigation` for horizontal groups. Change ink on hover and press. | Each native button retains its handler | Keep the local view marker separate from the route diamond | Hold, release, move away and Tab. Check for a clear persistent selection and a separate focus ring. No filled hover boxes or text underlines. |
+| Ordinary button surface | [controls.css](../extension/src/ui/components/controls.css), Sites and popup templates | `:where(button)` background, currently `var(--surface)` | `sites-page.ts`, `popup.ts` | Ordinary commands across routes, including Close | Compare Add site, Close and popup shortcuts. The primary submit, quiet discard, selected views and pins keep their own faces. |
+| Primary hover | Same CSS, `site-editor.html`, `vault.html` | `.primary:where(:enabled:hover)` | `site-editor.ts`, `vault.ts` | Enabled primary actions only | Compare the Add site submit and a ready Confirm with Close. Hold and release. A waiting row offers no confirmation. |
+| Center and wrap the five routes | `app/top-navigation.html` and [top-navigation.css](../extension/src/ui/app/top-navigation.css) | Adjust `.sidebar-nav` gaps and compact grid together. Reserve a stable space beside Vault for `#vault-ready-count`. | `app/top-navigation.ts` renders status. `main.ts` restores positions. | One header across all routes and themes | Vary the ready count in the gallery. Compare all five routes at fixed zoom and width, including a first visit to Settings. Tab through the header. Check Parchment at 2560 × 1440. |
+| Blended controls | `components/controls.css` and `pages/settings/settings.css` | Use `.text-button` for quiet commands and `.line-navigation` for horizontal groups. Change ink on hover and press. | Each native button retains its handler | Keep the local view marker separate from the active route color | Hold, release, move away and Tab. Check for a clear persistent selection and a separate focus ring. No filled hover boxes or text underlines. |
 | Surfaced controls | `components/controls.css` | Keep the ordinary face or choose `.primary` for the commit. Change the existing fill or border on enabled buttons. | Existing command owner | Use `.destructive` for loss. Adding `.text-button` makes it blended. | Check bounds and label placement while holding, then check disabled and busy states. |
 | Shared theme background | [Oppenheimer palette](../themes/Oppenheimer/theme.css) and `app/shell.css` | Start with `--page` and `--page-background`. Follow `--page-home-background` and `--page-workspace-background` to the body. | `theme/theme.ts` selects the palette | Keep Home composition in `home.css` and shared field, card and menu colors in the palette | Compare Home with the directory, an open menu, Access and Settings. Check contrast and compact Home. |
 | Sites toolbar spacing | [site-directory.html](../extension/src/ui/pages/sites/site-directory.html) and its sibling CSS | `.sites-toolbar` margin, currently `var(--space-3) 0` | `site-directory.ts` and `sites-page.ts` | Space above and below this row | Compare search and filter at desktop and 320 px. Button padding, dialog footer and Settings spacing stay put. |
-| Add site label | Same template, [ui-text.ts](../extension/src/ui/ui-text.ts) | `{{addSite}}` → `uiText.addSite` | `sites-page.ts` binds `#add-site` | Directory trigger | Search for all uses, then rebuild and click. The dialog heading and Add to changes have separate copy. |
+| Add site label | Same template, [ui-text.ts](../extension/src/ui/ui-text.ts) | `{{addSite}}` → `uiText.addSite` | `sites-page.ts` binds `#add-site` | Directory trigger | Search for all uses, then rebuild and click. The dialog heading and submit label have separate copy. |
+| Settings row layout | `pages/settings/settings.css`, `panels/waiting-times.css` | `.setting-row`, `.duration-input` and the `settings` container query | `panels/waiting-times.ts` binds both protected forms | Access & protection and Advanced → Journeys | Try exact decimal seconds. Collapse a Journey edit and return to it. Save changes once and check current values and View Vault. |
 | One palette | [Parchment](../themes/parchment/theme.css) | `--control-border`, `--hover`, `--selected`, `--focus` | `theme/theme.ts` applies the saved ID | Parchment only | Run the contrast test. Check hover, selection and focus together. Switch themes with an unfinished edit and inspect the popup. |
 | Find a live rule | Temporary development build, **Inspector → Rules** | Select `#add-site` or its parent, follow the source link to **Style Editor** | [build.mjs](../extension/build.mjs) records CSS sources | Original file in this checkout | Compare the declaration with the repository file. Edit there, rebuild, reload the add-on and reopen the page. Signed styles omit maps. |
 | Change illustration | [Theme assets and credits](themes.md) | Follow the consuming `url()` | Home renderer | Theme-specific artwork | Edit [source artwork](screenshots/README.md#parchment-artwork) before export. Check Home at zoom, pin focus, reduced motion and asset inventory. |
@@ -138,7 +142,7 @@ node --test extension/tests/ui/sites/site-directory.test.mjs extension/tests/ui/
 
 Open the printed local URL in Firefox. In the [gallery](../extension/preview/README.md),
 choose **Sites and dialogs**, open Add site, type, switch theme and width, and
-try a failed draft save. Tab to actions and check Escape and focus return.
+try a failed save. Tab to actions and check Escape and focus return.
 Gallery-only edits need just the preview command.
 
 For real browser behavior use a disposable profile. At `about:debugging#/runtime/this-firefox`

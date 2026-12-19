@@ -28,6 +28,9 @@
     <symbol id="icon-mail" viewBox="0 0 24 24"><path d="M2 4h20v16H2zM2 5l10 8L22 5"/></symbol>
     <symbol id="icon-network" viewBox="0 0 24 24"><circle cx="12" cy="4" r="3"/><circle cx="4" cy="19" r="3"/><circle cx="20" cy="19" r="3"/><path d="M12 7v6m0 0-6 4m6-4 6 4"/></symbol>
     <symbol id="icon-category" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></symbol>
+    <symbol id="icon-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="icon-padlock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></symbol>
+    <symbol id="icon-gear" viewBox="0 0 24 24"><path d="m9.8 2-.6 2.5-2 .95-2.45-.7-2.2 3.8 1.8 1.85v3.2l-1.8 1.85 2.2 3.8 2.45-.7 2 .95.6 2.5h4.4l.6-2.5 2-.95 2.45.7 2.2-3.8-1.8-1.85v-3.2l1.8-1.85-2.2-3.8-2.45.7-2-.95L14.2 2Z"/><circle cx="12" cy="12" r="3.3"/></symbol>
     <symbol id="icon-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M5 10v11h5v-7h4v7h5V10"/></symbol>
     <symbol id="icon-settings" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16M8 4v6M16 14v6"/></symbol>
     <symbol id="icon-sites" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 9v11M12 13h5M12 16h3"/></symbol>
@@ -55,16 +58,18 @@
   <div class="app-shell">
         <header id="atlas-sidebar" class="sidebar">
       <nav aria-label="Atlas" class="sidebar-nav line-navigation">
-        <button id="show-home" type="button" aria-label="Home" title="Home" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#icon-home"/></svg><span class="nav-label">Home</span></button>
-        <button id="show-sites" type="button" aria-label="Sites" title="Sites"><svg class="icon" aria-hidden="true"><use href="#icon-sites"/></svg><span class="nav-label">Sites</span><span id="sites-nav-status" class="nav-dot" hidden aria-hidden="true"></span></button>
-        <button id="show-access" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg><span class="nav-label">Greylist &amp; Journeys</span></button>
-        <button id="show-settings" type="button" aria-label="Settings" title="Settings"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><span class="nav-label">Settings</span><span id="settings-nav-status" class="nav-dot" hidden aria-hidden="true"></span></button>
+        <button id="show-home" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-home"/></svg><span class="nav-label">Home</span></button>
+        <button id="show-sites" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-globe"/></svg><span class="nav-label">Sites</span></button>
+        <button id="show-access" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-clock"/></svg><span class="nav-label">Temporary access</span></button>
+        <button id="show-vault" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-padlock"/></svg><span class="nav-label">Vault</span><span id="vault-ready-count" aria-hidden="true"></span></button>
+        <button id="show-settings" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-gear"/></svg><span class="nav-label">Settings</span></button>
       </nav>
     </header>
 
     <main id="main-content" tabindex="-1">
       <p id="feedback" class="feedback" role="status" hidden></p>
       <p id="startup-warning" class="feedback" role="alert" hidden></p>
+      <button type="button" class="text-button" id="recover-startup" hidden>Recover saved rules</button>
             <section id="setup" class="card" aria-labelledby="setup-title" hidden>
         <p class="eyebrow">WELCOME TO ATLAS</p><h1 id="setup-title" class="workflow-title">Choose your first sites</h1>
         <p>Start with these curated sites. You can add exact hostnames before saving your initial policy.</p>
@@ -85,7 +90,7 @@
           <div class="home-intro"><img src="atlas.svg" width="64" height="64" alt=""><h1>Atlas</h1></div>
           <form id="search-form" role="search"><label for="destination-search" class="sr-only">Search your sites</label>
             <div class="search-field"><svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg><input id="destination-search" type="search" placeholder="Search your sites…" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="search-results" aria-expanded="false"></div>
-            <div id="home-search-panel" class="search-dropdown" hidden><div id="search-results" role="listbox" aria-label="Matching sites" hidden></div><p id="search-empty" class="empty-state" role="status" hidden>No matching sites. Try another name or hostname.</p></div>
+            <div id="home-search-panel" class="search-dropdown" hidden><div id="search-results" role="listbox" aria-label="Matching sites" hidden></div><div id="search-empty" class="empty-state" hidden><span role="status">No matching sites</span><button type="button" id="home-add-site" class="size-small">Add site</button></div></div>
           </form>
 
           <div class="home-launchers">
@@ -110,29 +115,16 @@
         <div id="orbital-center"></div>
       </div>
 
-      <section id="access-section" hidden aria-labelledby="access-title">
-  <header class="directory-intro"><h1 id="access-title" tabindex="-1">Greylist &amp; Journeys</h1></header>
+      <section id="access-section" class="decision-page" hidden aria-labelledby="access-title">
+  <h1 id="access-title" tabindex="-1">Temporary access <span id="temporary-count" class="access-count"></span></h1>
   <div id="access-announcement" role="status" aria-atomic="true" class="sr-only"></div>
-  <div class="access-grid">
-    <section id="temporary-section" class="access-box" aria-labelledby="temporary-title">
-      <h2 id="temporary-title" tabindex="-1">Greylist <span id="temporary-count" class="access-count"></span></h2>
-      <ul id="pending-access-list" class="temporary-list"></ul>
-      <p id="temporary-empty" class="empty-state" hidden>
-        <strong>No requests or temporary access.</strong>
-        Open a Greylisted site to request access. Return here after the wait to confirm.
-      </p>
-      <p id="temporary-unavailable" class="note inline-feedback" data-tone="unavailable" role="status" hidden>Access could not be verified. Open Troubleshooting in Settings.</p>
-    </section>
-    <section id="home-journeys-section" class="access-box" aria-labelledby="home-journeys-title">
-      <h2 id="home-journeys-title" tabindex="-1">Journeys <span id="home-journeys-count" class="access-count"></span></h2>
-      <ul id="other-journeys" class="temporary-list"></ul>
-      <p id="journeys-empty" class="empty-state" hidden>
-        <strong>No Journeys are active.</strong>
-        When a Whitelisted site takes you through another site, you can follow or end the Journey here.
-      </p>
-      <p id="journeys-unavailable" class="note inline-feedback" data-tone="unavailable" role="status" hidden>Journeys could not be verified. Open Troubleshooting in Settings.</p>
-    </section>
+  <ul id="pending-access-list" class="temporary-list"></ul>
+  <div id="temporary-empty" class="decision-empty" hidden>
+    <h2>No requests or active visits</h2>
+    <p>Visit a site outside your allowed sites to request temporary access. Blocked sites stay blocked.</p>
   </div>
+  <p id="temporary-unavailable" class="note inline-feedback" role="status" hidden></p>
+  <button type="button" class="text-button" id="access-recovery" hidden>Recover saved rules</button>
 </section>
 
       <section id="sites-section" hidden aria-label="Sites" data-view="browse">
@@ -141,9 +133,9 @@
   <h3 id="draft-problem-title"></h3>
   <p id="draft-problem-copy"></p>
   <div class="actions">
-    <button id="retry-destination-draft" class="size-small" type="button" hidden>Retry saving edits</button>
-    <button id="discard-damaged-draft" class="text-button destructive size-small" type="button" hidden>Discard damaged local draft data</button>
-    <button id="reload-shared-draft" class="size-small" type="button" hidden>Load newer edits</button>
+    <button id="retry-destination-draft" class="size-small" type="button" hidden>Retry save</button>
+    <button id="discard-damaged-draft" class="text-button destructive size-small" type="button" hidden>Discard unreadable edits</button>
+    <button id="reload-shared-draft" class="size-small" type="button" hidden>Load saved edits</button>
   </div>
   <details class="technical-review">
     <summary>Technical details</summary>
@@ -155,10 +147,17 @@
       <section class="sites-directory">
   <header class="directory-intro">
     <h1>Your sites</h1>
-    <div id="directory-status" class="directory-status"><p id="sites-status" class="note" role="status"></p><button id="resume-destination-editor" class="text-button" type="button" hidden>Resume edit</button>
-  <button id="review-destination-draft" class="text-button" type="button" aria-controls="draft-review-workspace" hidden></button>
-  <span id="sites-pending" hidden><button id="sites-review-pending" class="text-button" type="button">View Vault change</button></span>
-  <button id="sites-recovery" type="button" class="text-button" hidden>Troubleshooting</button>
+    <div id="directory-status" class="directory-status">
+  <p id="sites-status" class="note" role="status"></p>
+  <p id="sites-feedback" class="note" role="status" hidden></p>
+  <button id="resume-destination-editor" class="text-button size-small" type="button" hidden>Resume edit</button>
+  <button id="review-destination-draft" class="text-button size-small" type="button" aria-controls="draft-review-workspace" hidden>Recover edits</button>
+  <span id="sites-pending" hidden><button id="sites-review-pending" class="text-button size-small" type="button">View Vault</button></span>
+  <button id="sites-recovery" type="button" class="text-button size-small" hidden>Troubleshooting</button>
+  <button id="verify-site-save" class="size-small" type="button" hidden>Check saved change</button>
+  <span id="site-details-warning" class="note" role="status" hidden></span>
+  <button id="retry-site-details" class="size-small" type="button" hidden>Retry saving details</button>
+  <button id="keep-site-details" class="text-button size-small" type="button" hidden>Keep current details</button>
 </div>
 
   </header>
@@ -213,30 +212,39 @@
   <section id="site-detail" class="site-detail" hidden tabindex="-1" aria-labelledby="site-detail-title"><h2 id="site-detail-title"></h2><p id="site-detail-category" class="note"></p><ul id="site-detail-hosts" class="site-hosts"></ul></section>
 
   <section id="site-draft" class="site-draft" hidden aria-labelledby="site-draft-title">
-  <h2 id="site-draft-title">Add a site</h2>
+  <h2 id="site-draft-title">Add site</h2>
   <form id="site-form" novalidate>
-    <label>Website<input id="site-hostname" autofocus aria-describedby="site-address-note" required placeholder="example.com" spellcheck="false" autocomplete="off"></label>
+    <label>Website address<input id="site-hostname" autofocus aria-describedby="site-address-note" required placeholder="example.com" spellcheck="false" autocomplete="off"></label>
     <p id="site-address-note" class="field-help" hidden></p>
     <div class="columns">
-      <label>Name<input id="site-name" maxlength="100" autocomplete="off"></label>
+      <label><span id="site-name-label">Name (optional)</span><input id="site-name" maxlength="100" autocomplete="off"></label>
       <label>Category<input id="site-category" maxlength="64" list="site-categories" required autocomplete="off"></label>
     </div>
     <datalist id="site-categories"></datalist>
+    <fieldset id="site-access">
+      <legend>Access</legend>
+      <div class="site-choices">
+        <label id="site-preserve-rules" class="checkbox-label" hidden><input type="radio" name="access" id="site-preserve" value="PRESERVE">Keep current rules</label>
+        <label class="checkbox-label"><input type="radio" name="access" id="site-allow" value="WHITELIST" checked>Always allow</label>
+        <label class="checkbox-label"><input type="radio" name="access" id="site-block" value="BLACKLIST">Block</label>
+      </div>
+    </fieldset>
     <label id="site-pin-field" class="checkbox-label"><input id="site-pin" type="checkbox">Pin to Home</label>
-    <label>Access<select id="site-access" aria-describedby="site-next-step"><option id="site-preserve-rules" value="PRESERVE" hidden>Keep current access</option><option value="WHITELIST">Allow</option><option value="BLACKLIST">Block</option></select></label>
-    <details><summary>Advanced addresses</summary>
+    <details id="site-addresses"><summary>Additional addresses and subdomains</summary>
       <label class="checkbox-label"><input id="site-www" type="checkbox"><span id="site-www-label"></span></label>
       <label class="checkbox-label"><input id="site-subdomains" type="checkbox" aria-describedby="site-subdomains-help"><span id="site-subdomains-label"></span></label>
       <p id="site-subdomains-help" class="field-help"></p>
-      <label>Additional websites<input id="site-extra" aria-describedby="site-scope-preview" maxlength="4000" spellcheck="false" autocomplete="off" placeholder="one.example, two.example"></label>
-      <p id="site-scope-preview" class="field-help"></p>
+      <label>Additional addresses<input id="site-extra" aria-describedby="site-scope-preview" maxlength="4000" spellcheck="false" autocomplete="off" placeholder="one.example, two.example"></label>
     </details>
     <p id="site-field-error" class="field-help feedback" role="alert" hidden></p>
-    <p id="site-next-step" class="note"></p>
+    <p id="site-scope-preview" class="field-help"></p>
     <p class="note inline-feedback" role="status" id="keep-edit-note"></p>
-    <div class="actions dialog-actions"><button id="cancel-site-draft" type="button" class="text-button destructive">Discard this edit</button>
-      <button id="keep-site-edit" type="button" aria-describedby="keep-edit-note">Close</button>
-      <button id="save-site-display" type="button" hidden>Save details</button><button id="propose-site" class="primary size-large" type="submit">Add to changes</button></div>
+    <p id="site-next-step" class="note"></p>
+    <div class="actions dialog-actions">
+      <button id="cancel-site-draft" type="button" class="text-button destructive">Discard edit</button>
+      <button id="keep-site-edit" type="button" aria-describedby="keep-edit-note">Cancel</button>
+      <button id="propose-site" class="primary" type="submit">Add site</button>
+    </div>
   </form>
 </section>
 
@@ -248,7 +256,7 @@
   <button id="site-info-action" role="menuitem" tabindex="-1" type="button">Site details</button><button id="remove-site" role="menuitem" tabindex="-1" type="button" class="destructive">Remove site</button>
   <button id="category-icon-action" role="menuitem" tabindex="-1" type="button">Change category icon</button></div>
 
-    <section id="destination-draft-panel" class="batch-draft" tabindex="-1" aria-label="Site changes" data-review="false">
+    <section id="destination-draft-panel" class="batch-draft" tabindex="-1" aria-label="Site changes" data-review="false" hidden>
   <p id="destination-draft-status" class="note" role="status"></p>
   <dialog id="discard-draft-dialog" class="dialog-small" aria-labelledby="discard-draft-title" aria-describedby="discard-draft-description">
     <h2 id="discard-draft-title">Discard all changes?</h2>
@@ -263,14 +271,14 @@
   <div id="destination-draft-conflicts" class="draft-conflict"></div>
   <button id="reconcile-destination-draft" class="size-small" type="button" disabled>Review newer changes</button>
   <div id="draft-review-workspace">
-    <header class="review-intro"><h1 class="workflow-title" id="draft-review-title" tabindex="-1">Review changes</h1></header>
+    <header class="review-intro"><h1 class="workflow-title" id="draft-review-title" tabindex="-1">Recovered edits</h1></header>
     <div class="review-layout">
       <ul id="destination-draft-items" class="batch-items" tabindex="0" aria-label="Prepared changes"></ul>
       <aside class="workflow-footer">
         <h2 id="draft-review-count" class="sr-only"></h2>
         <p id="draft-submit-help" class="note"></p>
         <div class="actions">
-          <button id="submit-destination-draft" type="button" disabled class="primary">Send to Vault</button>
+          <button id="submit-destination-draft" type="button" disabled class="primary">Submit recovered changes</button>
           <button id="resume-reviewed-edit" class="text-button" type="button" hidden>Resume edit</button>
           <button id="continue-destination-editing" type="button">Edit sites</button>
           <button id="discard-destination-draft" class="text-button destructive" type="button">Discard all changes</button>
@@ -286,7 +294,7 @@
     <button id="accept-draft-reconciliation" type="button" class="primary">Accept reviewed result against current state</button>
   </section>
   <details id="destination-receipt" class="draft-reconciliation" hidden>
-    <summary>Previous changes</summary>
+    <summary>Saved site changes</summary>
     <p id="destination-receipt-status" class="note"></p>
     <details>
       <summary>Complete site outcome</summary>
@@ -301,134 +309,206 @@
 </section>
 
   </div>
-  <div id="sites-vault-host"></div>
+</section>
+
+      <section id="vault-section" class="decision-page" hidden aria-labelledby="vault-heading">
+  <h1 id="vault-heading" tabindex="-1">Vault</h1>
+  <div id="vault-notice" class="inline-feedback" role="status" aria-atomic="true"></div>
+  <div id="vault-phase" class="sr-only" role="status" aria-atomic="true"></div>
+  <p id="vault-unavailable" class="note">Checking pending changes…</p>
+  <button type="button" class="text-button" id="vault-recovery" hidden>Recover saved rules</button>
+  <div id="vault-empty" class="decision-empty" hidden>
+    <h2>No pending changes</h2>
+    <p>Changes to website access and protection settings appear here for you to confirm.</p>
+  </div>
+  <p id="vault-impact" class="note" hidden></p>
+  <section id="vault-ready" class="vault-group" aria-labelledby="ready-title" hidden>
+    <h2 id="ready-title" tabindex="-1">Ready to confirm</h2>
+    <ul class="vault-list" id="ready-list"></ul>
+    <div id="vault-bulk" hidden>
+      <span class="note">Ready site changes only</span>
+      <button id="confirm-sites" type="button" class="primary"></button>
+    </div>
+  </section>
+  <section id="vault-waiting" class="vault-group" aria-labelledby="waiting-title" hidden>
+    <h2 id="waiting-title" tabindex="-1">Waiting</h2>
+    <ul class="vault-list" id="waiting-list"></ul>
+  </section>
+  <section id="vault-conflict" class="vault-group" aria-labelledby="conflict-title" hidden>
+    <h2 id="conflict-title" tabindex="-1">Needs attention</h2>
+    <p class="note">The saved rules changed. Edit the affected site or cancel the change and start again.</p>
+    <ul class="vault-list" id="conflict-list"></ul>
+  </section>
 </section>
 
             <section id="settings" hidden aria-label="Atlas settings">
-        <aside class="settings-navigation"><h1>Settings</h1>
+        <aside class="settings-navigation">
+          <h1>Settings</h1>
           <nav aria-label="Settings sections">
-            <button type="button" data-settings-panel="timing-settings">Waiting times</button>
+            <button type="button" data-settings-panel="timing-settings">Access &amp; protection</button>
             <button type="button" data-settings-panel="appearance-settings">Appearance</button>
-            <button type="button" data-settings-panel="home-settings">Bookmarks &amp; shortcuts</button>
-            <button id="show-vault" type="button" title="Vault"><span id="settings-vault-label">Vault</span><span id="settings-pending" role="status" hidden></span></button>
-            <button type="button" data-settings-panel="managed-section">Built-in block list</button>
-            <button type="button" data-settings-panel="recovery-section">Troubleshooting</button>
-            <button type="button" data-settings-panel="diagnostics">Diagnostics</button>
+            <button type="button" data-settings-panel="advanced-settings">Advanced</button>
           </nav>
         </aside>
 
-        <div id="settings-workspace" class="settings-workspace" tabindex="0" aria-label="Settings section content">
-        <details id="timing-settings" class="settings-card" open>
-          <summary><h2>Waiting times</h2></summary>
-          <p class="note">New times apply after you confirm in Vault. Existing waits keep their deadlines.</p>
-          <form id="settings-form">
-            <fieldset><legend>Temporary access</legend>
-              <div class="timing-fields">
-                <div><label for="access-wait">Waiting period</label>
-                  <div class="duration-input"><input id="access-wait" aria-describedby="active-access-wait" type="number" min="0" step="any" required><select id="access-wait-unit" aria-label="Temporary access waiting period unit"></select></div>
-                  <span id="active-access-wait" class="field-help" hidden></span>
+        <div id="settings-workspace" class="settings-workspace" tabindex="0" role="region" aria-label="Settings section content">
+          <div id="settings-unavailable" class="inline-feedback" data-tone="unavailable" hidden>
+            <span role="alert">Atlas cannot verify your saved rules.</span>
+            <button id="settings-troubleshoot" class="text-button size-small" type="button">Open Troubleshooting</button>
+          </div>
+          <div id="settings-unsaved" class="timing-note" hidden>
+            <span id="settings-unsaved-message" role="status"></span>
+            <button type="button" class="text-button size-small" id="settings-resume">Return to edits</button>
+          </div>
+          <section id="timing-settings" class="settings-panel" aria-labelledby="timing-title">
+            <h2 tabindex="-1" id="timing-title">Access &amp; protection</h2>
+            <form id="settings-form" class="timing-form">
+              <fieldset><legend>Temporary access</legend>
+                <div class="setting-row">
+                  <div><label for="access-wait">Waiting period</label>
+                    <span class="field-help" id="help-access-wait">How long you wait before you can confirm a request.</span>
+                    <span class="field-help" id="active-access-wait" hidden></span>
+                  </div>
+                  <div class="duration-input"><input id="access-wait" type="number" min="0" step="any" required aria-describedby="help-access-wait active-access-wait"><select id="access-wait-unit" aria-label="Temporary access waiting period unit"></select></div>
                 </div>
-                <div><label for="access-window">Confirmation window</label>
-                  <div class="duration-input"><input id="access-window" aria-describedby="active-access-window" type="number" min="0" step="any" required><select id="access-window-unit" aria-label="Temporary access confirmation window unit"></select></div>
-                  <span id="active-access-window" class="field-help" hidden></span>
+                <div class="setting-row">
+                  <div><label for="access-window">Time to confirm</label>
+                    <span class="field-help" id="help-access-window">How long you have to confirm once the wait ends.</span>
+                    <span class="field-help" id="active-access-window" hidden></span>
+                  </div>
+                  <div class="duration-input"><input id="access-window" type="number" min="0" step="any" required aria-describedby="help-access-window active-access-window"><select id="access-window-unit" aria-label="Temporary access time to confirm unit"></select></div>
                 </div>
-                <div><label for="grant-duration">Access duration</label>
-                  <div class="duration-input"><input id="grant-duration" aria-describedby="active-grant-duration" type="number" min="0" step="any" required><select id="grant-duration-unit" aria-label="Temporary access duration unit"></select></div>
-                  <span id="active-grant-duration" class="field-help" hidden></span>
+                <div class="setting-row">
+                  <div><label for="grant-duration">Access duration</label>
+                    <span class="field-help" id="help-grant-duration">How long you can visit after confirming.</span>
+                    <span class="field-help" id="active-grant-duration" hidden></span>
+                  </div>
+                  <div class="duration-input"><input id="grant-duration" type="number" min="0" step="any" required aria-describedby="help-grant-duration active-grant-duration"><select id="grant-duration-unit" aria-label="Access duration unit"></select></div>
                 </div>
+              </fieldset>
+              <fieldset><legend>Vault</legend>
+                <div class="setting-row">
+                  <div><label for="vault-wait">Waiting period</label>
+                    <span class="field-help" id="help-vault-wait">How long you wait before you can confirm a change.</span>
+                    <span class="field-help" id="active-vault-wait" hidden></span>
+                  </div>
+                  <div class="duration-input"><input id="vault-wait" type="number" min="0" step="any" required aria-describedby="help-vault-wait active-vault-wait"><select id="vault-wait-unit" aria-label="Vault waiting period unit"></select></div>
+                </div>
+                <div class="setting-row">
+                  <div><label for="vault-window">Time to confirm</label>
+                    <span class="field-help" id="help-vault-window">How long you have to confirm once the wait ends.</span>
+                    <span class="field-help" id="active-vault-window" hidden></span>
+                  </div>
+                  <div class="duration-input"><input id="vault-window" type="number" min="0" step="any" required aria-describedby="help-vault-window active-vault-window"><select id="vault-window-unit" aria-label="Vault time to confirm unit"></select></div>
+                </div>
+              </fieldset>
+              <div id="settings-notice" class="timing-note" hidden>
+                <span id="settings-message" role="status"></span>
+                <button type="button" class="text-button size-small" id="settings-vault" hidden>View Vault</button>
               </div>
-            </fieldset>
-            <fieldset><legend>Vault protection</legend>
-              <div class="timing-fields">
-                <div><label for="vault-wait">Waiting period</label>
-                  <div class="duration-input"><input id="vault-wait" aria-describedby="active-vault-wait" type="number" min="0" step="any" required><select id="vault-wait-unit" aria-label="Vault waiting period unit"></select></div>
-                  <span id="active-vault-wait" class="field-help" hidden></span>
-                </div>
-                <div><label for="vault-window">Confirmation window</label>
-                  <div class="duration-input"><input id="vault-window" aria-describedby="active-vault-window" type="number" min="0" step="any" required><select id="vault-window-unit" aria-label="Vault confirmation window unit"></select></div>
-                  <span id="active-vault-window" class="field-help" hidden></span>
-                </div>
+              <div class="timing-actions" id="settings-actions" hidden>
+                <button type="button" class="text-button" id="discard-settings">Discard changes</button>
+                <button type="submit" class="primary" id="propose-settings">Save changes</button>
               </div>
-            </fieldset>
-            <fieldset><legend>Journey limits</legend>
-              <div class="timing-fields">
-                <div><label for="journey-lifetime">Lifetime</label>
-                  <div class="duration-input"><input id="journey-lifetime" aria-describedby="active-journey-lifetime" type="number" min="0" step="any" required><select id="journey-lifetime-unit" aria-label="Journey lifetime unit"></select></div>
-                  <span id="active-journey-lifetime" class="field-help" hidden></span>
-                </div>
-                <div><label for="journey-hops">Maximum hops</label>
-                  <input id="journey-hops" aria-describedby="active-journey-hops" type="number" min="1" step="1" required>
-                  <span id="active-journey-hops" class="field-help" hidden></span>
-                </div>
-              </div>
-            </fieldset>
-            <div class="timing-actions"><button id="propose-settings" type="submit" class="primary">Start waiting period</button><span id="timing-edited-count" class="note" role="status"></span></div>
-          </form>
-        </details>
-
-        <details id="appearance-settings" class="settings-card">
-          <summary><h2>Appearance</h2></summary>
-          <p class="note">Choose a theme for Atlas pages and the toolbar popup.</p>
-          <div class="theme-setting"><label for="atlas-theme">Theme</label><select id="atlas-theme" aria-describedby="theme-save-status"><option value="celestial">Celestial</option><option value="parchment">Parchment</option><option value="oppenheimer">Oppenheimer</option></select></div>
-          <p id="theme-save-status" class="note inline-feedback" role="status"></p><button id="theme-retry" type="button" class="size-small" hidden>Retry appearance save</button>
-          <form id="orbital-settings" aria-label="Orbital appearance">
-            <label>Particles<select name="count"></select></label>
-            <label>Hold time (seconds)<input name="hold" type="number" step="any" required></label>
-            <label>Morph time (seconds)<input name="morph" type="number" step="any" required></label>
-            <div class="orbital-colours"><label>Cool<input name="cool" type="color"></label><label>Warm<input name="amber" type="color"></label><label>Highlight<input name="highlight" type="color"></label></div>
-            <button type="submit" class="primary size-small">Save orbital settings</button><p class="note" role="status"></p>
-          </form>
-        </details>
-
-        <details id="home-settings" class="settings-card">
-          <summary><h2>Bookmarks &amp; shortcuts</h2></summary>
-          <p class="note">Connected toolbar bookmarks and folders appear on Home. Folder contents stay managed in Firefox.</p>
-          <button id="settings-connect-bookmarks" type="button">Connect Firefox bookmarks</button>
-          <details id="advanced-pin-settings"><summary>Named shortcuts</summary><button id="edit-pins" type="button" disabled>Edit named shortcuts</button></details>
-        </details>
-
-        <details id="managed-section" class="settings-card">
-          <summary><h2>Built-in block list</h2></summary>
-          <p id="managed-status">Loading the bundled blocking list…</p>
-          <details><summary>Source and update details</summary>
-            <p id="managed-details" class="note"></p><p id="managed-source" class="mono"></p><p class="note">Temporary access and Journey cannot override this list. An exact allowed-site entry overrides a managed entry. Additional subdomains remain subject to managed blocking; your own blocked-site rules always win.</p>
-          </details>
-        </details>
-
-        <details id="recovery-section" class="settings-card">
-          <summary><h2>Troubleshooting</h2></summary>
-          <p class="note">If Atlas cannot load your sites, recover your saved rules here.</p>
-          <button type="button" id="recover">Recover saved rules</button>
-          <details><summary>Saved rule details</summary><pre id="policy">No policy loaded.</pre></details>
-          <details id="curated-settings" hidden><summary>Bundled site collection</summary>
-            <div id="preset-update"><p id="preset-update-status" class="note"></p><button type="button" id="propose-defaults" hidden>Review missing sites</button></div>
-          </details>
-        </details>
-
-        <details id="diagnostics" class="settings-card">
-          <summary><h2>Diagnostics</h2></summary>
-          <p class="note">The last 200 navigation events are kept on this device. Hostnames clear on restart. The latest fault report can survive a restart. Exports include visited hostnames.</p><p id="managed-conflicts" class="note"></p>
-          <div class="actions"><label class="inline-label">Scope<select id="diagnostic-scope" class="size-small"><option value="selected">Selected tab</option><option value="all">All tabs</option></select></label><button type="button" id="export-diagnostics" class="size-small">Export JSON</button><button type="button" id="clear-diagnostics" class="size-small destructive">Clear log</button></div>
-          <div class="table-scroll" id="diagnostic-table" tabindex="0" role="region" aria-label="Recent navigation events" hidden><table><caption class="sr-only">Recent navigation events</caption><thead><tr><th>Sequence</th><th>Event</th><th>Tab / navigation</th><th>Hostname</th><th>Core result</th><th>Journey</th></tr></thead><tbody id="diagnostic-rows"></tbody></table></div>
-          <p id="diagnostic-empty" class="empty-state" role="status">Loading recent events…</p>
-          <p id="startup-diagnostic" class="note"></p><p id="action-diagnostic" class="mono"></p>
-        </details>
-
-      <section id="vault-section" class="vault-page" hidden aria-label="Vault"><span id="vault-section-title" class="sr-only">Vault</span>
-        <header class="vault-intro"><h1 class="workflow-title" id="vault-heading" tabindex="-1">Vault</h1></header>
-        <p id="vault-empty" class="empty-state" role="status"></p><div id="vault-empty-actions"></div>
-        <div id="vault-panel" hidden>
-          <div class="vault-state"><div><h2 id="vault-phase" aria-live="polite"></h2><p id="vault-ready-at"></p></div><p id="vault-deadline" class="deadline"></p><p id="vault-summary"></p></div>
-          <section id="vault-contents" class="vault-contents" tabindex="0" aria-label="Proposed changes"><h2 class="sr-only">Your proposed changes</h2><ul id="vault-changes" class="batch-items"></ul>
-            <div id="vault-settings-comparison" class="table-scroll" hidden><table class="change-comparison"><caption>Timing changes</caption><thead><tr><th>Setting</th><th>Active</th><th>Proposed</th></tr></thead><tbody id="vault-settings-rows"></tbody></table></div>
-            <section id="vault-destination-review" hidden><ul id="vault-destination-items" class="batch-items"></ul></section>
-            <p id="vault-impact" class="note"></p><details class="technical-review"><summary>Technical details</summary><pre id="vault-review"></pre></details>
+            </form>
           </section>
-          <div class="workflow-footer"><div id="vault-protection-actions" class="actions"><button type="button" id="confirm-policy" disabled class="primary">Confirm change</button><button id="return-to-sites" type="button">Back to sites</button><button type="button" id="cancel-policy" class="text-button destructive">Cancel change</button></div></div>
+
+          <section id="appearance-settings" class="settings-panel" aria-labelledby="appearance-title" hidden>
+            <h2 tabindex="-1" id="appearance-title">Appearance</h2>
+            <div class="setting-row">
+              <div><label for="atlas-theme">Theme</label><span class="field-help">Applies to Atlas pages and the toolbar popup.</span></div>
+              <select id="atlas-theme" aria-describedby="theme-save-status"><option value="celestial">Celestial</option><option value="parchment">Parchment</option><option value="oppenheimer">Oppenheimer</option></select>
+            </div>
+            <p id="theme-save-status" class="note inline-feedback" role="status"></p>
+            <button id="theme-retry" type="button" class="size-small" hidden>Retry appearance save</button>
+            <details id="animation-options">
+              <summary>Customize animation</summary>
+              <form id="orbital-settings" aria-label="Orbital appearance">
+                <label class="setting-row">Particles<select name="count"></select></label>
+                <label class="setting-row">Time on each shape (seconds)<input name="hold" type="number" step="any" required></label>
+                <label class="setting-row">Time between shapes (seconds)<input name="morph" type="number" step="any" required></label>
+                <div class="setting-row">Particle colors
+                  <div class="orbital-colours"><label>Cool<input name="cool" type="color"></label><label>Warm<input name="amber" type="color"></label><label>Highlight<input name="highlight" type="color"></label></div>
+                </div>
+                <button type="submit" class="primary">Save animation</button><p class="note" role="status"></p>
+              </form>
+            </details>
+          </section>
+
+          <section id="advanced-settings" class="settings-panel" aria-labelledby="advanced-title" hidden>
+            <h2 tabindex="-1" id="advanced-title">Advanced</h2>
+            <details id="journey-settings">
+              <summary>Journeys</summary>
+              <p>An allowed site may take you through other websites, for example to sign in.</p>
+              <ul id="other-journeys" hidden></ul>
+              <p id="journey-status" class="inline-feedback" role="status"></p>
+              <form id="journey-form" class="timing-form" aria-label="Journey limits">
+                <div class="setting-row">
+                  <div><label for="journey-lifetime">Time limit</label>
+                    <span class="field-help" id="help-journey-lifetime">How long you can spend on the way to an allowed site.</span>
+                    <span class="field-help" id="active-journey-lifetime" hidden></span>
+                  </div>
+                  <div class="duration-input"><input id="journey-lifetime" type="number" min="0" step="any" required aria-describedby="help-journey-lifetime active-journey-lifetime"><select id="journey-lifetime-unit" aria-label="Journey time limit unit"></select></div>
+                </div>
+                <div class="setting-row">
+                  <div><label for="journey-hops">Maximum steps</label>
+                    <span class="field-help" id="help-journey-hops">How many steps you can take on the way.</span>
+                    <span class="field-help" id="active-journey-hops" hidden></span>
+                  </div>
+                  <input id="journey-hops" type="number" min="1" step="1" required aria-describedby="help-journey-hops active-journey-hops">
+                </div>
+              <div id="journey-notice" class="timing-note" hidden>
+                <span id="journey-message" role="status"></span>
+                <button type="button" class="text-button size-small" id="journey-vault" hidden>View Vault</button>
+              </div>
+              <div class="timing-actions" id="journey-actions" hidden>
+                <button type="button" class="text-button" id="discard-journey">Discard changes</button>
+                <button type="submit" class="primary" id="propose-journey">Save changes</button>
+              </div>
+              </form>
+            </details>
+
+            <details id="home-settings">
+              <summary>Firefox bookmark sync</summary>
+              <p>Atlas syncs bookmarks on the Firefox toolbar automatically. Manage folders and their contents in Firefox.</p>
+              <p class="note">While connected, unpinning a site deletes its synced toolbar bookmarks.</p>
+              <div class="actions">
+                <button id="settings-connect-bookmarks" type="button">Connect Firefox bookmarks</button>
+                <button id="edit-pins" type="button" disabled>Edit named shortcuts</button>
+              </div>
+              <p class="note">You can edit named shortcuts even when disconnected or unpinned. On Home, right-click a pin or press Shift+F10 to edit it.</p>
+            </details>
+
+            <details id="managed-section">
+              <summary>Built-in block list</summary>
+              <p id="managed-status">Loading the bundled blocking list…</p>
+              <details><summary>Source and update details</summary>
+                <p id="managed-details" class="note"></p><p id="managed-source" class="mono"></p><p class="note">Temporary access and Journey cannot override this list. An exact allowed-site entry overrides a managed entry. Additional subdomains remain subject to managed blocking; your own blocked-site rules always win.</p>
+              </details>
+            </details>
+
+            <details id="recovery-section">
+              <summary>Troubleshooting</summary>
+              <p class="note">Check saved rules after an interruption. Recovery keeps existing rules and waits.</p>
+              <button type="button" id="recover">Recover saved rules</button>
+              <details><summary>Saved rule details</summary><pre id="policy">No policy loaded.</pre></details>
+              <details id="curated-settings" hidden><summary>Bundled site collection</summary>
+                <div id="preset-update"><p id="preset-update-status" class="note"></p><button type="button" id="propose-defaults" hidden>Request restoration in Vault</button><button type="button" class="text-button" id="restoration-vault" hidden>View Vault</button></div>
+              </details>
+            </details>
+
+            <details id="diagnostics">
+              <summary>Diagnostics</summary>
+              <p class="note">The last 200 navigation events are kept on this device. Hostnames clear on restart. The latest fault report can survive a restart. Exports include visited hostnames. Export also includes troubleshooting details for this installation.</p><p id="managed-conflicts" class="note"></p>
+              <div class="actions"><label class="inline-label">Scope<select id="diagnostic-scope" class="size-small"><option value="selected">Selected tab</option><option value="all">All tabs</option></select></label><button type="button" id="export-diagnostics" class="size-small">Export JSON</button><button type="button" id="clear-diagnostics" class="size-small destructive">Clear selected log</button></div>
+              <div class="table-scroll" id="diagnostic-table" tabindex="0" role="region" aria-label="Recent navigation events" hidden><table><caption class="sr-only">Recent navigation events</caption><thead><tr><th>Sequence</th><th>Event</th><th>Tab / navigation</th><th>Hostname</th><th>Core result</th><th>Journey</th></tr></thead><tbody id="diagnostic-rows"></tbody></table></div>
+              <p id="diagnostic-empty" class="empty-state" role="status">Loading recent events…</p>
+              <p id="startup-diagnostic" class="note"></p><p id="action-diagnostic" class="mono"></p>
+            </details>
+
+          </section>
         </div>
       </section>
-
-      </div></section>
 
     </main>
   </div>

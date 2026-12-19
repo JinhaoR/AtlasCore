@@ -1,4 +1,4 @@
-import { evaluate, readConfiguration } from '@atlas/core';
+import { evaluateMany, readConfiguration } from '@atlas/core';
 /** Read-only settings summary, never authorization or command preparation.
  * Key by complete contents: observation identities may change without new terms,
  * and a mutable caller must not retain stale display information. */
@@ -10,7 +10,8 @@ export function createPresetCoverage(hostnames) {
         if (nextKey === key)
             return missing;
         key = nextKey;
-        missing = Object.freeze(terms.filter(hostname => !policy || evaluate({ hostname }, policy).outcome !== 'ALLOW'));
+        const decisions = policy && evaluateMany(terms.map(hostname => ({ hostname })), policy);
+        missing = decisions ? Object.freeze(terms.filter((_, i) => decisions[i].outcome !== 'ALLOW')) : terms;
         return missing;
     };
 }
@@ -23,12 +24,12 @@ function seconds(milliseconds) {
 export const durationUnits = { seconds: 1000, minutes: 60_000, hours: 3_600_000, days: 86_400_000 };
 export const timingFields = [
     { id: 'access-wait', label: 'Temporary access wait', value: (config) => config.accessTiming.waitMs },
-    { id: 'access-window', label: 'Temporary access confirmation', value: (config) => config.accessTiming.confirmationWindowMs },
+    { id: 'access-window', label: 'Temporary access time to confirm', value: (config) => config.accessTiming.confirmationWindowMs },
     { id: 'grant-duration', label: 'Access duration', value: (config) => config.accessTiming.grantDurationMs },
     { id: 'vault-wait', label: 'Vault wait', value: (config) => config.vaultTiming.waitMs },
-    { id: 'vault-window', label: 'Vault confirmation', value: (config) => config.vaultTiming.confirmationWindowMs },
-    { id: 'journey-lifetime', label: 'Journey lifetime', value: (config) => config.journeyLimits.lifetimeMs },
-    { id: 'journey-hops', label: 'Maximum hops', value: (config) => config.journeyLimits.maxHops },
+    { id: 'vault-window', label: 'Vault time to confirm', value: (config) => config.vaultTiming.confirmationWindowMs },
+    { id: 'journey-lifetime', label: 'Journey time limit', value: (config) => config.journeyLimits.lifetimeMs },
+    { id: 'journey-hops', label: 'Maximum steps', value: (config) => config.journeyLimits.maxHops },
 ];
 export function timingDisplay(field, config) {
     const value = field.value(config);
@@ -42,7 +43,8 @@ export function timingDisplay(field, config) {
 }
 export function timingLabel(field, config) {
     const { amount, unit } = timingDisplay(field, config);
-    return `${amount} ${amount === '1' ? unit.slice(0, -1) : unit}`;
+    const label = unit === 'hops' ? 'steps' : unit;
+    return `${amount} ${amount === '1' ? label.slice(0, -1) : label}`;
 }
 export function settingsCopy(config) {
     return timingFields.map(field => `${field.label}: ${timingLabel(field, config)}`).join(' · ');

@@ -2,6 +2,10 @@
 
 ## Firefox screenshots
 
+See [Independent Vault and direct site editing](../evidence/independent-vault/README.md)
+for the current development header, Temporary access, Settings, Sites, Vault
+and responsive examples. Earlier captures below retain their original context.
+
 Oppenheimer Home centres Atlas over search on [desktop](oppenheimer-centered.png)
 at 1440 × 900 and in [a smaller window](oppenheimer-centered-small.png) at 1060 × 680.
 [Parchment Home](parchment-clear-centre.png) shows the rose with its centre clear.

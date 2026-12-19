@@ -1,9 +1,10 @@
 import { nonnegativeInteger, positiveInteger } from "./access-state.js";
-import { evaluate } from "./evaluate.js";
-import type { Policy } from "./models.js";
+import { evaluateMany } from "./evaluate.js";
+import type { Policy, Decision } from "./models.js";
+import type { AtlasConfiguration } from './atlas-models.js';
 import type {
   PolicyCancellation, PolicyClassification, PolicyClassificationChange, PolicyListChanges,
-  PolicyProposal, PolicyProposalResult, PolicyReviewResult, VaultCommitPreparation,
+  PolicyProposal, PolicyProposalResult, PolicyReview, PolicyReviewResult, VaultCommitPreparation,
   VaultContext, VaultError, VaultRejection, VaultState,
 } from "./vault-models.js";
 import {
@@ -78,8 +79,7 @@ function listChanges(before: readonly string[], after: readonly string[]): Polic
   };
 }
 
-function classification(hostname: string, policy: Policy): PolicyClassification {
-  const decision = evaluate(hostname, policy);
+function classification(decision: Decision): PolicyClassification {
   return decision.outcome === "ALLOW" ? "WHITELIST"
     : decision.outcome === "DENY" ? "BLACKLIST" : "GREYLIST";
 }
@@ -93,33 +93,37 @@ export function reviewPolicyProposal(proposalId: unknown, input: unknown): Polic
   if (typeof proposal === "string") return { ok: false, reason: proposal };
   if (proposal.basePolicyRevision !== policyRevision) return { ok: false, reason: "POLICY_CHANGED" };
   if (configuration !== undefined && proposal.baseConfigurationRevision !== configurationRevision) return { ok: false, reason: 'CONFIGURATION_CHANGED' };
+  return freezeVaultData({ ok: true, review: reviewTerms(proposal, policy, now, configuration) });
+}
+
+/** Operates only on terms from the already validated snapshot. */
+export function reviewTerms(proposal: PolicyProposal, policy: Policy, now: number,
+  configuration?: AtlasConfiguration): PolicyReview {
   const candidate = proposal.candidatePolicy;
   const hosts = [...new Set([
     ...policy.whitelist, ...policy.blacklist, ...candidate.whitelist, ...candidate.blacklist,
     ...(policy.whitelistSubdomains ?? []), ...(candidate.whitelistSubdomains ?? []),
   ])].sort();
   const classifications: PolicyClassificationChange[] = [];
-  for (const hostname of hosts) {
-    const before = classification(hostname, policy);
-    const after = classification(hostname, candidate);
+  const prior = evaluateMany(hosts, policy), proposed = evaluateMany(hosts, candidate);
+  for (const [i, hostname] of hosts.entries()) {
+    const before = classification(prior[i]!);
+    const after = classification(proposed[i]!);
     if (before !== after) classifications.push({ hostname, before, after });
   }
-  return freezeVaultData({
-    ok: true,
-    review: {
-      proposalId: proposal.id, basePolicyRevision: proposal.basePolicyRevision,
-      candidatePolicy: candidate, createdAt: proposal.createdAt,
-      readyAt: proposal.readyAt, confirmBy: proposal.confirmBy,
-      phase: now >= proposal.confirmBy ? "EXPIRED" : now < proposal.readyAt ? "WAITING" : "READY",
-      whitelist: listChanges(policy.whitelist, candidate.whitelist),
-      ...(policy.whitelistSubdomains === undefined && candidate.whitelistSubdomains === undefined ? {}
-        : { whitelistSubdomains: listChanges(policy.whitelistSubdomains ?? [], candidate.whitelistSubdomains ?? []) }),
-      blacklist: listChanges(policy.blacklist, candidate.blacklist),
-      classifications, invalidatesAccess: !samePolicy(candidate, policy),
-      ...(configuration === undefined ? {} : { currentConfiguration: configuration,
-        candidateConfiguration: proposal.candidateConfiguration!, baseConfigurationRevision: proposal.baseConfigurationRevision! }),
-    },
-  });
+  return {
+    proposalId: proposal.id, basePolicyRevision: proposal.basePolicyRevision,
+    candidatePolicy: candidate, createdAt: proposal.createdAt,
+    readyAt: proposal.readyAt, confirmBy: proposal.confirmBy,
+    phase: now >= proposal.confirmBy ? "EXPIRED" : now < proposal.readyAt ? "WAITING" : "READY",
+    whitelist: listChanges(policy.whitelist, candidate.whitelist),
+    ...(policy.whitelistSubdomains === undefined && candidate.whitelistSubdomains === undefined ? {}
+      : { whitelistSubdomains: listChanges(policy.whitelistSubdomains ?? [], candidate.whitelistSubdomains ?? []) }),
+    blacklist: listChanges(policy.blacklist, candidate.blacklist),
+    classifications, invalidatesAccess: !samePolicy(candidate, policy),
+    ...(configuration === undefined ? {} : { currentConfiguration: configuration,
+      candidateConfiguration: proposal.candidateConfiguration!, baseConfigurationRevision: proposal.baseConfigurationRevision! }),
+  };
 }
 
 /** Explicit confirmation computes a complete candidate. It does not publish or save policy. */

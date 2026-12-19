@@ -4,13 +4,14 @@ import time
 def paint_access(c, phases):
     """Static geometry only. Use greylist-controls for actual requests and actions."""
     c.script('''const phases=arguments[0];
-      document.querySelector('#temporary-section').hidden=!phases.length;
+      const legacy=document.querySelector('#temporary-section');
+      if (legacy) legacy.hidden=!phases.length;
       document.querySelector('#temporary-empty').hidden=true;
       document.querySelector('#temporary-unavailable').hidden=true;
       document.querySelector('#pending-access-list').innerHTML=phases.map((phase,i)=>{
         const active=phase==='active', waiting=phase==='waiting';
         const label=active?'Access expires in':waiting?'Confirmation available in':'Confirm within';
-        const action=waiting?'':active?'<button class="size-small">Open site</button>':'<button class="primary size-small">Allow access</button>';
+        const action=waiting?'':active?'<button class="size-small">Open site</button>':'<button class="primary size-small">'+(legacy?'Allow access':'Confirm access')+'</button>';
         return `<li class="temporary-row"><span class="temporary-copy"><strong class="temporary-name">Research ${i+1}</strong>
           <span class="temporary-scope">example.localhost</span>
           <span class="access-status" data-phase="${phase}">${label} <span class="access-countdown">0:30</span></span></span>

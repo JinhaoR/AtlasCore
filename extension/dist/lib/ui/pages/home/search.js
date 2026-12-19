@@ -63,6 +63,7 @@ export function initializeHomeSearch(root, options) {
             }
         }
         setProperty(element('search-results'), 'hidden', searchActions.length === 0);
+        setProperty(element('home-add-site'), 'disabled', busy || !expanded || searchActions.length > 0);
         setProperty(element('search-empty'), 'hidden', !hasCommittedCollection(view?.controller) || searchInput.value.trim() === '' || searchActions.length > 0);
         setAttribute(searchInput, 'aria-expanded', String(expanded));
         if (expanded && highlighted >= 0)
@@ -75,7 +76,31 @@ export function initializeHomeSearch(root, options) {
         }
     }
     searchInput.addEventListener('input', () => { searchOpen = true; renderSearch(); });
-    searchInput.addEventListener('blur', () => { searchOpen = false; renderSearch(); });
+    const add = element('home-add-site');
+    add.addEventListener('click', () => {
+        if (searchActions.length || !searchOpen || options.busy() || !hasCommittedCollection(options.current()?.controller))
+            return;
+        const query = searchInput.value.trim();
+        if (query) {
+            searchOpen = false;
+            renderSearch();
+            options.addSite(query);
+        }
+    });
+    add.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            searchInput.focus();
+            searchOpen = false;
+            renderSearch();
+        }
+    });
+    root.addEventListener('focusout', event => {
+        if (!(event.relatedTarget instanceof Node && root.contains(event.relatedTarget))) {
+            searchOpen = false;
+            renderSearch();
+        }
+    });
     searchInput.addEventListener('focus', () => { searchOpen = true; renderSearch(); });
     const outside = (event) => { if (!root.contains(event.target)) {
         searchOpen = false;

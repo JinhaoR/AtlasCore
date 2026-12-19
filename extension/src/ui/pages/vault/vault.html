@@ -1,13 +1,29 @@
-      <section id="vault-section" class="vault-page" hidden aria-label="Vault"><span id="vault-section-title" class="sr-only">{{vault}}</span>
-        <header class="vault-intro"><h1 class="workflow-title" id="vault-heading" tabindex="-1">{{vault}}</h1></header>
-        <p id="vault-empty" class="empty-state" role="status"></p><div id="vault-empty-actions"></div>
-        <div id="vault-panel" hidden>
-          <div class="vault-state"><div><h2 id="vault-phase" aria-live="polite"></h2><p id="vault-ready-at"></p></div><p id="vault-deadline" class="deadline"></p><p id="vault-summary"></p></div>
-          <section id="vault-contents" class="vault-contents" tabindex="0" aria-label="Proposed changes"><h2 class="sr-only">{{yourProposedChanges}}</h2><ul id="vault-changes" class="batch-items"></ul>
-            <div id="vault-settings-comparison" class="table-scroll" hidden><table class="change-comparison"><caption>{{timingChanges}}</caption><thead><tr><th>{{setting}}</th><th>{{active}}</th><th>{{proposed}}</th></tr></thead><tbody id="vault-settings-rows"></tbody></table></div>
-            <section id="vault-destination-review" hidden><ul id="vault-destination-items" class="batch-items"></ul></section>
-            <p id="vault-impact" class="note"></p><details class="technical-review"><summary>{{fullProposalDetails}}</summary><pre id="vault-review"></pre></details>
-          </section>
-          <div class="workflow-footer"><div id="vault-protection-actions" class="actions"><button type="button" id="confirm-policy" disabled class="primary">{{confirmChange}}</button><button id="return-to-sites" type="button">{{backToSites}}</button><button type="button" id="cancel-policy" class="text-button destructive">{{cancelProposal}}</button></div></div>
-        </div>
-      </section>
+<section id="vault-section" class="decision-page" hidden aria-labelledby="vault-heading">
+  <h1 id="vault-heading" tabindex="-1">{{vault}}</h1>
+  <div id="vault-notice" class="inline-feedback" role="status" aria-atomic="true"></div>
+  <div id="vault-phase" class="sr-only" role="status" aria-atomic="true"></div>
+  <p id="vault-unavailable" class="note">Checking pending changes…</p>
+  <button type="button" class="text-button" id="vault-recovery" hidden>Recover saved rules</button>
+  <div id="vault-empty" class="decision-empty" hidden>
+    <h2>No pending changes</h2>
+    <p>Changes to website access and protection settings appear here for you to confirm.</p>
+  </div>
+  <p id="vault-impact" class="note" hidden></p>
+  <section id="vault-ready" class="vault-group" aria-labelledby="ready-title" hidden>
+    <h2 id="ready-title" tabindex="-1">Ready to confirm</h2>
+    <ul class="vault-list" id="ready-list"></ul>
+    <div id="vault-bulk" hidden>
+      <span class="note">Ready site changes only</span>
+      <button id="confirm-sites" type="button" class="primary"></button>
+    </div>
+  </section>
+  <section id="vault-waiting" class="vault-group" aria-labelledby="waiting-title" hidden>
+    <h2 id="waiting-title" tabindex="-1">Waiting</h2>
+    <ul class="vault-list" id="waiting-list"></ul>
+  </section>
+  <section id="vault-conflict" class="vault-group" aria-labelledby="conflict-title" hidden>
+    <h2 id="conflict-title" tabindex="-1">Needs attention</h2>
+    <p class="note">The saved rules changed. Edit the affected site or cancel the change and start again.</p>
+    <ul class="vault-list" id="conflict-list"></ul>
+  </section>
+</section>

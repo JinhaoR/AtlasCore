@@ -1,5 +1,6 @@
 import { renderInlineFeedback } from '../feedback.js';
 import { BookmarkSession, defaultBookmarkPages, validBookmarkPage, type BookmarkPage } from '../../presentation/home-bookmarks.js';
+import { unpinWarning } from './unpin-warning.js';
 import { nativeDialog } from '../dialog.js';
 import { fieldError } from '../field-error.js';
 import { destinationId } from '../../presentation/home-model.js';
@@ -177,6 +178,11 @@ export function initializeBookmarkEditor(dialog: HTMLDialogElement, session: Boo
   }
   async function savePages(reviewed: boolean) {
     const button = el<HTMLButtonElement>(reviewed ? 'save-reviewed-bookmarks' : 'save-bookmarks');
+    const id = session.parentId;
+    if (id && !session.draft.length && pins.includes(id) && session.saved?.value?.groups.some(g => g.parentId === id)) {
+      const warning = unpinWarning(id);
+      if (warning && !window.confirm(`Saving without any pages unpins this site. ${warning} Save anyway?`)) return;
+    }
     const saved = await run(button, () => session.save(reviewed));
     if (saved) {
       if (labelDirty) shortcutName.focus();
@@ -250,7 +256,10 @@ export function initializeBookmarkEditor(dialog: HTMLDialogElement, session: Boo
   const pin = el<HTMLButtonElement>('pin-bookmark-parent');
   pin.addEventListener('click', () => {
     const id = session.parentId;
-    if (id) void run(pin, async () => { await togglePin(id); });
+    if (!id) return;
+    const warning = pins.includes(id) ? unpinWarning(id) : '';
+    if (warning && !window.confirm(`${warning} Unpin this site?`)) return;
+    void run(pin, async () => { await togglePin(id); });
   });
   return {
     render(next: readonly DestinationEntry[], order: readonly string[], enabled: boolean) { entries = next; pins = order; pinEnabled = enabled; render(); },

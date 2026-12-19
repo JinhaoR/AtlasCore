@@ -17,11 +17,13 @@ import { isWhitelistRemoval, normalizePolicy } from "./policy.js";
 import { normalizeTarget } from "./target.js";
 import { isManagedBlacklist, managedBlacklistContains, type ManagedBlacklist } from "./managed-blacklist.js";
 import {
-  cancelPolicyProposal, createPolicyProposal, createSettingsProposal, prepareVaultCommit, reviewPolicyProposal,
+  cancelPolicyProposal, createPolicyProposal, createSettingsProposal, prepareVaultCommit, reviewPolicyProposal, reviewTerms,
 } from "./vault.js";
 import { freezeVaultData } from "./vault-state.js";
 
-import { readConfiguration } from "./configuration.js";
+import { readConfiguration, sameConfiguration } from "./configuration.js";
+import { confirmChanges, legacyConflict, proposeChange, readBulkIds, readProposalOperation } from './vault-operations.js';
+import { vaultCandidatePolicy, vaultChangeStatus } from './vault-changes.js';
 import { evaluateDownload, readDownloadOperation } from './download.js';
 export { readConfiguration } from "./configuration.js";
 
@@ -100,10 +102,16 @@ function readOperation(value: unknown): ParsedOperation {
       return candidatePolicy === null ? invalid('INVALID_CANDIDATE_POLICY')
         : valid({ kind, candidatePolicy, basePolicyRevision: input.basePolicyRevision });
     }
-    case "PROPOSE_SETTINGS": {
-      if (!hasJourneyFields(input, ['kind', 'candidateConfiguration'])) return invalid();
-      const candidateConfiguration = readConfiguration(input.candidateConfiguration);
-      return candidateConfiguration === null ? invalid('INVALID_CONFIGURATION') : valid({ kind, candidateConfiguration });
+    case 'PROPOSE_SITE':
+    case 'PROPOSE_RESTORE':
+    case 'PROPOSE_SETTINGS': {
+      const parsed = readProposalOperation(input);
+      return parsed.ok ? valid(parsed.value) : parsed;
+    }
+    case 'CONFIRM_SITES': {
+      if (!hasJourneyFields(input, ['kind', 'proposalIds'])) return invalid();
+      const proposalIds = readBulkIds(input.proposalIds);
+      return proposalIds ? valid({ kind, proposalIds }) : invalid();
     }
     case "REVIEW_POLICY":
     case "CONFIRM_POLICY":
@@ -362,22 +370,63 @@ export function planAtlasOperation(operationInput: unknown, contextInput: unknow
       return journeyPlan(operation.kind,
         end(operation.journeyId, operation.contextId, journeyContext(observation, now)), observation);
     }
-    case "PROPOSE_SETTINGS":
-    case "PROPOSE_POLICY": {
+    case 'PROPOSE_SITE':
+    case 'PROPOSE_RESTORE':
+    case 'PROPOSE_SETTINGS':
+    case 'PROPOSE_POLICY': {
+      if (operation.kind !== 'PROPOSE_POLICY'
+        && (operation.kind !== 'PROPOSE_SETTINGS' || operation.baseConfigurationRevision !== undefined)) {
+        const created = proposeChange(observation, now, operation, managedList);
+        return created.ok ? makePlan({ type: 'TRANSITION_PREPARED', operation: operation.kind, id: created.value.id },
+          observation, created.value.snapshot) : reject(created.reason, observation);
+      }
+      // Legacy clients retain a frozen whole-policy batch and both revision guards.
+      if (legacyConflict(observation, operation.kind === 'PROPOSE_POLICY' ? operation.candidatePolicy : observation.policy,
+        operation.kind === 'PROPOSE_SETTINGS', observation.vaultState.changes.filter(c => c.confirmBy > now)))
+        return reject('PROPOSAL_CONFLICT', observation);
+      const legacy = vaultContext(observation, now);
+      const pending = legacy.state.pendingProposal;
+      // An expired legacy row has no visible Cancel action. Only a successful
+      // new batch can replace that slot, without recycling its identity.
+      if (pending && pending.confirmBy <= now) legacy.state = { ...legacy.state, pendingProposal: null };
       const proposed = operation.kind === 'PROPOSE_SETTINGS'
-        ? createSettingsProposal(operation.candidateConfiguration, vaultContext(observation, now))
-        : createPolicyProposal(operation.candidatePolicy, vaultContext(observation, now), configuration.vaultTiming);
+        ? createSettingsProposal(operation.candidateConfiguration, legacy)
+        : createPolicyProposal(operation.candidatePolicy, legacy, configuration.vaultTiming);
       return proposed.ok ? makePlan({ type: "TRANSITION_PREPARED", operation: operation.kind, id: proposed.proposal.id },
         observation, { ...observation, vaultState: proposed.nextState }) : reject(proposed.reason, observation);
     }
     case "CANCEL_POLICY": {
+      const vaultState = observation.vaultState;
+      if (vaultState.changes.some(c => c.id === operation.proposalId)) {
+        const changes = vaultState.changes.filter(c => c.id !== operation.proposalId);
+        return makePlan({ type: 'TRANSITION_PREPARED', operation: operation.kind, id: operation.proposalId },
+          observation, { ...observation, vaultState: { ...vaultState, changes } });
+      }
+      if (vaultState.applied.some(a => a.proposalId === operation.proposalId)) return reject('ALREADY_COMMITTED', observation);
       const cancelled = cancelPolicyProposal(operation.proposalId, vaultContext(observation, now));
       return cancelled.ok ? makePlan({ type: "TRANSITION_PREPARED", operation: operation.kind, id: cancelled.proposalId },
         observation, { ...observation, vaultState: cancelled.nextState }) : reject(cancelled.reason, observation);
     }
+    case 'CONFIRM_SITES':
     case "CONFIRM_POLICY": {
+      const legacy = observation.vaultState.pendingProposal;
+      if (operation.kind === 'CONFIRM_SITES' || operation.proposalId !== legacy?.id) {
+        const bulk = operation.kind === 'CONFIRM_SITES';
+        const ids = bulk ? operation.proposalIds : [operation.proposalId];
+        if (observation.vaultState.lastApplied && ids.includes(observation.vaultState.lastApplied.proposalId))
+          return reject('ALREADY_COMMITTED', observation);
+        const confirmed = confirmChanges(observation, now, ids, bulk, managedList);
+        if (!confirmed.ok) return reject(confirmed.reason, observation);
+        const invalidated = observeJourneys(journeyContext(confirmed.value, now));
+        if (!invalidated.ok) return reject(invalidated.reason, observation);
+        const result: AtlasPlanResult = bulk ? { type: 'TRANSITION_PREPARED', operation: operation.kind, id: ids[0]! }
+          : { type: 'POLICY_COMMIT_PREPARED', proposalId: operation.proposalId, expectedPolicyRevision: observation.policyRevision };
+        return makePlan(result, observation, { ...confirmed.value, journeyState: invalidated.nextState });
+      }
       const prepared = prepareVaultCommit(operation.proposalId, vaultContext(observation, now));
       if (!prepared.ok) return reject(prepared.reason, observation);
+      if (legacyConflict(observation, legacy.candidatePolicy, !sameConfiguration(configuration, legacy.candidateConfiguration!),
+        observation.vaultState.changes.filter(c => c.confirmBy > now))) return reject('PROPOSAL_CONFLICT', observation);
       const next = { ...observation, ...prepared.candidate.nextSnapshot,
         policy: prepared.candidate.nextSnapshot.policyRevision === observation.policyRevision
           ? observation.policy : prepared.candidate.nextSnapshot.policy };
@@ -389,6 +438,16 @@ export function planAtlasOperation(operationInput: unknown, contextInput: unknow
     }
     case "REVIEW_POLICY": {
       // Review uses original validated state and publishes no observation checkpoint.
+      const change = snapshot.vaultState.changes.find(c => c.id === operation.proposalId);
+      if (change) {
+        if (vaultChangeStatus(change, snapshot, now, managedList) === 'CONFLICT') return reject('PROPOSAL_CONFLICT');
+        const proposal = { id: change.id, createdAt: change.createdAt, readyAt: change.readyAt, confirmBy: change.confirmBy,
+          candidatePolicy: vaultCandidatePolicy(change, snapshot.policy), basePolicyRevision: snapshot.policyRevision,
+          candidateConfiguration: change.kind === 'SETTINGS' ? change.candidateConfiguration : configuration,
+          baseConfigurationRevision: snapshot.configurationRevision };
+        const reviewed = reviewTerms(proposal, snapshot.policy, now, configuration);
+        return makePlan({ type: 'REVIEW', review: reviewed });
+      }
       const reviewed = reviewPolicyProposal(operation.proposalId, vaultContext(snapshot, now));
       return reviewed.ok ? makePlan({ type: "REVIEW", review: reviewed.review }) : reject(reviewed.reason);
     }

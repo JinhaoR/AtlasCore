@@ -1,7 +1,7 @@
 import { evaluate, isWhitelistRemoval, normalizeTarget, planAtlasOperation } from '@atlas/core';
 import { policyDestinationIndex } from './destinations.js';
 import { destinationId, pinnedDestinations } from '../presentation/home-model.js';
-import { readDestinationPreferences, validDestinationId } from './destination-metadata.js';
+import { pendingLegacy, readDestinationPreferences, validDestinationId } from './destination-metadata.js';
 import { canUseSubdomainScope } from './subdomain-scope.js';
 export const samePolicy = (a, b) => ['whitelist', 'blacklist', 'whitelistSubdomains'].every(key => {
     const left = a[key] ?? [], right = b[key] ?? [];
@@ -120,7 +120,7 @@ export function validateDraftCandidate(draft, baseline, snapshot) {
     if (!assessment.candidatePolicy || !assessment.policyChanged || assessment.stale.length)
         return assessment;
     const removal = isWhitelistRemoval(snapshot.policy, assessment.candidatePolicy);
-    if (snapshot.vaultState.pendingProposal && !removal)
+    if (pendingLegacy(snapshot) && !removal)
         return assessment;
     const now = Math.max(snapshot.accessState.lastObservedAt, snapshot.vaultState.lastObservedAt, snapshot.journeyState.lastObservedAt);
     const operation = removal ? { kind: 'REMOVE_WHITELIST', candidatePolicy: assessment.candidatePolicy, basePolicyRevision: baseline.policyRevision }
@@ -192,7 +192,7 @@ export function readDestinationDraft(value) {
         return null;
     if (item.editor !== null) {
         const e = item.editor;
-        if (!e || e.id !== null && !validDestinationId(e.id) || typeof e.name !== 'string' || e.name.length > 100
+        if (!e || e.replaceId !== undefined && (!Number.isSafeInteger(e.replaceId) || e.replaceId < 1) || e.id !== null && !validDestinationId(e.id) || typeof e.name !== 'string' || e.name.length > 100
             || typeof e.hostname !== 'string' || e.hostname.length > 253 || typeof e.category !== 'string' || e.category.length > 64
             || typeof e.extra !== 'string' || e.extra.length > 4000 || !['WHITELIST', 'BLACKLIST', 'PRESERVE'].includes(e.access)
             || typeof e.www !== 'boolean' || typeof e.pinned !== 'boolean'

@@ -12,15 +12,18 @@ async function remove(f, id = original.id) {
 }
 async function add(f, host = 'new.example') {
   f.el('add-site').fire('click'); f.el('site-name').value = 'New'; f.el('site-hostname').value = host;
-  f.el('site-category').value = 'Research'; f.el('site-access').value = 'WHITELIST'; await f.stage();
+  f.el('site-category').value = 'Research'; f.access('WHITELIST'); await f.stage();
 }
 
 test('a reviewed Whitelist-only removal applies without time passing or creating a Vault proposal', async t => {
   const f = await sitesFixture(t), before = f.controller.getView().snapshot, now = f.clock.time;
+  let prompt;
+  window.confirm = text => {prompt=text;return false;};
   await remove(f);
-  assert.deepEqual(f.controller.getView().snapshot, before, 'staging cannot modify authority');
-  assert.equal(f.el('submit-destination-draft').textContent, 'Apply removal');
-  await f.submit();
+  assert.match(prompt, /root\.example/);
+  assert.deepEqual(f.controller.getView().snapshot, before, 'declining cannot modify authority');
+  window.confirm = () => true;
+  await remove(f);
   const after = f.controller.getView().snapshot;
   assert.equal(evaluate('root.example', after.policy).outcome, 'GREYLIST');
   assert.equal(after.policyRevision, before.policyRevision + 1); assert.equal(f.clock.time, now);
@@ -35,11 +38,11 @@ test('a reviewed Whitelist-only removal applies without time passing or creating
 test('an addition and a mixed batch retain one frozen Vault wait with no early removal', async t => {
   for (const mixed of [false, true]) await t.test(mixed ? 'mixed' : 'addition', async child => {
     const f = await sitesFixture(child), before = f.controller.getView().snapshot;
-    if (mixed) await remove(f);
-    await add(f); assert.equal(f.el('submit-destination-draft').textContent, 'Send to Vault');
-    await f.submit();
+    if (mixed) {
+      f.edit(); f.el('site-hostname').value='new.example'; f.access('WHITELIST'); await f.stage();
+    } else await add(f);
     assert.deepEqual(f.controller.getView().snapshot.policy, before.policy); assert.equal(f.removals(), 0); assert.equal(f.proposals(), 1);
-    const pending = f.controller.getView().snapshot.vaultState.pendingProposal;
+    const [pending] = f.controller.getView().snapshot.vaultState.changes;
     assert.ok(pending); assert.equal((await f.firefox.send({ kind: 'CONFIRM_POLICY', proposalId: pending.id })).result.reason, 'NOT_READY');
     await f.confirm();
     assert.equal(evaluate('new.example', f.controller.getView().snapshot.policy).outcome, 'ALLOW');
@@ -49,8 +52,7 @@ test('an addition and a mixed batch retain one frozen Vault wait with no early r
 
 test('Blacklist removal cannot use the immediate Whitelist workflow', async t => {
   const f = await sitesFixture(t); await remove(f, 'host:blocked.example');
-  assert.equal(f.el('submit-destination-draft').textContent, 'Send to Vault');
-  await f.submit(); assert.equal(f.removals(), 0); assert.equal(f.proposals(), 1);
+  assert.equal(f.controller.getView().snapshot.vaultState.changes[0].kind,'SITE'); assert.equal(f.removals(), 0); assert.equal(f.proposals(), 1);
   assert.equal(evaluate('blocked.example', f.controller.getView().snapshot.policy).reason, 'BLACKLISTED');
 });
 
@@ -58,7 +60,7 @@ test('removal while another frozen proposal exists preserves its contents and ma
   const f = await sitesFixture(t), current = f.controller.getView().snapshot;
   await f.firefox.send({ kind: 'PROPOSE_POLICY', candidatePolicy: { ...current.policy, whitelist: [...current.policy.whitelist, 'external.example'] } });
   const frozen = f.controller.getView().snapshot.vaultState.pendingProposal;
-  await remove(f); await f.submit();
+  await remove(f);
   assert.equal(f.removals(), 1); assert.deepEqual(f.controller.getView().snapshot.vaultState.pendingProposal, frozen);
   assert.equal(evaluate('root.example', f.controller.getView().snapshot.policy).outcome, 'GREYLIST');
   f.clock.time = frozen.readyAt;
@@ -67,7 +69,7 @@ test('removal while another frozen proposal exists preserves its contents and ma
 
 test('unknown removal acknowledgements recover desired state without resending the command', async t => {
   for (const mode of ['UNKNOWN_BEFORE', 'UNKNOWN_AFTER']) await t.test(mode, async child => {
-    const f = await sitesFixture(child); await remove(f); f.commandMode(mode); await f.submit();
+    const f = await sitesFixture(child); f.commandMode(mode); await remove(f);
     assert.equal(f.sites.session().value.receipt.phase, 'PREPARED'); assert.equal(f.removals(), 1);
     assert.equal(f.controller.getView().snapshot.policy.whitelist.includes('root.example'), mode === 'UNKNOWN_BEFORE');
     f.commandMode('OK'); f.el('check-draft-submission').fire('click'); await f.flush();
@@ -79,22 +81,22 @@ test('unknown removal acknowledgements recover desired state without resending t
 
 test('failed durable draft saving never sends an immediate policy operation', async t => {
   const f = await sitesFixture(t), before = f.controller.getView().snapshot;
-  f.draftMode('FAILED'); await remove(f); await f.submit();
+  f.draftMode('FAILED'); await remove(f);
   assert.equal(f.removals(), 0); assert.deepEqual(f.controller.getView().snapshot, before);
   assert.equal(f.sites.session().unsaved, true);
-  f.draftMode('OK'); f.el('retry-destination-draft').fire('click'); await f.flush(); await f.submit();
+  f.draftMode('OK'); f.el('retry-destination-draft').fire('click'); await f.flush(); await remove(f);
   assert.equal(f.removals(), 1); assert.equal(evaluate('root.example', f.controller.getView().snapshot.policy).outcome, 'GREYLIST');
 });
 
 test('a real repository write failure retains old authority and requires explicit recovery/review', async t => {
-  const f = await sitesFixture(t); await remove(f);
+  const f = await sitesFixture(t);
   const addReceipt = IDBObjectStore.prototype.add; let attempts = 0;
   IDBObjectStore.prototype.add = function (...args) {
     if (this.name === 'receipts') { attempts++; throw new DOMException('Synthetic quota', 'QuotaExceededError'); }
     return addReceipt.apply(this, args);
   };
   t.after(() => { IDBObjectStore.prototype.add = addReceipt; });
-  await f.submit();
+  await remove(f);
   assert.equal(attempts, 1); assert.equal(f.controller.getView().status, 'UNAVAILABLE');
   assert.equal(evaluate('root.example', f.controller.getView().snapshot.policy).outcome, 'ALLOW');
   assert.equal(f.sites.session().value.receipt.phase, 'PREPARED'); assert.equal(f.removals(), 1);
@@ -105,7 +107,7 @@ test('a real repository write failure retains old authority and requires explici
 });
 
 test('post-commit presentation retry never repeats a successful removal', async t => {
-  const f = await sitesFixture(t); await remove(f); f.mode('FAIL'); await f.submit();
+  const f = await sitesFixture(t); f.mode('FAIL'); await remove(f);
   assert.equal(f.sites.session().value.receipt.phase, 'APPLYING');
   const revision = f.controller.getView().snapshot.policyRevision;
   assert.equal(f.removals(), 1); assert.equal(evaluate('root.example', f.controller.getView().snapshot.policy).outcome, 'GREYLIST');
@@ -116,7 +118,6 @@ test('post-commit presentation retry never repeats a successful removal', async 
 
 test('a concurrent removal cannot be undone by an older complete candidate', async t => {
   const f = await sitesFixture(t, { policy: { whitelist: ['root.example', 'other.example'], blacklist: ['blocked.example'] } });
-  await remove(f);
   const send = f.settings.propose; let raced = false;
   f.settings.propose = async command => {
     if (command.kind === 'REMOVE_WHITELIST' && !raced) {
@@ -125,24 +126,26 @@ test('a concurrent removal cannot be undone by an older complete candidate', asy
     }
     return send(command);
   };
-  await f.submit();
+  await remove(f);
   assert.equal(f.controller.getView().snapshot.policy.whitelist.includes('root.example'), true);
   assert.equal(f.controller.getView().snapshot.policy.whitelist.includes('other.example'), false);
-  assert.equal(f.sites.session().value.receipt.phase, 'RESOLVED'); assert.ok(f.sites.session().value.draft);
+  assert.equal(f.sites.session().value.receipt.phase, 'RESOLVED'); assert.ok(f.sites.session().value.receipt.draft);
 });
 
 test('parent-scope coverage is disclosed instead of falsely promising that exact removal blocks the host', async t => {
   const f = await sitesFixture(t, { policy: { whitelist: ['root.example', 'child.root.example'], blacklist: [], whitelistSubdomains: ['root.example'] } });
+  let summary;
+  window.confirm = text => {summary=text;return true;};
   await remove(f, 'host:child.root.example');
-  const summary = f.el('destination-draft-items').children[0].children[0].children.map(n => n.textContent).join('\n');
-  assert.match(summary, /Still allowed by another saved scope: child\.root\.example/);
-  await f.submit();
+  assert.match(summary, /Still allowed by another saved rule: child\.root\.example/);
   assert.equal(f.removals(), 1); assert.equal(f.controller.getView().snapshot.policy.whitelist.includes('child.root.example'), false);
   assert.equal(evaluate('child.root.example', f.controller.getView().snapshot.policy).reason, 'WHITELISTED_SCOPE');
 });
 
 test('forged removal receipts cannot disguise additions or Blacklist changes and websites cannot issue commands', async t => {
-  const f = await sitesFixture(t); await add(f); await f.submit();
+  const f = await sitesFixture(t);
+  await f.recover('host:new.example',{metadata:{id:'host:new.example',label:'New',primaryHostname:'new.example',hostnames:['new.example'],category:'Research'},classification:'WHITELIST',pinned:false});
+  await f.submit();
   const workspace = structuredClone(f.sites.session().value); workspace.receipt.kind = 'REMOVAL';
   assert.equal(readDestinationWorkspace(workspace), null);
   const before = f.controller.getView().snapshot;

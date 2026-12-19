@@ -9,7 +9,7 @@ import { icon } from '../../components/icon/icon.js';
 
 export function initializeHomeSearch(root: HTMLElement, options: {
   entries(): readonly DestinationEntry[]; categories(): ReturnType<typeof homeCategories>; catalogKey(): string;
-  busy(): boolean; current(): AdapterView | null; open(url: string): void; chooseCategory(key: string): void;
+  busy(): boolean; current(): AdapterView | null; open(url: string): void; chooseCategory(key: string): void; addSite(query: string): void;
 }) {
   const element = within(root);
   const searchInput = element<HTMLInputElement>('destination-search');
@@ -52,6 +52,7 @@ export function initializeHomeSearch(root: HTMLElement, options: {
       }
     }
     setProperty(element('search-results'), 'hidden', searchActions.length === 0);
+    setProperty(element<HTMLButtonElement>('home-add-site'), 'disabled', busy || !expanded || searchActions.length > 0);
     setProperty(element('search-empty'), 'hidden', !hasCommittedCollection(view?.controller) || searchInput.value.trim() === '' || searchActions.length > 0);
     setAttribute(searchInput, 'aria-expanded', String(expanded));
     if (expanded && highlighted >= 0) setAttribute(searchInput, 'aria-activedescendant', `search-result-${highlighted}`);
@@ -62,7 +63,18 @@ export function initializeHomeSearch(root: HTMLElement, options: {
     }
   }
   searchInput.addEventListener('input', () => { searchOpen = true; renderSearch(); });
-  searchInput.addEventListener('blur', () => { searchOpen = false; renderSearch(); });
+  const add = element<HTMLButtonElement>('home-add-site');
+  add.addEventListener('click', () => {
+    if (searchActions.length || !searchOpen || options.busy() || !hasCommittedCollection(options.current()?.controller)) return;
+    const query = searchInput.value.trim();
+    if (query) { searchOpen = false; renderSearch(); options.addSite(query); }
+  });
+  add.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { event.preventDefault(); searchInput.focus(); searchOpen = false; renderSearch(); }
+  });
+  root.addEventListener('focusout', event => {
+    if (!(event.relatedTarget instanceof Node && root.contains(event.relatedTarget))) { searchOpen = false; renderSearch(); }
+  });
   searchInput.addEventListener('focus', () => { searchOpen = true; renderSearch(); });
   const outside = (event: PointerEvent) => { if (!root.contains(event.target as Node)) { searchOpen = false; renderSearch(); } };
   window.addEventListener('pointerdown', outside);

@@ -10,5 +10,7 @@ export class Diagnostics {
     read(tabId = null) {
         return structuredClone(this.entries.filter((entry) => tabId === null || entry.tabId === tabId));
     }
-    clear() { this.entries = []; }
+    clear(tabId = null) {
+        this.entries = tabId === null ? [] : this.entries.filter(entry => entry.tabId !== tabId);
+    }
 }

@@ -1,4 +1,5 @@
 import { isWhitelistRemoval, type AtlasSnapshot } from '@atlas/core';
+import { changeHosts, siteTerms } from './pending-sites.js';
 import { assessDraft, samePolicy, type DestinationDraft } from './destination-draft.js';
 import { emptyDestinationWorkspace, type DestinationReceipt, type DestinationWorkspace, type DraftRepository } from './draft-storage.js';
 
@@ -23,6 +24,12 @@ export class DestinationWorkspaceSession {
     } catch (error) { this.failure = 'FAILED'; this.loadReason = error instanceof Error && error.message === 'DRAFT_STORAGE_INVALID' ? 'INVALID' : 'UNAVAILABLE'; this.changed(); return false; }
   }
   set(value: DestinationWorkspace, explicitRetry = false): Promise<boolean> {
+    // Finish the one direct operation and return its independent predecessor
+    // to the normal recovery path in the same workspace transaction.
+    if (value.parkedLegacy && value.receipt && ['DONE', 'KEPT', 'RESOLVED'].includes(value.receipt.phase)) {
+      const { parkedLegacy, ...rest } = value;
+      value = { ...rest, receipt: parkedLegacy };
+    }
     const next = structuredClone(value);
     // A stage, close, receipt or explicit retry seals any earlier editor slot.
     // Later typing cannot replace a write on the other side of this barrier.
@@ -97,8 +104,13 @@ export type ReceiptOutcome = 'WAITING' | 'COMMITTED' | 'RESOLVED' | 'UNKNOWN' | 
 export function receiptOutcome(receipt: DestinationReceipt, snapshot: AtlasSnapshot): ReceiptOutcome {
   const assessment = assessDraft(receipt.draft, receipt.draft.baseline);
   if (!assessment.candidatePolicy || !samePolicy(assessment.candidatePolicy, receipt.candidatePolicy)) return 'INVALID';
-  if (receipt.kind === 'DISPLAY') return snapshot.policyRevision === receipt.draft.baseline.policyRevision
-    && samePolicy(snapshot.policy, receipt.candidatePolicy) ? 'COMMITTED' : 'INVALID';
+  if (receipt.kind === 'DISPLAY') {
+    // A different pending site or batch can be confirmed during recovery.
+    // Never replay policy. Retry display only for unchanged exact terms.
+    const hosts = receipt.draft.changes.flatMap(changeHosts);
+    return snapshot.policyRevision >= receipt.draft.baseline.policyRevision
+      && samePolicy(siteTerms(snapshot.policy, hosts), siteTerms(receipt.candidatePolicy, hosts)) ? 'COMMITTED' : 'INVALID';
+  }
   if (receipt.kind === 'REMOVAL') {
     if (!isWhitelistRemoval(receipt.draft.baseline.policy, receipt.candidatePolicy)) return 'INVALID';
     // Desired complete terms at exactly the next revision prove they are active,
@@ -110,7 +122,8 @@ export function receiptOutcome(receipt: DestinationReceipt, snapshot: AtlasSnaps
   const id = receipt.proposalId ?? receipt.expectedProposalId;
   const proposal = snapshot.vaultState.pendingProposal;
   if (proposal?.id === id && proposal.basePolicyRevision === receipt.draft.baseline.policyRevision
-    && proposal.baseConfigurationRevision === receipt.baseConfigurationRevision && samePolicy(proposal.candidatePolicy, receipt.candidatePolicy)) return 'WAITING';
+    && proposal.baseConfigurationRevision === receipt.baseConfigurationRevision && samePolicy(proposal.candidatePolicy, receipt.candidatePolicy))
+    return proposal.confirmBy > snapshot.vaultState.lastObservedAt ? 'WAITING' : 'RESOLVED';
   if (snapshot.vaultState.lastApplied?.proposalId === id && snapshot.policyRevision === receipt.draft.baseline.policyRevision + 1
     && samePolicy(snapshot.policy, receipt.candidatePolicy)) return 'COMMITTED';
   return receipt.proposalId === null ? 'UNKNOWN' : 'RESOLVED';

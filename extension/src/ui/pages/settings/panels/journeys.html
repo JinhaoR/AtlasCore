@@ -1,0 +1,30 @@
+            <details id="journey-settings">
+              <summary>Journeys</summary>
+              <p>An allowed site may take you through other websites, for example to sign in.</p>
+              <ul id="other-journeys" hidden></ul>
+              <p id="journey-status" class="inline-feedback" role="status"></p>
+              <form id="journey-form" class="timing-form" aria-label="Journey limits">
+                <div class="setting-row">
+                  <div><label for="journey-lifetime">Time limit</label>
+                    <span class="field-help" id="help-journey-lifetime">How long you can spend on the way to an allowed site.</span>
+                    <span class="field-help" id="active-journey-lifetime" hidden></span>
+                  </div>
+                  <div class="duration-input"><input id="journey-lifetime" type="number" min="0" step="any" required aria-describedby="help-journey-lifetime active-journey-lifetime"><select id="journey-lifetime-unit" aria-label="Journey time limit unit"></select></div>
+                </div>
+                <div class="setting-row">
+                  <div><label for="journey-hops">Maximum steps</label>
+                    <span class="field-help" id="help-journey-hops">How many steps you can take on the way.</span>
+                    <span class="field-help" id="active-journey-hops" hidden></span>
+                  </div>
+                  <input id="journey-hops" type="number" min="1" step="1" required aria-describedby="help-journey-hops active-journey-hops">
+                </div>
+              <div id="journey-notice" class="timing-note" hidden>
+                <span id="journey-message" role="status"></span>
+                <button type="button" class="text-button size-small" id="journey-vault" hidden>View Vault</button>
+              </div>
+              <div class="timing-actions" id="journey-actions" hidden>
+                <button type="button" class="text-button" id="discard-journey">Discard changes</button>
+                <button type="submit" class="primary" id="propose-journey">Save changes</button>
+              </div>
+              </form>
+            </details>

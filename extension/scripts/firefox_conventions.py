@@ -231,6 +231,7 @@ def run_conventions(client, wait_for, run, baseline):
 
     client.call('WebDriver:SetWindowRect', width=1280, height=1000)
     original = snapshot()
+    direct = 'changes' in original['vaultState']
     theme('oppenheimer')
     add()
     record('viewport', js("return [innerWidth, innerHeight, document.documentElement.dataset.theme]"))
@@ -244,7 +245,7 @@ def run_conventions(client, wait_for, run, baseline):
     wait("document.querySelector('#draft-problem:not([hidden])')")
     shot('failed-save')
     record('blockedDuringFailure', js("""return document.querySelector('#propose-site').disabled &&
-        document.querySelector('#save-site-display').disabled"""))
+        (!document.querySelector('#save-site-display') || document.querySelector('#save-site-display').disabled)"""))
     click('#cancel-site-draft')
     shot('discard')
     record('failedDiscard', js("""return {
@@ -268,20 +269,25 @@ def run_conventions(client, wait_for, run, baseline):
     client.call('WebDriver:Refresh')
     wait("document.querySelector('#add-site:enabled') && document.body.dataset.section === 'sites'")
     if facts['resumableAfterRetry']:
-        click('#resume-destination-editor')
+        if direct:
+            # Add site resumes the one unfinished editor, with a persistent return target.
+            add()
+        else:
+            click('#resume-destination-editor')
         wait("document.activeElement.id === 'site-hostname'")
         assert js("return document.querySelector('#site-hostname').value === 'retry.example'")
     else:
         # The old package can lose Resume. Re-enter the same data to continue the comparison.
         add()
         field('#site-hostname', 'retry.example')
-    field('#site-name', 'Reading')
+    field('#site-name', 'Reading room' if direct else 'Reading')
     # Hold delivery of the staged workspace's real completion callback. The
     # write has committed, but the submitting page has not seen its response.
     js("""const put = IDBObjectStore.prototype.put;
         const state = window.auditState = {writes: 0};
         IDBObjectStore.prototype.put = function (envelope, ...args) {
-            if (this.name === 'workspace' && envelope.value.draft?.changes.length && !envelope.value.draft.editor) {
+            if (this.name === 'workspace' && (envelope.value.sites?.some(s => s.phase === 'PREPARED') ||
+                envelope.value.draft?.changes.length && !envelope.value.draft.editor)) {
                 const tx = this.transaction, complete = tx.oncomplete;
                 if (++state.writes === 1) tx.oncomplete = () => {
                     window.releaseDraft = () => complete.call(tx);
@@ -305,53 +311,104 @@ def run_conventions(client, wait_for, run, baseline):
     assert not snapshot()['vaultState']['pendingProposal']
     assert js("return window.auditState.writes === 1")
     js("releaseDraft()")
-    wait("!document.querySelector('#sites-editor').open && document.querySelector('#review-destination-draft').checkVisibility()")
-    click('#review-destination-draft')
-    wait("document.querySelector('#submit-destination-draft:enabled')")
-    record('stageWrites', js("restorePut(); return window.auditState.writes"))
-    assert facts['stageWrites'] == 1
-    click('[data-draft-action=EDIT]')
-    wait("document.activeElement.id === 'site-hostname'")
-    field('#site-name', 'Reading room')
-    key(ENTER)
-    wait("!document.querySelector('#sites-editor').open && document.querySelector('#submit-destination-draft:enabled')")
-    assert js("""return document.querySelectorAll('#destination-draft-items > li').length === 1 &&
-        document.querySelector('#destination-draft-items').innerText.includes('Reading room')""")
-    shot('review')
-    probe('#submit-destination-draft', 'primary')
-    js("document.querySelector('#submit-destination-draft').focus()")
-    key(ENTER)
-    wait("location.hash === '#vault' && document.querySelector('#vault-phase').textContent === 'Waiting'")
-    pending = snapshot()['vaultState']['pendingProposal']
-    assert set(pending['candidatePolicy']['whitelist']) - set(original['policy']['whitelist']) == {'retry.example'}
-    assert snapshot()['policy'] == original['policy']
-    assert js("return !document.querySelector('#confirm-policy').checkVisibility() || document.querySelector('#confirm-policy').disabled")
-    shot('vault-waiting')
-    client.call('WebDriver:Refresh')
-    wait("location.hash === '#vault' && document.querySelector('#vault-phase').textContent === 'Waiting'")
-    assert snapshot()['vaultState']['pendingProposal'] == pending
-    wait("document.querySelector('#confirm-policy:enabled')?.checkVisibility()", 45)
-    assert snapshot()['policy'] == original['policy']
-    shot('vault-ready')
-    js("document.querySelector('#confirm-policy').focus()")
-    key(ENTER)
-    wait("document.querySelector('#vault-empty').textContent === 'Access rules updated.'")
-    click('#return-to-sites')
-    wait("document.querySelector('#add-site:enabled')")
-    client.call('WebDriver:Refresh')
-    wait("document.querySelector('#add-site:enabled')")
-    saved = snapshot()
-    assert not saved['vaultState']['pendingProposal'] and saved['policy'] == pending['candidatePolicy']
+    if direct:
+        wait("!document.querySelector('#sites-editor').open && document.querySelector('#sites-review-pending').checkVisibility()")
+        record('submissionWrites', js("restorePut(); return window.auditState.writes"))
+        assert facts['submissionWrites'] == 1
+        assert js("return location.hash === '#sites' && document.activeElement.id === 'add-site'")
+        click('#sites-review-pending')
+        wait("location.hash === '#vault' && document.querySelector('#waiting-list .vault-row')?.checkVisibility()")
+        pending, = snapshot()['vaultState']['changes']
+        assert pending['after']['whitelist'] == ['retry.example'] and snapshot()['policy'] == original['policy']
+        assert not js("return !!document.querySelector('.vault-row [data-action=confirm]:enabled')")
+        shot('vault-waiting')
+        client.call('WebDriver:Refresh')
+        wait("location.hash === '#vault' && document.querySelector('#waiting-list .vault-row')?.checkVisibility()")
+        assert snapshot()['vaultState']['changes'] == [pending]
+        wait("document.querySelector('#ready-list [data-action=confirm]:enabled')?.checkVisibility()", 45)
+        assert snapshot()['policy'] == original['policy']
+        shot('vault-ready')
+        probe('#ready-list [data-action=confirm]', 'primary')
+        js("document.querySelector('#ready-list [data-action=confirm]').focus()")
+        key(ENTER)
+        wait("document.querySelector('#vault-empty').checkVisibility()")
+        click('#show-sites')
+        wait("document.querySelector('#add-site:enabled')")
+        client.call('WebDriver:Refresh')
+        wait("document.querySelector('#add-site:enabled')")
+        saved = snapshot()
+        assert not saved['vaultState']['changes'] and saved['policy']['blacklist'] == original['policy']['blacklist']
+        assert set(saved['policy']['whitelist']) == set(original['policy']['whitelist']) | {'retry.example'}
+        assert saved['policy'].get('whitelistSubdomains', []) == original['policy'].get('whitelistSubdomains', [])
+    else:
+        wait("!document.querySelector('#sites-editor').open && document.querySelector('#review-destination-draft').checkVisibility()")
+        click('#review-destination-draft')
+        wait("document.querySelector('#submit-destination-draft:enabled')")
+        record('stageWrites', js("restorePut(); return window.auditState.writes"))
+        assert facts['stageWrites'] == 1
+        click('[data-draft-action=EDIT]')
+        wait("document.activeElement.id === 'site-hostname'")
+        field('#site-name', 'Reading room')
+        key(ENTER)
+        wait("!document.querySelector('#sites-editor').open && document.querySelector('#submit-destination-draft:enabled')")
+        assert js("""return document.querySelectorAll('#destination-draft-items > li').length === 1 &&
+            document.querySelector('#destination-draft-items').innerText.includes('Reading room')""")
+        shot('review')
+        probe('#submit-destination-draft', 'primary')
+        js("document.querySelector('#submit-destination-draft').focus()")
+        key(ENTER)
+        wait("location.hash === '#vault' && document.querySelector('#vault-phase').textContent === 'Waiting'")
+        pending = snapshot()['vaultState']['pendingProposal']
+        assert set(pending['candidatePolicy']['whitelist']) - set(original['policy']['whitelist']) == {'retry.example'}
+        assert snapshot()['policy'] == original['policy']
+        assert js("return !document.querySelector('#confirm-policy').checkVisibility() || document.querySelector('#confirm-policy').disabled")
+        shot('vault-waiting')
+        client.call('WebDriver:Refresh')
+        wait("location.hash === '#vault' && document.querySelector('#vault-phase').textContent === 'Waiting'")
+        assert snapshot()['vaultState']['pendingProposal'] == pending
+        wait("document.querySelector('#confirm-policy:enabled')?.checkVisibility()", 45)
+        assert snapshot()['policy'] == original['policy']
+        shot('vault-ready')
+        js("document.querySelector('#confirm-policy').focus()")
+        key(ENTER)
+        wait("document.querySelector('#vault-empty').textContent === 'Access rules updated.'")
+        click('#return-to-sites')
+        wait("document.querySelector('#add-site:enabled')")
+        client.call('WebDriver:Refresh')
+        wait("document.querySelector('#add-site:enabled')")
+        saved = snapshot()
+        assert not saved['vaultState']['pendingProposal'] and saved['policy'] == pending['candidatePolicy']
     assert saved['policyRevision'] == original['policyRevision'] + 1
     click('#sites-show-all')
     wait("""[...document.querySelectorAll('.site-row')].some(row =>
         row.title === 'retry.example' && row.innerText.includes('Reading room'))""")
     record('policy', {'waitMs': original['configuration']['vaultTiming']['waitMs'], 'changes': 1})
     editor_states()
-    discard_batch(saved['policy'])
-    click('#show-settings')
-    click('[data-settings-panel=home-settings]')
-    click('#advanced-pin-settings > summary')
+    if direct:
+        click('#resume-destination-editor')
+        wait("document.activeElement.id === 'site-hostname'")
+        abort_workspace(clearing=True)
+        click('#cancel-site-draft')
+        wait("document.querySelector('#draft-problem:not([hidden])')")
+        assert js("return document.querySelector('#sites-editor').open && document.querySelector('#site-hostname').value === 'controls.example'")
+        click('#keep-site-edit')
+        wait("!document.querySelector('#sites-editor').open")
+        click('#retry-destination-draft')
+        wait("document.querySelector('#draft-problem').hidden && document.querySelector('#resume-destination-editor:enabled')")
+        click('#resume-destination-editor')
+        wait("document.activeElement.id === 'site-hostname'")
+        click('#cancel-site-draft')
+        wait("!document.querySelector('#sites-editor').open && document.querySelector('#resume-destination-editor').hidden")
+        assert snapshot()['policy'] == saved['policy'] and not snapshot()['vaultState']['changes']
+        record('discard', 'aborted, restored input, retried and explicitly discarded')
+        click('#show-settings')
+        click('[data-settings-panel=advanced-settings]')
+        click('#home-settings > summary')
+    else:
+        discard_batch(saved['policy'])
+        click('#show-settings')
+        click('[data-settings-panel=home-settings]')
+        click('#advanced-pin-settings > summary')
     wait("document.querySelector('#edit-pins:enabled')")
     click('#edit-pins')
     wait("document.querySelector('#bookmark-editor').open && document.querySelector('#add-bookmark-page:enabled')")

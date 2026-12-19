@@ -1,6 +1,10 @@
-        <details id="home-settings" class="settings-card">
-          <summary><h2>{{bookmarksAndShortcuts}}</h2></summary>
-          <p class="note">{{connectYourToolbarBookmarksAndAtlas}}</p>
-          <button id="settings-connect-bookmarks" type="button">{{connectFirefoxBookmarks}}</button>
-          <details id="advanced-pin-settings"><summary>{{namedShortcuts}}</summary><button id="edit-pins" type="button" disabled>{{editAtlasShortcuts}}</button></details>
-        </details>
+            <details id="home-settings">
+              <summary>Firefox bookmark sync</summary>
+              <p>Atlas syncs bookmarks on the Firefox toolbar automatically. Manage folders and their contents in Firefox.</p>
+              <p class="note">While connected, unpinning a site deletes its synced toolbar bookmarks.</p>
+              <div class="actions">
+                <button id="settings-connect-bookmarks" type="button">{{connectFirefoxBookmarks}}</button>
+                <button id="edit-pins" type="button" disabled>{{editAtlasShortcuts}}</button>
+              </div>
+              <p class="note">You can edit named shortcuts even when disconnected or unpinned. On Home, right-click a pin or press Shift+F10 to edit it.</p>
+            </details>

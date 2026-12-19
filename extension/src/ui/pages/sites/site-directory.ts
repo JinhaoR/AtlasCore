@@ -193,6 +193,8 @@ export function createSiteDirectory(root: HTMLElement, options: SitesOptions, wo
   window.addEventListener('focusin', outside);
   element('sites-list').addEventListener('scroll', remember, { passive: true });
   return { entries, render, chooseCategory, navigation, remember,
+    category: () => directory?.startsWith('category:') ?
+      directoryCategories(entries()).find(c => c.key === directory!.slice(9))?.label : undefined,
     directory: () => directory, search: () => input('sites-search').value,
     restoreDirectory(value: unknown) { directory = directoryView(value); },
     leave() { searchFocused = false; },

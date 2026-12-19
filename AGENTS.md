@@ -8,8 +8,8 @@ authorization. Release checks cover all applicable themes, native upgrade,
 restart and rollback, and independent source reproduction. Keep release notes
 in [version history](docs/version-history.md).
 
-Keep [directory editing and batch review](docs/destination-polish.md) in All
-Sites and [exact editable timing](docs/ui-design.md#settings-and-navigation)
+Keep [direct site editing](docs/destination-polish.md) in Sites,
+[bulk confirmation](docs/independent-vault.md) in Vault and [exact editable timing](docs/ui-design.md#settings-and-navigation)
 in Settings. Keep one shared Vault renderer, compact summaries, stable controls,
 waits, confirmation, stale/conflict checks and failed-save recovery.
 
@@ -89,7 +89,7 @@ Use these owners over historical milestones.
 - [Greylist aliases](docs/firefox-stabilization.md) require explicit aliases or bounded credential-free HTTPS apex/www discovery before Start. Disclose and freeze exact scope. Never widen saved requests/grants.
 - [Managed policy](docs/managed-policy.md) verifies pinned feeds at build and startup. Core owns precedence. Missing initialized authority never counts as first run.
 - [Curated migration](docs/curated-expansion.md) allows one approved additive union for all installs without device IDs. Preserve custom hosts, Blacklist and settings. V3 excludes Wikipedia/YouTube. Accept frozen v2 receipts without reapplying. Only the approved initial expansion may restore removed entries. Never auto-remove permissions.
-- [Editor reliability](docs/editor-reliability-0.1.19.md) keeps editable persistent batches separate from frozen receipts. Preserve dirty fields, acknowledgement-only saves and display-only retries.
+- [Editor reliability](docs/editor-reliability-0.1.19.md) keeps unfinished edits separate from frozen receipts. Preserve dirty fields, acknowledgement-only saves and display-only retries.
 - [Home organization](docs/home-organization.md) owns saved category identity, order, visibility and icons. Keep icon and pin actions in the directory, bookmark connection and named shortcuts in Settings.
 - [Everyday controls](docs/everyday-controls.md) require a read-only popup with closed shortcuts and stationary desktop category/search panel. Keep optional bookmark sync under one serialized presentation owner with durable external intent, CAS and explicit conflict review. Bookmarks grant nothing.
 - [Rendering](docs/ui-stability.md) requires one visible-page refresh owner, quiet unchanged reads/setters, stable nodes, epoch-fenced replies and cleanup. Keep [compact review, structural comparison and bounded diagnostics](docs/quality-pass-0.1.19.md).

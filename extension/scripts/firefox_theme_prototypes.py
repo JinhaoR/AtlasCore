@@ -155,7 +155,7 @@ def verify(c,h,shot):
         # photographed; otherwise an unrelated authoritative read can erase them.
         js('Object.defineProperty(document,"hidden",{configurable:true,value:true});document.dispatchEvent(new Event("visibilitychange"));')
         paint_access(c,['waiting','active'])
-        assert js('return document.querySelector("#temporary-section").getBoundingClientRect().height>0;')
+        assert js('return (document.querySelector("#temporary-section") || document.querySelector("#access-section")).getBoundingClientRect().height>0;')
         shot(theme+'-greylist')
         c.call('WebDriver:SetWindowRect',width=540,height=900);time.sleep(.3)
         assert js('return getComputedStyle(document.querySelector(".compass-composition"),"::before").content==="none" && getComputedStyle(document.querySelector(".home-launchers"),"::before").content==="none" && getComputedStyle(document.querySelector(".compass-pin")).boxShadow==="none";')

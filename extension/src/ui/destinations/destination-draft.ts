@@ -1,7 +1,7 @@
 import { evaluate, isWhitelistRemoval, normalizeTarget, planAtlasOperation, type AtlasSnapshot, type Policy } from '@atlas/core';
 import { policyDestinationIndex } from './destinations.js';
 import { destinationId, pinnedDestinations } from '../presentation/home-model.js';
-import { readDestinationPreferences, validDestinationId, type DestinationMetadata, type DestinationPreferences } from './destination-metadata.js';
+import { pendingLegacy, readDestinationPreferences, validDestinationId, type DestinationMetadata, type DestinationPreferences } from './destination-metadata.js';
 import { canUseSubdomainScope } from './subdomain-scope.js';
 
 export type DraftClassification = 'WHITELIST' | 'BLACKLIST' | 'PRESERVE';
@@ -13,7 +13,7 @@ export interface DraftBaseline {
   readonly entries: readonly DraftDestination[];
 }
 export interface DestinationEditor {
-  readonly id: string | null; readonly name: string; readonly hostname: string; readonly category: string;
+  readonly replaceId?: number; readonly id: string | null; readonly name: string; readonly hostname: string; readonly category: string;
   readonly access: DraftClassification; readonly www: boolean; readonly extra: string; readonly pinned: boolean;
   readonly includeSubdomains?: boolean;
 }
@@ -130,7 +130,7 @@ export function validateDraftCandidate(draft: DestinationDraft, baseline: DraftB
   const assessment = assessDraft(draft, baseline);
   if (!assessment.candidatePolicy || !assessment.policyChanged || assessment.stale.length) return assessment;
   const removal = isWhitelistRemoval(snapshot.policy, assessment.candidatePolicy);
-  if (snapshot.vaultState.pendingProposal && !removal) return assessment;
+  if (pendingLegacy(snapshot) && !removal) return assessment;
   const now = Math.max(snapshot.accessState.lastObservedAt, snapshot.vaultState.lastObservedAt, snapshot.journeyState.lastObservedAt);
   const operation = removal ? { kind: 'REMOVE_WHITELIST', candidatePolicy: assessment.candidatePolicy, basePolicyRevision: baseline.policyRevision }
     : { kind: 'PROPOSE_POLICY', candidatePolicy: assessment.candidatePolicy };
@@ -201,7 +201,7 @@ export function readDestinationDraft(value: unknown): DestinationDraft | null {
     item.baseline.entries.find(entry => entry.metadata.id === change.id) ?? null))) return null;
   if (item.editor !== null) {
     const e = item.editor;
-    if (!e || e.id !== null && !validDestinationId(e.id) || typeof e.name !== 'string' || e.name.length > 100
+    if (!e || e.replaceId !== undefined && (!Number.isSafeInteger(e.replaceId) || e.replaceId < 1) || e.id !== null && !validDestinationId(e.id) || typeof e.name !== 'string' || e.name.length > 100
       || typeof e.hostname !== 'string' || e.hostname.length > 253 || typeof e.category !== 'string' || e.category.length > 64
       || typeof e.extra !== 'string' || e.extra.length > 4000 || !['WHITELIST', 'BLACKLIST', 'PRESERVE'].includes(e.access)
       || typeof e.www !== 'boolean' || typeof e.pinned !== 'boolean'

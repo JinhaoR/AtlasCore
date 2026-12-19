@@ -18,13 +18,16 @@ export function initializeDiagnosticsPanel(root, options) {
     runtimeDiagnostic.id = 'runtime-diagnostic';
     runtimeDiagnostic.className = 'note';
     element('diagnostics').append(runtimeDiagnostic);
+    const scope = () => element('diagnostic-scope').value === 'all' ? null : Number(options.selected() || -1);
     function refresh() {
         if (disposed || document.hidden || !options.visible() || !element('diagnostics').open) {
             ++diagnosticEpoch;
             diagnosticRequest = null;
             return Promise.resolve();
         }
-        const tabId = element('diagnostic-scope').value === 'all' ? null : Number(options.selected() || -1);
+        const tabId = scope();
+        setProperty(element('clear-diagnostics'), 'disabled', tabId === -1);
+        setProperty(element('clear-diagnostics'), 'textContent', tabId === null ? 'Clear all logs' : 'Clear selected log');
         if (diagnosticRequest?.scope === tabId)
             return diagnosticRequest.pending;
         const ticket = ++diagnosticEpoch;
@@ -86,12 +89,19 @@ export function initializeDiagnosticsPanel(root, options) {
             return;
         ++diagnosticEpoch;
         diagnosticRequest = null;
-        void browser.runtime.sendMessage({ kind: 'CLEAR_DIAGNOSTICS' }).then(() => refresh()).catch(() => options.feedback('Could not clear diagnostics.', 'error'));
+        const tabId = scope();
+        if (tabId === -1)
+            return;
+        void browser.runtime.sendMessage({ kind: 'CLEAR_DIAGNOSTICS', tabId }).then(response => {
+            if (!Array.isArray(response?.entries))
+                throw new Error('DIAGNOSTICS_UNAVAILABLE');
+            return refresh();
+        }).catch(() => options.feedback('Could not clear diagnostics.', 'error'));
     });
     element('export-diagnostics').addEventListener('click', () => {
         if (disposed)
             return;
-        const tabId = element('diagnostic-scope').value === 'all' ? null : Number(options.selected() || -1);
+        const tabId = scope();
         void browser.runtime.sendMessage({ kind: 'GET_DIAGNOSTICS', tabId }).then((response) => {
             if (disposed)
                 return;

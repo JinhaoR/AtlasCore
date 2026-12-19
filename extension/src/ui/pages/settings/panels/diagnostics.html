@@ -1,8 +1,8 @@
-        <details id="diagnostics" class="settings-card">
-          <summary><h2>{{diagnostics}}</h2></summary>
-          <p class="note">{{navigationHostnamesClearOnRestartSanitized}}</p><p id="managed-conflicts" class="note"></p>
-          <div class="actions"><label class="inline-label">{{scope}}<select id="diagnostic-scope" class="size-small"><option value="selected">{{selectedTab}}</option><option value="all">{{allTabs}}</option></select></label><button type="button" id="export-diagnostics" class="size-small">{{exportJson}}</button><button type="button" id="clear-diagnostics" class="size-small destructive">{{clearLog}}</button></div>
-          <div class="table-scroll" id="diagnostic-table" tabindex="0" role="region" aria-label="Recent navigation events" hidden><table><caption class="sr-only">{{recentNavigationEvents}}</caption><thead><tr><th>{{sequence}}</th><th>{{event}}</th><th>{{tabNavigation}}</th><th>{{hostname}}</th><th>{{coreResult}}</th><th>{{journey}}</th></tr></thead><tbody id="diagnostic-rows"></tbody></table></div>
-          <p id="diagnostic-empty" class="empty-state" role="status">Loading recent events…</p>
-          <p id="startup-diagnostic" class="note"></p><p id="action-diagnostic" class="mono"></p>
-        </details>
+            <details id="diagnostics">
+              <summary>{{diagnostics}}</summary>
+              <p class="note">{{navigationHostnamesClearOnRestartSanitized}} Export also includes troubleshooting details for this installation.</p><p id="managed-conflicts" class="note"></p>
+              <div class="actions"><label class="inline-label">{{scope}}<select id="diagnostic-scope" class="size-small"><option value="selected">{{selectedTab}}</option><option value="all">{{allTabs}}</option></select></label><button type="button" id="export-diagnostics" class="size-small">{{exportJson}}</button><button type="button" id="clear-diagnostics" class="size-small destructive">Clear selected log</button></div>
+              <div class="table-scroll" id="diagnostic-table" tabindex="0" role="region" aria-label="Recent navigation events" hidden><table><caption class="sr-only">{{recentNavigationEvents}}</caption><thead><tr><th>{{sequence}}</th><th>{{event}}</th><th>{{tabNavigation}}</th><th>{{hostname}}</th><th>{{coreResult}}</th><th>{{journey}}</th></tr></thead><tbody id="diagnostic-rows"></tbody></table></div>
+              <p id="diagnostic-empty" class="empty-state" role="status">Loading recent events…</p>
+              <p id="startup-diagnostic" class="note"></p><p id="action-diagnostic" class="mono"></p>
+            </details>

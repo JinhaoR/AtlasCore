@@ -6,6 +6,7 @@ TAB, ENTER, ESCAPE, UP, DOWN = '\ue004', '\ue007', '\ue00c', '\ue013', '\ue015'
 
 def check_ui_audit(result):
     """Keep the original captures available with --visual-baseline for a matched comparison."""
+    modern = result['independentVault']
     assert result['forcedNavigation'], 'Keep the route and selected view distinct without text underlines'
     assert all(result['search'].values()), result['search']
     for theme, popup in result['popup'].items():
@@ -29,11 +30,11 @@ def check_ui_audit(result):
             assert row['separate'] and row['clear'], (name, row)
             assert (row['label'], row['actions']) == {
                 'waiting': ('Confirmation available in', ['Cancel request']),
-                'ready': ('Confirm within', ['Allow access', 'Cancel request']),
+                'ready': ('Confirm within', ['Cancel request', 'Confirm access'] if modern else ['Allow access', 'Cancel request']),
                 'active': ('Access expires in', ['End access', 'Open site']),
             }[row['phase']], (name, row)
             if name in ('waiting', 'active-access'):
-                assert capture['focus'] == 'temporary-title' and capture['focusInView'], (name, capture)
+                assert capture['focus'] == ('access-title' if modern else 'temporary-title') and capture['focusInView'], (name, capture)
         if name.endswith('-menu') or name in ('reflow-appearance', 'reflow-settings', 'reflow-vault', 'reflow-invalid'):
             assert capture['focusInView'], (name, capture)
 
@@ -41,6 +42,7 @@ def check_ui_audit(result):
 def run_ui_audit(client, wait_for, run, ui_url):
     js = client.script
     captures, states, popup, lists = {}, {}, {}, {}
+    modern = js("return !!document.querySelector('.sidebar-nav #show-vault')")
 
     def wait(expression):
         wait_for(lambda: js('return ' + expression), expression)
@@ -344,7 +346,7 @@ def run_ui_audit(client, wait_for, run, ui_url):
         assert not access_state()['grants']
         if not legacy:
             assert js("""auditObserver.disconnect();
-                return document.activeElement.id === 'temporary-title' && auditChanges.length === 3 &&
+                return document.activeElement.id === (document.querySelector('.sidebar-nav #show-vault') ? 'access-title' : 'temporary-title') && auditChanges.length === 3 &&
                     auditChanges[1].endsWith('Access active.') && auditChanges[2].endsWith('Access ended.')""")
         resize(1440)
 
@@ -427,6 +429,8 @@ def run_ui_audit(client, wait_for, run, ui_url):
             key(ENTER)
             wait("document.activeElement.id === 'vault-heading'")
             capture('reflow-vault')
+            if modern:
+                click('#show-settings')
             js("document.querySelector('[data-settings-panel=timing-settings]').focus()")
             key(ENTER)
         if page == 'sites':
@@ -445,7 +449,8 @@ def run_ui_audit(client, wait_for, run, ui_url):
     wait("!document.getElementById('sites-empty').hidden")
     capture('reflow-no-match')
     field('#sites-search', '')
-    click('#add-site')
+    js("document.querySelector('#add-site').focus()")
+    key(ENTER)
     wait("document.activeElement.id === 'site-hostname'")
     field('#site-hostname', 'invalid example')
     click('#propose-site')
@@ -464,9 +469,15 @@ def run_ui_audit(client, wait_for, run, ui_url):
     inspect('discard-hover', '#cancel-site-draft')
     capture('reflow-editor')
     click('#propose-site')
-    wait("!document.querySelector('#sites-editor').open && document.querySelector('#review-destination-draft:enabled')")
-    click('#review-destination-draft')
-    wait("document.getElementById('draft-review-title').checkVisibility()")
+    if modern:
+        wait("!document.querySelector('#sites-editor').open && document.querySelector('#sites-review-pending').checkVisibility()")
+        wait("location.hash === '#sites' && document.activeElement.id === 'add-site'")
+        click('#sites-review-pending')
+        wait("document.querySelector('#waiting-list .vault-row')?.checkVisibility()")
+    else:
+        wait("!document.querySelector('#sites-editor').open && document.querySelector('#review-destination-draft:enabled')")
+        click('#review-destination-draft')
+        wait("document.getElementById('draft-review-title').checkVisibility()")
     capture('reflow-review')
     resize(1440)
     capture('review')
@@ -476,12 +487,14 @@ def run_ui_audit(client, wait_for, run, ui_url):
     wait("matchMedia('(forced-colors: active)').matches")
     assert js("""return [...document.querySelectorAll('button')].every(e =>
         parseFloat(getComputedStyle(e).transitionDuration) === 0)""")
-    click('#continue-destination-editing')
+    click('#show-sites' if modern else '#continue-destination-editing')
     menu('forced-colors')
     forced_navigation = js("""return [...document.querySelectorAll('body, body *')].every(e =>
         [null,'::before','::after'].every(p=>!getComputedStyle(e,p).textDecorationLine.includes('underline')))
-        && getComputedStyle(document.querySelector('.sidebar-nav [aria-current=page]'),'::before').visibility==='visible'
+        && (document.querySelector('.sidebar-nav #show-vault')
+            ? getComputedStyle(document.querySelector('.sidebar-nav [aria-current=page]')).outlineStyle==='solid'
+            : getComputedStyle(document.querySelector('.sidebar-nav [aria-current=page]'),'::before').visibility==='visible')
         && getComputedStyle(document.querySelector('.directory-navigation [aria-pressed=true]')).borderInlineStartStyle==='solid'
         && getComputedStyle(document.querySelector('.directory-navigation [aria-pressed=false]')).borderInlineStartStyle==='none'""")
-    return {'catalog': catalog, 'states': states, 'popup': popup, 'captures': captures, 'lists': lists,
+    return {'independentVault': modern, 'catalog': catalog, 'states': states, 'popup': popup, 'captures': captures, 'lists': lists,
             'search': search, 'forcedNavigation': forced_navigation}

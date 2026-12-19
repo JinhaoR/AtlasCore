@@ -1,11 +1,18 @@
 # Firefox release procedure
 
-The current signing candidate is **0.4.5**. Its unsigned extension, reviewer
-source and integrity receipt are in `extension/release/0.4.5/`. Earlier releases
-keep their own archives, receipts and signatures. Use the retained signed 0.4.4,
+The current signing candidate is **0.4.6**. Its unsigned extension, reviewer
+source and integrity receipt are in `extension/release/0.4.6/`. Earlier releases
+keep their own archives, receipts and signatures. Use the retained signed 0.4.5, 0.4.4,
 0.4.3, 0.4.1, 0.4.0, 0.3.5 and 0.2.8 packages for isolated upgrade, restart
 and rollback checks.
 Do not sign the withheld 0.4.2 build. See [version history](version-history.md) for what changed.
+
+**Rollback requires a pre-upgrade backup.** Close Firefox and back up the
+entire profile before installing 0.4.6. Earlier builds reject the migrated
+[Vault record](independent-vault.md#upgrade-paths-and-limits). To roll back,
+close Firefox, preserve the current profile separately and restore the
+matching pre-upgrade profile and signed version. Changes made after the
+backup will be absent. Never strip fields or reset initialized data.
 
 ## Release contract
 

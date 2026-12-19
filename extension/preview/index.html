@@ -30,7 +30,7 @@
         <a href="#controls">Controls</a>
         <a href="#access">Access</a>
         <a href="#directory">Sites and dialogs</a>
-        <a href="#fields">Waiting times</a>
+        <a href="#fields">Access &amp; protection</a>
         <a href="#review">Vault</a>
       </nav>
       <p class="note">Offline fixtures. Actions affect only this preview. Source paths start at <code>extension/src/ui/</code>.</p>
@@ -38,12 +38,12 @@
 
       <section id="controls">
         <h2>Navigation</h2>
-        <p class="note">Choose a destination to change the current marker in this example. The pending dot is independent.</p>
-        <label>Pending change
+        <p class="note">Choose a destination. Only changes ready to confirm count toward Vault.</p>
+        <label>Ready changes
           <select id="pending-example">
-            <option value="">None</option>
-            <option value="sites">Sites</option>
-            <option value="settings">Settings</option>
+            <option value="0">None</option>
+            <option value="1">One</option>
+            <option value="12">Twelve</option>
           </select>
         </label>
         <div id="navigation-example"></div>
@@ -113,7 +113,7 @@
             See <code>components/action-menu/action-menu.ts</code> and <code>pages/sites/site-actions.ts</code>.
             Choose a category icon to try <code>components/icon-picker/icon-picker.ts</code>.</p>
           <p>Select Add site, then submit an empty website. See <code>pages/sites/site-editor.html</code> and
-            <code>createSiteEditor</code> in <code>site-editor.ts</code>. Try a valid address to stage a change.</p>
+            <code>createSiteEditor</code> in <code>site-editor.ts</code>. Submit a valid address to start its wait in Vault.</p>
         </details>
         <label class="checkbox-label"><input type="checkbox" id="failure">Simulate a failed draft save</label>
         <p class="field-help" id="retry-help" hidden>Close the editor, clear this checkbox and retry saving to recover the edit.</p>
@@ -121,7 +121,7 @@
 
       <section id="fields" hidden>
         <p class="note"><code>pages/settings/panels/waiting-times.html</code> · <code>initializeWaitingTimes</code>
-          in <code>waiting-times.ts</code>. Enter zero for an invalid field or edit a duration to try a proposal.</p>
+          in <code>waiting-times.ts</code>. Try an exact duration or open Journeys to edit its limits.</p>
       </section>
 
       <section id="review" hidden>

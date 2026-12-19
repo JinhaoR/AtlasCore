@@ -28,6 +28,7 @@ export function initializeHome(root, options) {
         statuses: urls => pinAccessStatuses(options.current(), urls, Date.now()),
     });
     const search = initializeHomeSearch(element('search-form'), {
+        addSite: options.addSite,
         entries: pinEntries, categories: () => homeCatalog, catalogKey: () => destinationsKey,
         busy: options.busy, current: options.current, open: options.open, chooseCategory: options.chooseCategory,
     });

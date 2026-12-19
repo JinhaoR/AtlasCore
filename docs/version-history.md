@@ -4,7 +4,22 @@ This is the single release-history file. Feature contracts describe the current
 rules; these notes explain how we got here. Core's package version remains 0.1.0.
 The Firefox identity is always `atlas-development@atlas.invalid`.
 
-## 0.4.5 — signing candidate
+## 0.4.6 — signing candidate
+
+- Add sites directly in Sites. Each protected change gets its own wait.
+  Confirm ready sites individually or together in Vault. Settings and bundled
+  restoration remain separate, and waiting never grants access.
+- The five destinations include Temporary access and Vault. Settings groups
+  protection, appearance and advanced controls. Home search can start an edit
+  on a miss. Theme artwork and the Firefox extension ID are unchanged.
+- The [Vault upgrade](independent-vault.md#upgrade-paths-and-limits) preserves
+  existing batches and fixed deadlines. Unfinished edits remain recoverable.
+  **Back up the full profile with Firefox closed before upgrading.** Older
+  builds require that backup for rollback and cannot read the upgraded Vault.
+
+[Release checks](evidence/ui-conventions/release-0.4.6.json) · [Firefox gallery](evidence/independent-vault/README.md)
+
+## 0.4.5
 
 - Oppenheimer Home turns once every 36 seconds and tilts gently through
   ±5° over 32 seconds. Dragging takes over both axes while the particles move.

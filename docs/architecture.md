@@ -1,5 +1,12 @@
 # Atlas Core architecture
 
+The [independent Vault contract](independent-vault.md) supersedes the
+single-pending-proposal rules from D10 and D19 for current sites, settings
+and bundled-site restoration. Each submission starts its own fixed wait.
+A person may confirm one ready change or a specifically selected set of ready
+site changes in a single transaction. Legacy whole-policy batches keep their
+original terms and both revision guards.
+
 The [Home category grid](home-organization.md#current-home-category-grid-2026-11-10)
 uses the existing layout CAS session for direct reordering and adds an independent
 `category-icons-v1` presentation record for local SVG choices. Older layout records
@@ -131,8 +138,10 @@ D24's [Firefox interface cleanup](https://github.com/JinhaoR/AtlasCore/blob/4f53
 | `access-state.ts` | Explicit initialization; validate and copy complete workflow state, configuration, and context. |
 | `access.ts` | Derive temporal access decisions and compute explicit request/grant transitions. |
 | `vault-models.ts` | Policy proposals, Vault state/context, review, and commit-candidate results. |
-| `vault-state.ts` | Validate and copy Vault state/context and freeze returned snapshots. |
-| `vault.ts` | Create/cancel frozen proposals, derive reviews, and prepare complete commit candidates. |
+| `vault-state.ts`, `vault-policy.ts` | Read closed state shapes, canonicalize terms and freeze owned snapshots. |
+| `vault-changes.ts` | Validate scheduled changes, address coverage, conflict checks, deadlines and bounded applied evidence. |
+| `vault-operations.ts` | Read commands, submit or replace independent changes, and combine a reviewed selection against current authority. |
+| `vault.ts` | Review terms and handle legacy complete proposals with their original revision guards. |
 | `journey-models.ts` | Bounded Journey records, context, limits, decisions, and transitions. |
 | `journey-state.ts` | Initialize, validate/copy/freeze state, and observe expiry or policy invalidation. |
 | `journey.ts` | Start attempts, evaluate/record navigation, cancel, and close contexts. |
@@ -312,6 +321,11 @@ Restart is simulated by serializing an adopted domain snapshot and reloading it 
 
 ## Vault workflow (Milestone 3)
 
+**Legacy scope.** This section records the standalone and whole-policy
+compatibility API. Its single slot, last-applied ordering and revision rules
+apply only to that format. See [Independent Vault changes](independent-vault.md)
+for the current aggregate workflow and migration.
+
 Status: adopted through foundation D10 and implemented as pure domain logic. Proposal creation, review, cancellation, and commit preparation are implemented. The standalone Vault module has no persistence or UI. D14 supplies commit coordination; D15 supplies a repository. D19/D20 provide protected policy and timing editing with frozen review in the Firefox interface.
 
 ### Scope and invariants
@@ -412,7 +426,9 @@ Implemented under the scope authorized on 2026-09-29: `AtlasSnapshot`, complete 
 | `RECORD_JOURNEY_NAVIGATION` | Compose the existing trusted Journey-record operation with common authorization. An intermediate records adoption; a root records actual arrival. This primitive is not the future ADOPT/event protocol. The owner must establish which fact occurred. |
 | `START_ACCESS`, `CONFIRM_ACCESS`, `CANCEL_ACCESS` | Existing explicit Greylist transitions. |
 | `END_ACCESS` | Explicit removal of one active grant's complete scope, by its original request ID. |
-| `PROPOSE_POLICY`, `PROPOSE_SETTINGS`, `REVIEW_POLICY`, `CONFIRM_POLICY`, `CANCEL_POLICY` | Shared frozen Vault workflow; confirmation prepares a complete aggregate candidate. |
+| `PROPOSE_SITE`, `PROPOSE_RESTORE`, revisioned `PROPOSE_SETTINGS` | Submit one frozen independent change, optionally replacing the specifically edited site or settings item. |
+| `REVIEW_POLICY`, `CONFIRM_POLICY`, `CANCEL_POLICY`, `CONFIRM_SITES` | Review or act on one identity, or explicitly confirm an exact set of eligible sites atomically. |
+| `PROPOSE_POLICY`, unversioned `PROPOSE_SETTINGS` | Compatibility commands for a whole-policy or prior settings batch. |
 | `START_JOURNEY`, `CANCEL_JOURNEY`, `CLOSE_JOURNEY_CONTEXT` | Existing context-bound Journey transitions. |
 | `OBSERVE_TIME` | Observe explicit time/revision and Journey endings without navigation or new permissions. |
 
@@ -529,7 +545,10 @@ The D13 aggregate, extended by D19, contains `{ policy, policyRevision, configur
 
 The persistence envelope contains `{ schemaVersion, storageVersion, lastCommitId, snapshot }`:
 
-- `schemaVersion` identifies the supported record shape; Core accepts schema 2. The Firefox repository explicitly migrates known valid schema-1 data in an atomic transaction before READY; damaged state is never initialized or repaired by bootstrap defaults. Other hosts must implement this explicit migration boundary themselves.
+- Core accepts envelope `schemaVersion` 2 with `snapshot.vaultState.schema` 2.
+  Before READY the Firefox repository migrates supported older records in an atomic
+  transaction. See [upgrade paths and limits](independent-vault.md#upgrade-paths-and-limits).
+  A malformed record never receives bootstrap defaults.
 - `storageVersion` is an opaque repository concurrency token and changes on every successful write, including observation checkpoints.
 - `policyRevision` belongs to domain policy and advances only when a policy change commits.
 - `lastCommitId` correlates the latest complete write with a controller attempt. It is not a credential or an audit history.
@@ -574,7 +593,8 @@ The following operation names are the broader D12 proposal. Current D13/D18 impl
 | `START_JOURNEY`, `CANCEL_JOURNEY` | Context ID plus root target or Journey ID. | Explicit user intention. A continuation, reload, or return cannot create a fresh deadline. Repeated active Start retains current behavior and rejects renewal. |
 | `START_ACCESS`, `CONFIRM_ACCESS`, `CANCEL_ACCESS` | Target for Start; existing request ID for confirmation/cancellation. | Existing Greylist workflow. Terms come from committed snapshot configuration. Confirmation creates no navigation effect by itself. |
 | `END_ACCESS` | Existing grant's original request ID. | Commit removal of that grant only; recheck affected browser contexts after success. No automatic confirmation or renewal. |
-| `PROPOSE_POLICY`, `PROPOSE_SETTINGS`, `REVIEW_POLICY`, `CONFIRM_POLICY`, `CANCEL_POLICY` | Complete candidate policy or settings only at proposal creation; frozen proposal ID for later operations. | Existing Vault rules. Confirmation cannot replace reviewed contents and success waits for commit. |
+| `PROPOSE_SITE`, `PROPOSE_RESTORE`, `PROPOSE_SETTINGS`, legacy `PROPOSE_POLICY` | Candidate terms, applicable revision, optional site or settings replacement ID. | Core derives the intended terms against the verified baseline. |
+| `REVIEW_POLICY`, `CONFIRM_POLICY`, `CANCEL_POLICY`, `CONFIRM_SITES` | Frozen ID or the exact reviewed list of ready site IDs for bulk. | Every selected item must remain eligible. Only the acknowledged write activates the changes. |
 | `OBSERVE_TIME` | No page-provided timestamp. | Sample the injected clock, observe expiry, and request rechecks without generating confirmation or new attempts. |
 
 An explicit change of intended destination ends the previous Journey before processing the new action. The facade can compose those authorized transitions into one candidate; ordinary navigation checks never infer that command from a page redirect. Host event mappings and any inability to establish reliable provenance remain adapter validation work.
@@ -609,7 +629,7 @@ This composition belongs in the shared pure planner, not separately in each adap
 4. Maintain a bound Journey's bookkeeping even when an independent grant or Whitelist supplies ALLOW. For example, root arrival must still end it and additional intermediate steps must still respect its budget. A consumed/exhausted Journey can coexist with independently authorized access.
 5. Compose one complete candidate from the latest state. A Vault candidate must be combined with the latest Journey state and its invalidation under the new policy revision; never overwrite newer Journey/access activity with a snapshot taken at proposal creation.
 
-The proposed order for choosing an ALLOW explanation is Whitelist, Access Grant, then Journey. It does not expand existing scopes. Greylist requests/grants remain hostname-scoped across the policy instance, so a grant may apply in multiple contexts. Journeys remain isolated per context. Vault retains one pending proposal per policy instance. The facade must not silently change a hostname grant into a tab-specific grant.
+The proposed order for choosing an ALLOW explanation is Whitelist, Access Grant, then Journey. It does not expand existing scopes. Greylist requests/grants remain hostname-scoped across the policy instance, so a grant may apply in multiple contexts. Journeys remain isolated per context. Vault retains one validated collection per policy instance. The facade must not silently change a hostname grant into a tab-specific grant.
 
 The standalone policy `VaultCommitCandidate` contains policy, access, and Vault state; protected aggregate candidates also contain configuration and its revision. The D13 planner wraps it into a complete `AtlasSnapshot` with the latest invalidated Journeys. A future controller must commit this complete candidate; persisting the standalone partial candidate as whole state would be an integration defect.
 

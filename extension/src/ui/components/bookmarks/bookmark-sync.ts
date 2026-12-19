@@ -13,7 +13,7 @@ export function initializeBookmarkSync(dialog: HTMLDialogElement, connection: HT
     const state=presentationView()?.sync;
     const message = state?.enabled ? labels[state.issue] : 'Connect your Firefox toolbar and Atlas pins.';
     renderInlineFeedback(el('bookmark-sync-status'), busy ? 'Working…' : message, !busy && state?.enabled && state.issue !== 'NONE' ? 'uncertain' : null);
-    setProperty(warning,'hidden',true);
+    setProperty(warning, 'hidden', !state?.enabled || state.issue === 'NONE');
     const connected=state?.enabled&&state.scope==='toolbar';
     setProperty(connection, 'disabled', busy);
     setProperty(connection, 'textContent', busy && !dialog.open ? 'Connecting bookmarks…'

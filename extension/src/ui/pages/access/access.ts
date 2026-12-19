@@ -5,11 +5,10 @@ import { reconcileChildren, setProperty, within } from '../../dom.js';
 
 const actions = {
   'request-access': ['Request access', ''],
-  'allow-access': ['Allow access', 'primary'],
+  'allow-access': ['Confirm access', 'primary'],
   'open-site': ['Open site', ''],
   'cancel-request': ['Cancel request', 'destructive'],
   'end-access': ['End access', 'destructive'],
-  'end-journey': ['End Journey', 'destructive'],
   'restart-journey': ['Start again', ''],
   'retry-site': ['Retry site', ''],
   dismiss: ['Dismiss', ''],
@@ -19,7 +18,6 @@ const phases = {
   waiting: ['Confirmation available in', 'Waiting to confirm access'],
   ready: ['Confirm within', 'Ready to confirm access'],
   active: ['Access expires in', 'Access active'],
-  journey: ['Journey expires in', 'Journey active'],
 } as const;
 
 interface Action { id: keyof typeof actions; run(): void }
@@ -108,9 +106,9 @@ export function initializeHomeGreylist(root: HTMLElement, options: {
     return record.node;
   }
 
-  return { render(view: AdapterView | null, now: number, busy: boolean, selected: string) {
+  return { render(view: AdapterView | null, now: number, busy: boolean, selected: string, attempted = false) {
     current = view; selectedTab = selected;
-    const summary = homeAccessSummary(view, now), items: Item[] = [], journeys: Item[] = [];
+    const summary = homeAccessSummary(view, now), items: Item[] = [];
     const disabled = busy || !summary.available || !canQueueOperation(view?.controller);
     for (const p of summary.pending) {
       const waiting = p.outcome === 'WAIT';
@@ -131,7 +129,7 @@ export function initializeHomeGreylist(root: HTMLElement, options: {
 
     // A blocked tab's original route resolves here. No fallback to a different tab.
     const context = view?.contexts.find(c => String(c.tabId) === selected);
-    if (context?.hostname && !summary.pending.some(p => p.hostnames.includes(context.hostname!))
+    if (summary.available && context?.hostname && !summary.pending.some(p => p.hostnames.includes(context.hostname!))
       && !summary.grants.some(g => g.hostnames.includes(context.hostname!))) {
       const decision = context.latest?.type === 'ASSESSMENT' ? context.latest.decision : null, scope = context.accessScope;
       const item: Item = { id: `context:${context.contextId}`, name: options.label(context.hostname), scope: context.hostname };
@@ -147,32 +145,27 @@ export function initializeHomeGreylist(root: HTMLElement, options: {
         }
       } else if (decision?.outcome !== 'ALLOW') {
         const copy = accessContextCopy(context);
-        item.status = copy.label; item.scope = copy.description;
+        item.status = copy.label; item.scope = `${context.hostname} · ${copy.description}`;
         if (copy.retryHome) item.action = { id: 'retry-site', run: () => contextAction(context.tabId, context.contextId,
           { kind: 'OPEN_HOME', tabId: context.tabId }) };
       }
       if (context.effect === 'FAILED') item.scope = 'Firefox could not remove this page. Close the affected tab.';
       if (decision?.outcome !== 'ALLOW') items.unshift(item);
     }
-    if (selected && !context) items.unshift({ id: 'missing-context', name: 'Tab unavailable',
+    if (summary.available && selected && !context) items.unshift({ id: 'missing-context', name: 'Tab unavailable',
       scope: 'The original tab has closed. Open the site again to request access.', status: 'Closed' });
-    for (const c of summary.journeys) journeys.push({
-      id: `journey:${c.contextId}:${c.journey.id}`, name: options.label(c.journey.rootHostname), scope: `Tab ${c.tabId}`,
-      phase: 'journey', remaining: countdown(c.journey.expiresAt, now),
-      cancel: { id: 'end-journey', run: () => contextAction(c.tabId, c.contextId, { kind: 'CANCEL_JOURNEY', tabId: c.tabId }) },
-    });
-    if (context?.retry && !summary.journeys.some(c => c.tabId === context.tabId)) {
+    if (summary.available && context?.retry && !summary.journeys.some(c => c.tabId === context.tabId)) {
       const retry = context.retry;
       const item: Item = { id: `retry:${context.contextId}`, name: retry.destinationLabel, scope: 'Journey ended' };
       if (context.effect !== 'REMOVING') item.action = { id: 'restart-journey', run: () => contextAction(context.tabId, context.contextId,
         { kind: 'RESTART_JOURNEY', tabId: context.tabId, journeyId: retry.journeyId }) };
-      journeys.push(item);
+      items.push(item);
     }
 
     // Only lifecycle changes enter the live region. Ticking text stays in the row.
     const announcements: string[] = [];
     const retained = new Set<string>();
-    for (const item of [...items, ...journeys]) {
+    for (const item of items) {
       retained.add(item.id);
       if (item.phase && rows.get(item.id)?.item.phase !== item.phase) announcements.push(`${item.name}. ${phases[item.phase][1]}.`);
     }
@@ -180,7 +173,6 @@ export function initializeHomeGreylist(root: HTMLElement, options: {
       if (retained.has(id)) continue;
       rows.delete(id);
       if (item.phase === 'active') announcements.push(`${item.name}. Access ended.`);
-      else if (item.phase === 'journey') announcements.push(`${item.name}. Journey ended.`);
       else if (item.phase && !retained.has(id.replace('request:', 'grant:'))) announcements.push(`${item.name}. Request ended.`);
     }
     if (!summary.available || root.hidden) setProperty(el('access-announcement'), 'textContent', '');
@@ -190,16 +182,16 @@ export function initializeHomeGreylist(root: HTMLElement, options: {
     const inRow = focused?.closest?.('.temporary-row');
     if (root.hidden) busyFocus = null;
     else if (focused && inRow) {
-      busyFocus = { button: focused, heading: el(focused.closest('#other-journeys') ? 'home-journeys-title' : 'temporary-title') };
+      busyFocus = { button: focused, heading: el('access-title') };
     } else if (focused !== document.body) busyFocus = null;
     reconcileChildren(el('pending-access-list'), items.map(i => row(i, disabled)));
-    reconcileChildren(el('other-journeys'), journeys.map(i => row(i, disabled)));
     setProperty(el('temporary-count'), 'textContent', items.length ? `(${items.length})` : '');
-    setProperty(el('home-journeys-count'), 'textContent', journeys.length ? `(${journeys.length})` : '');
-    setProperty(el('journeys-empty'), 'hidden', !summary.available || !!journeys.length);
-    setProperty(el('journeys-unavailable'), 'hidden', summary.available);
     setProperty(el('temporary-empty'), 'hidden', !summary.available || !!items.length);
+    const loading = view?.startup?.status === 'LOADING' || view?.controller?.status === 'LOADING' || (!view && !attempted);
     setProperty(el('temporary-unavailable'), 'hidden', summary.available);
+    setProperty(el('access-recovery'), 'hidden', summary.available || loading);
+    if (!summary.available) setProperty(el('temporary-unavailable'), 'textContent', loading
+      ? 'Checking temporary access…' : 'Atlas could not verify your requests and visits.');
     if (busyFocus && !busy) {
       const { button, heading } = busyFocus;
       busyFocus = null;

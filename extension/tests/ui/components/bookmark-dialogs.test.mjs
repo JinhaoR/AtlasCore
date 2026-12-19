@@ -35,7 +35,7 @@ async function dialogs(t, id) {
   return { el, dialog, requests };
 }
 
-async function pagesDialog(t) {
+async function pagesDialog(t, togglePin = () => {}) {
   const { el, dialog } = await dialogs(t, 'bookmark-editor');
   document.createElement = tag => {
     const node = new Node(tag);
@@ -51,7 +51,7 @@ async function pagesDialog(t) {
   };
   const repository = { load: async () => saved().bookmarks, save: async () => ({ type: 'FAILED' }) };
   const session = new BookmarkSession(repository, () => render());
-  const editor = initializeBookmarkEditor(dialog, session, () => {}, () => {});
+  const editor = initializeBookmarkEditor(dialog, session, togglePin, () => {});
   const render = () => editor.render([site], [site.id], true);
   render(); await editor.open(site.id);
   const page = el('bookmark-pages').children[0];
@@ -167,4 +167,29 @@ test('failed bookmark operations keep the external opener for Escape and block d
   dialog.fire('cancel');
   assert.equal(dialog.open, false);
   assert.equal(document.activeElement, trigger);
+});
+
+test('toolbar unpin discloses deletion before writing and disconnected shortcuts stay local', async t => {
+  const toggles = [], warnings = [];
+  const { el } = await pagesDialog(t, id => toggles.push(id));
+  const pin = el('pin-bookmark-parent');
+  window.confirm = text => { warnings.push(text); return false; };
+  pin.click();
+  await setImmediate();
+  assert.match(warnings[0], /deletes its synced Firefox toolbar bookmarks.*Folders stay in Firefox/);
+  assert.deepEqual(toggles, []);
+  window.confirm = text => { warnings.push(text); return true; };
+  pin.click();
+  await setImmediate();
+  assert.deepEqual(toggles, [site.id]);
+  assert.equal(warnings.length, 2);
+
+  const local = saved();
+  local.sync.enabled = false;
+  browser.runtime.sendMessage = async () => local;
+  await presentationCommand({ kind: 'PRESENTATION_READ' });
+  pin.click();
+  await setImmediate();
+  assert.deepEqual(toggles, [site.id, site.id]);
+  assert.equal(warnings.length, 2);
 });

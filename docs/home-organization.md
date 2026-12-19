@@ -1,5 +1,26 @@
 # Milestone C — Home organization and navigation
 
+## Current development navigation
+
+Use the [shared design guide](ui-design.md#settings-and-navigation) and
+[UI map](ui-map.md) for the current routes and controls. The milestone
+descriptions below preserve earlier behavior and evidence.
+
+Home keeps its search and theme-specific artwork. A verified search miss
+offers **Add site** in Sites with a safe prefill. The person must still
+submit the form. A saved pin, result or named shortcut always opens through
+the ordinary Firefox gate. Right-click a website pin or press Shift+F10 to
+edit its shortcuts. Settings → Advanced → Firefox bookmark sync also manages
+unpinned or disconnected shortcuts. Explain deletion of synchronized toolbar
+bookmarks before unpinning. Firefox controls folders and their contents.
+
+**Temporary access** owns intercepted sites, requests and visits. Active
+Journeys appear only when relevant under **Settings → Advanced → Journeys**.
+Each End Journey button names the root and targets the original tab, context
+and Journey. Keep the current website indicator and contextual retry.
+**Vault** is a separate destination. Its header count includes ready settings
+and site changes. Only eligible ready sites belong in **Confirm all**.
+
 ## Compass scroll bounds (2026-11-17, development)
 
 The reported 1440p/140% and 1080p/100% Home scrollbar is reproduced in native
@@ -404,7 +425,7 @@ out of scope.
 ### Evidence
 
 The focused regressions are in
-[`home-organization.test.mjs`](../extension/tests/home-organization.test.mjs), with
+[`home-organization.test.mjs`](../extension/tests/ui/home/home-organization.test.mjs), with
 native scenarios in
 [`firefox_home_organization.py`](../extension/scripts/firefox_home_organization.py).
 Native Firefox **157.0.1** completes **14 Milestone C check groups** in a disposable

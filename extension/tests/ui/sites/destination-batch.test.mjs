@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { IDBFactory } from 'fake-indexeddb';
-import { initializeVault } from '../../../dist/lib/ui/pages/vault/vault.js';
 import { evaluate } from '@atlas/core';
 import { draftBaseline, newDestinationDraft, stageDestination, unstageDestination, assessDraft, reconcileDraft, validateDraftCandidate, readDestinationDraft, destinationChangeSummary } from '../../../dist/lib/ui/destinations/destination-draft.js';
 import { openDraftRepository, readDestinationWorkspace } from '../../../dist/lib/ui/destinations/draft-storage.js';
@@ -17,14 +16,14 @@ import { sitesFixture, original } from '../../support/ui-fixture.mjs';
 const empty = { version: 1, destinations: [], pending: null };
 const desired = (host, classification = 'WHITELIST', extra = {}) => ({ metadata: { id: `host:${host}`, label: host, category: 'Books', primaryHostname: host, hostnames: [host] }, classification, pinned: false, ...extra });
 async function model(t) { const f = await fixture(t); const base = draftBaseline(f.controller.getView().snapshot, empty, []); return { ...f, base, draft: newDestinationDraft('draft1', base) }; }
-async function add(f, hostname, access = 'WHITELIST', name = hostname) {
-  f.el('add-site').fire('click'); f.el('site-name').value = name; f.el('site-hostname').value = hostname;
-  f.el('site-access').value = access; f.el('site-category').value = 'Books'; await f.stage();
+async function recoverAddition(f, hostname, access = 'WHITELIST', name = hostname) {
+  const item = desired(hostname, access);
+  await f.recover(item.metadata.id, { ...item, metadata: { ...item.metadata, label:name } });
 }
 
-test('Send to Vault locks the reviewed batch before the first verification and releases on failure', async t => {
+test('Legacy recovery locks the recovered batch before the first verification and releases on failure', async t => {
   const f = await sitesFixture(t);
-  await add(f, 'locked.example');
+  await recoverAddition(f, 'locked.example');
   f.el('review-destination-draft').fire('click');
   f.sites.render(true);
   const started = deferred(), release = deferred();
@@ -151,18 +150,20 @@ test('failed draft persistence retains work in memory and explicit retry is requ
   assert.equal((await f.raw.load()).value.draft.editor.name, 'Unwritten');
 });
 test('draft survives local page navigation/reload and restores pending form values', async t => {
-  const f = await sitesFixture(t); await add(f, 'new.example'); f.el('add-site').fire('click'); f.el('site-name').value = 'In progress'; f.el('site-name').fire('input'); await f.flush();
+  const f = await sitesFixture(t); await recoverAddition(f, 'new.example');
+  await f.sites.session().setDraft({ ...f.sites.session().value.draft, editor: {id:null, name:'In progress', hostname:'', category:'Books',
+    access:'WHITELIST', www:false, extra:'', pinned:false} });
   f.sites.render(true); assert.equal(f.sites.session().value.draft.changes.length, 1);
   f.clearHandlers(); const restored = initializeSites(f.el('sites-section'), f.settings); await restored.initialized; restored.render(true); await f.flush(restored);
   assert.equal(f.el('site-name').value, 'In progress'); assert.equal(restored.session().value.draft.changes.length, 1); assert.equal(f.proposals(), 0);
 });
 test('temporary unavailable adapter never erases draft or permits submission', async t => {
-  const f = await sitesFixture(t); await add(f, 'preserved.example'); f.available(false); f.sites.render(false); await f.flush();
+  const f = await sitesFixture(t); await recoverAddition(f, 'preserved.example'); f.available(false); f.sites.render(false); await f.flush();
   assert.equal(f.sites.session().value.draft.changes.length, 1); assert.match(f.el('destination-draft-status').textContent, /unavailable/);
   assert.equal(f.el('submit-destination-draft').disabled, true); f.available(true); f.sites.render(true); await f.flush();
 });
 test('explicit discard is confirmable and never changes policy', async t => {
-  const f = await sitesFixture(t); await add(f, 'discard.example'); const before = structuredClone(f.controller.getView().snapshot);
+  const f = await sitesFixture(t); await recoverAddition(f, 'discard.example'); const before = structuredClone(f.controller.getView().snapshot);
   f.el('review-destination-draft').click(); await f.flush(); f.sites.render(true);
   const discard = f.el('discard-destination-draft'), dialog = f.el('discard-draft-dialog');
   discard.click();
@@ -193,7 +194,7 @@ test('explicit discard is confirmable and never changes policy', async t => {
   assert.deepEqual(f.controller.getView().snapshot, before);
 });
 test('removing a reviewed row waits for storage and a failed removal retains it for retry', async t => {
-  const f = await sitesFixture(t); await add(f, 'retained.example');
+  const f = await sitesFixture(t); await recoverAddition(f, 'retained.example');
   f.el('review-destination-draft').click(); await f.flush(); f.sites.render(true);
   const session = f.sites.session(), before = structuredClone(session.value), held = Promise.withResolvers();
   const row = f.el('destination-draft-items').children[0];
@@ -219,7 +220,7 @@ test('removing a reviewed row waits for storage and a failed removal retains it 
   assert.equal(f.proposals(), 0);
 });
 test('a discard conflict keeps the reviewed work and cannot overwrite a newer draft on retry', async t => {
-  const f = await sitesFixture(t); await add(f, 'retained.example');
+  const f = await sitesFixture(t); await recoverAddition(f, 'retained.example');
   f.el('review-destination-draft').click(); await f.flush(); f.sites.render(true);
   const session = f.sites.session(), before = structuredClone(session.value), revision = session.revision;
   f.el('discard-destination-draft').click();
@@ -242,7 +243,7 @@ test('stale policy, metadata and pin baselines are separately identified', async
   assert.equal(assessDraft(d, changed).stale.length, 3); assert.equal(d.baseline.policyRevision, 0);
 });
 test('stale UI draft requires explicit reconciliation review before submission', async t => {
-  const f = await sitesFixture(t); await add(f, 'draft.example');
+  const f = await sitesFixture(t); await recoverAddition(f, 'draft.example');
   const policy = f.controller.getView().snapshot.policy;
   await f.firefox.send({ kind: 'PROPOSE_POLICY', candidatePolicy: { ...policy, whitelist: [...policy.whitelist, 'elsewhere.example'] } });
   const p = f.controller.getView().snapshot.vaultState.pendingProposal; f.clock.time = p.readyAt; await f.firefox.send({ kind: 'CONFIRM_POLICY', proposalId: p.id });
@@ -259,10 +260,10 @@ test('reconciliation shows conflicting committed destination edits and preserves
 });
 test('one complete mixed batch commits through one unchanged Vault wait and cannot replay', async t => {
   const f = await sitesFixture(t), initial = structuredClone(f.controller.getView().snapshot);
-  for (const host of ['one.example', 'two.example', 'three.example']) await add(f, host);
-  for (const host of ['four.example', 'five.example']) await add(f, host, 'BLACKLIST');
-  f.el('sites-list').children.find(n => n.dataset.destinationId === 'host:blocked.example').children[1].click(); f.el('remove-site').fire('click'); await f.flush();
-  f.edit(); f.el('site-name').value = 'Renamed root'; f.el('site-category').value = 'Books'; f.el('site-pin').checked = true; await f.stage();
+  for (const host of ['one.example', 'two.example', 'three.example']) await recoverAddition(f, host);
+  for (const host of ['four.example', 'five.example']) await recoverAddition(f, host, 'BLACKLIST');
+  await f.recover('host:blocked.example', null);
+  await f.recover(original.id, { metadata:{...original, label:'Renamed root', category:'Books'}, classification:'PRESERVE', pinned:true });
   assert.deepEqual(f.controller.getView().snapshot, initial); assert.equal(f.proposals(), 0); await f.submit(); assert.equal(f.proposals(), 1);
   const pending = f.controller.getView().snapshot.vaultState.pendingProposal;
   assert.equal(pending.readyAt - pending.createdAt, initial.configuration.vaultTiming.waitMs);
@@ -274,7 +275,7 @@ test('one complete mixed batch commits through one unchanged Vault wait and cann
   const replay = await f.firefox.send({ kind: 'CONFIRM_POLICY', proposalId: pending.id }); assert.equal(replay.result.reason, 'ALREADY_COMMITTED'); assert.equal(f.controller.getView().snapshot.policyRevision, committed.policyRevision);
 });
 test('drafts never authorize navigation before or during a proposal', async t => {
-  const f = await sitesFixture(t); await add(f, 'draft.example'); const tab = await f.firefox.tabs.create({ url: 'about:blank' });
+  const f = await sitesFixture(t); await recoverAddition(f, 'draft.example'); const tab = await f.firefox.tabs.create({ url: 'about:blank' });
   assert.equal((await f.firefox.visit(tab.id, 'https://draft.example/')).cancel, true);
   await f.submit(); assert.equal(evaluate('draft.example', f.controller.getView().snapshot.policy).outcome, 'GREYLIST');
   assert.equal((await f.firefox.visit(tab.id, 'https://draft.example/')).cancel, true); await f.flush();
@@ -282,16 +283,16 @@ test('drafts never authorize navigation before or during a proposal', async t =>
 test('pending proposal cannot be silently replaced but local edits can accumulate', async t => {
   const f = await sitesFixture(t); const policy = f.controller.getView().snapshot.policy;
   await f.firefox.send({ kind: 'PROPOSE_POLICY', candidatePolicy: { ...policy, blacklist: [...policy.blacklist, 'pending.example'] } });
-  const id = f.controller.getView().snapshot.vaultState.pendingProposal.id; await add(f, 'later.example'); await f.submit();
+  const id = f.controller.getView().snapshot.vaultState.pendingProposal.id; await recoverAddition(f, 'later.example'); await f.submit();
   assert.equal(f.proposals(), 0); assert.equal(f.controller.getView().snapshot.vaultState.pendingProposal.id, id); assert.equal(f.sites.session().value.draft.changes.length, 1);
 });
 test('definite submission failure keeps editable batch and retries only by explicit action', async t => {
-  const f = await sitesFixture(t); await add(f, 'retry.example'); f.commandMode('FAIL'); await f.submit();
+  const f = await sitesFixture(t); await recoverAddition(f, 'retry.example'); f.commandMode('FAIL'); await f.submit();
   assert.equal(f.sites.session().value.receipt.phase, 'RESOLVED'); assert.equal(f.controller.getView().snapshot.vaultState.pendingProposal, null);
   f.commandMode('OK'); await f.submit(); assert.equal(f.proposals(), 2); assert.ok(f.controller.getView().snapshot.vaultState.pendingProposal);
 });
 test('lost proposal response is correlated after recovery without a second submission', async t => {
-  const f = await sitesFixture(t); await add(f, 'unknown.example'); f.commandMode('UNKNOWN_AFTER'); await f.submit();
+  const f = await sitesFixture(t); await recoverAddition(f, 'unknown.example'); f.commandMode('UNKNOWN_AFTER'); await f.submit();
   assert.equal(f.el('keep-current-display').hidden, true);
   f.el('keep-current-display').fire('click'); await f.flush();
   assert.equal(f.sites.session().value.receipt.phase, 'PREPARED'); await f.submit(); assert.equal(f.proposals(), 1);
@@ -299,13 +300,13 @@ test('lost proposal response is correlated after recovery without a second submi
   assert.equal(f.proposals(), 1); assert.ok(f.controller.getView().snapshot.vaultState.pendingProposal);
 });
 test('unknown submission before receipt creation remains frozen until explicit authority check', async t => {
-  const f = await sitesFixture(t); await add(f, 'never-sent.example'); f.commandMode('UNKNOWN_BEFORE'); await f.submit();
+  const f = await sitesFixture(t); await recoverAddition(f, 'never-sent.example'); f.commandMode('UNKNOWN_BEFORE'); await f.submit();
   assert.equal(f.sites.session().value.receipt.phase, 'PREPARED'); f.sites.render(true); await f.flush(); assert.equal(f.proposals(), 1);
   f.el('check-draft-submission').fire('click'); await f.flush(); assert.equal(f.sites.session().value.receipt.phase, 'RESOLVED');
   assert.equal(evaluate('never-sent.example', f.controller.getView().snapshot.policy).outcome, 'GREYLIST');
 });
 test('uncorrelated submission can be explicitly discarded after verified recovery without repeating policy commands', async t => {
-  const f = await sitesFixture(t); await add(f, 'uncertain.example'); f.commandMode('UNKNOWN_BEFORE'); await f.submit();
+  const f = await sitesFixture(t); await recoverAddition(f, 'uncertain.example'); f.commandMode('UNKNOWN_BEFORE'); await f.submit();
   const policy = f.controller.getView().snapshot.policy;
   const response = await f.firefox.send({ kind: 'PROPOSE_POLICY', candidatePolicy: { ...policy, whitelist: [...policy.whitelist, 'other-proposal.example'] } });
   await f.firefox.send({ kind: 'CANCEL_POLICY', proposalId: response.view.controller.snapshot.vaultState.pendingProposal.id });
@@ -332,7 +333,7 @@ test('uncorrelated submission can be explicitly discarded after verified recover
   assert.equal(f.proposals(), 1); assert.equal((await f.raw.load()).value.receipt.phase, 'KEPT');
 });
 test('expired proposal cannot create policy or accompanying metadata', async t => {
-  const f = await sitesFixture(t); await add(f, 'expired.example'); await f.submit(); const p = f.controller.getView().snapshot.vaultState.pendingProposal;
+  const f = await sitesFixture(t); await recoverAddition(f, 'expired.example'); await f.submit(); const p = f.controller.getView().snapshot.vaultState.pendingProposal;
   f.clock.time = p.confirmBy; assert.equal((await f.firefox.send({ kind: 'CONFIRM_POLICY', proposalId: p.id })).result.reason, 'PROPOSAL_EXPIRED');
   f.sites.render(true); await f.flush(); assert.equal(evaluate('expired.example', f.controller.getView().snapshot.policy).outcome, 'GREYLIST');
   assert.equal(f.sites.metadata().some(d => d.primaryHostname === 'expired.example'), false);
@@ -340,7 +341,7 @@ test('expired proposal cannot create policy or accompanying metadata', async t =
 test('receipt validation rejects changed candidate contents and invalid presentation without losing authority', async t => {
   assert.equal(readDestinationWorkspace({ version: 1, draft: null }), null);
   assert.equal(readDestinationWorkspace({ version: 1, draft: null, receipt: false }), null);
-  const f = await sitesFixture(t); await add(f, 'frozen.example'); await f.submit(); const value = structuredClone(f.sites.session().value);
+  const f = await sitesFixture(t); await recoverAddition(f, 'frozen.example'); await f.submit(); const value = structuredClone(f.sites.session().value);
   const initial = structuredClone(f.controller.getView().snapshot.policy); value.receipt.candidatePolicy.whitelist.push('silently-added.example');
   assert.equal(readDestinationWorkspace(value), null); value.receipt.candidatePolicy.whitelist.pop(); value.receipt.draft.changes[0].after.pinned = true;
   assert.equal(readDestinationWorkspace(value).receipt.draft.changes[0].after.pinned, true, 'display receipt is local, not authority');
@@ -358,27 +359,23 @@ test('custom category suggestions reuse case/whitespace while preserving legacy 
 test('display-only batch saves names/categories/pins with no policy revision or cooldown', async t => {
   const f = await sitesFixture(t), before = structuredClone(f.controller.getView().snapshot);
   f.edit(); f.el('site-name').value = 'Research root'; f.el('site-category').value = 'Books'; f.el('site-pin').checked = true; await f.stage();
-  await f.submit(); assert.equal(f.proposals(), 0); assert.deepEqual(f.controller.getView().snapshot, before);
+  assert.equal(f.proposals(), 0); assert.deepEqual(f.controller.getView().snapshot, before);
   assert.equal(f.sites.metadata()[0].category, 'Books'); assert.ok(f.settings.pins().includes(original.id));
 });
-test('complete destination review includes classification, explicit scopes, category and pins', async t => {
-  const f = await sitesFixture(t); f.edit(); f.el('site-name').value = 'Named'; f.el('site-category').value = 'Books'; f.el('site-access').value = 'BLACKLIST'; await f.stage();
-  const draft = f.sites.session().value.draft, candidate = assessDraft(draft, draft.baseline).candidatePolicy;
-  const lines = destinationChangeSummary(draft.changes[0], draft.baseline.policy, candidate).join('\n');
+test('protected site receipt includes classification, explicit scopes, category and pins', async t => {
+  const f = await sitesFixture(t); f.edit(); f.el('site-name').value = 'Named'; f.el('site-category').value = 'Books'; f.access('BLACKLIST'); await f.stage();
+  const [site] = f.sites.session().value.sites;
+  const lines = destinationChangeSummary(site.change, site.before, site.after).join('\n');
   for (const term of ['Named', 'Whitelist → Blacklist', 'root.example', 'Category:', 'Pin:']) assert.ok(lines.includes(term));
-  await f.submit();
-  const vault = initializeVault(f.el('vault-section'), f.settings.controller, f.settings.propose, f.settings.changed, f.settings.vault);
-  vault.renderReceipt(f.sites.frozenReceipt());
-  assert.equal(f.el('vault-destination-review').hidden, false);
-  assert.match(f.el('vault-destination-items').children[0].textContent, /Books/);
-  await f.flush();
+  assert.equal(f.sites.frozenReceipt(site.proposalId).draft.changes[0].after.metadata.category,'Books');
+  assert.equal(f.sites.frozenReceipt(site.proposalId+1),null);
 });
 test('www choice survives hostname editing and pin controls exclude Blacklist', async t => {
   const f = await sitesFixture(t); f.el('add-site').fire('click'); f.el('site-hostname').value = 'example.com'; f.el('site-hostname').fire('input');
   f.el('site-www').checked = true; f.el('site-www').fire('input'); f.el('site-hostname').value = ''; f.el('site-hostname').fire('input');
   assert.equal(f.el('site-www').checked, true); f.el('site-hostname').value = 'another.com'; f.el('site-hostname').fire('input'); assert.equal(f.el('site-www').checked, true);
   f.el('site-www').checked = false; f.el('site-www').fire('input'); f.el('site-hostname').value = 'third.com'; f.el('site-hostname').fire('input'); assert.equal(f.el('site-www').checked, false);
-  f.el('site-access').value = 'BLACKLIST'; f.el('site-access').fire('input'); assert.equal(f.el('site-pin-field').hidden, true); await f.flush();
+  f.access('BLACKLIST'); assert.equal(f.el('site-pin-field').hidden, true); await f.flush();
 });
 test('ordinary display replacement retains order and Home grouping stays functional', () => {
   const other = { ...original, id: 'host:other.example', label: 'Other', category: 'Books', primaryHostname: 'other.example', hostnames: ['other.example'] };
@@ -388,21 +385,24 @@ test('ordinary display replacement retains order and Home grouping stays functio
 });
 
 test('actual staged editor updates an addition and removal cancels it without a Vault cycle', async t => {
-  const f = await sitesFixture(t); await add(f, 'same.example', 'WHITELIST', 'First');
+  const f = await sitesFixture(t); await recoverAddition(f, 'same.example', 'WHITELIST', 'First');
+  f.el('review-destination-draft').click(); f.sites.render(true);
   const item = f.el('destination-draft-items').children[0]; item.children[1].children[0].fire('click');
-  f.el('site-name').value = 'Second'; f.el('site-access').value = 'BLACKLIST'; await f.stage();
+  f.el('site-name').value = 'Second'; f.access('BLACKLIST'); await f.stage();
   assert.equal(f.sites.session().value.draft.changes.length, 1); assert.equal(f.sites.session().value.draft.changes[0].after.metadata.label, 'Second');
   f.el('destination-draft-items').children[0].children[1].children[2].fire('click'); await f.flush();
   assert.equal(f.sites.session().value.draft.changes.length, 0); assert.equal(f.proposals(), 0);
 });
-test('an invalid candidate conflict is shown beside items and cannot submit', async t => {
-  const f = await sitesFixture(t); await add(f, 'one.example'); f.el('add-site').fire('click'); f.el('site-name').value = 'Two';
-  f.el('site-hostname').value = 'two.example'; f.el('site-extra').value = 'one.example'; await f.stage(); await f.submit();
+test('an invalid recovered conflict is shown beside items and cannot submit', async t => {
+  const f = await sitesFixture(t); await recoverAddition(f, 'one.example');
+  const second = desired('two.example');
+  await f.recover(second.metadata.id, { ...second, metadata:{ ...second.metadata, hostnames:['two.example','one.example'] }});
+  await f.submit();
   assert.equal(f.proposals(), 0); assert.match(f.el('destination-draft-conflicts').children[0].textContent, /appears in more than one site/);
   assert.equal(f.el('submit-destination-draft').disabled, true); await f.flush();
 });
 test('mixed-display failure after commit survives restart without automatic retry or stale metadata activation', async t => {
-  const f = await sitesFixture(t); await add(f, 'one.example'); await add(f, 'two.example', 'BLACKLIST'); await f.submit();
+  const f = await sitesFixture(t); await recoverAddition(f, 'one.example'); await recoverAddition(f, 'two.example', 'BLACKLIST'); await f.submit();
   f.mode('FAIL'); await f.confirm(); const revision = f.controller.getView().snapshot.policyRevision, nextId = f.controller.getView().snapshot.vaultState.nextProposalId;
   f.mode('OK'); f.clearHandlers(); const restarted = initializeSites(f.el('sites-section'), f.settings); await restarted.initialized; restarted.render(true); await f.flush(restarted);
   assert.equal(restarted.metadata().some(d => d.primaryHostname === 'one.example'), false); assert.equal(restarted.session().value.receipt.phase, 'APPLYING');
@@ -411,7 +411,7 @@ test('mixed-display failure after commit survives restart without automatic retr
   assert.equal(f.controller.getView().snapshot.vaultState.nextProposalId, nextId); assert.equal(f.proposals(), 1);
 });
 test('receipt completion failure retries cleanup only and never duplicates committed authority', async t => {
-  const f = await sitesFixture(t); await add(f, 'committed.example'); await f.submit();
+  const f = await sitesFixture(t); await recoverAddition(f, 'committed.example'); await f.submit();
   const originalSave = f.raw.save.bind(f.raw); let failDone = true;
   f.raw.save = async (revision, value) => value.receipt?.phase === 'DONE' && failDone ? { type: 'FAILED' } : originalSave(revision, value);
   await f.confirm(); assert.equal(f.sites.session().failure, 'FAILED'); assert.ok(f.sites.metadata().some(d => d.primaryHostname === 'committed.example'));
@@ -419,7 +419,7 @@ test('receipt completion failure retries cleanup only and never duplicates commi
   f.el('retry-destination-draft').fire('click'); await f.flush(); assert.equal(f.sites.session().value.receipt.phase, 'DONE'); assert.deepEqual(f.controller.getView().snapshot.policy, after); assert.equal(f.proposals(), 1);
 });
 test('later committed metadata conflicts cannot be overwritten by a frozen display retry', async t => {
-  const f = await sitesFixture(t); f.edit(); f.el('site-name').value = 'Frozen label'; f.el('site-access').value = 'BLACKLIST'; await f.stage(); await f.submit();
+  const f = await sitesFixture(t); await f.recover(original.id, {metadata:{...original, label:'Frozen label'}, classification:'BLACKLIST', pinned:false}); await f.submit();
   f.mode('FAIL'); await f.confirm(); f.mode('OK'); f.saved.set('atlas-destinations-v1', JSON.stringify({ version: 1, destinations: [{ ...original, label: 'Newer edit' }], pending: null }));
   f.el('retry-site-save').fire('click'); await f.flush(); assert.equal(JSON.parse(f.saved.get('atlas-destinations-v1')).destinations[0].label, 'Newer edit');
   assert.match(f.feedback.at(-1).message, /another page changed/); assert.equal(f.proposals(), 1);
@@ -439,7 +439,7 @@ test('removing an explicit Blacklist rule never removes the separate managed den
   const { compileManagedBlacklist } = await import('@atlas/core');
   const managed = compileManagedBlacklist(['blocked.example']);
   const f = await sitesFixture(t, { managedBlacklist: () => managed });
-  f.el('sites-list').children.find(n => n.dataset.destinationId === 'host:blocked.example').children[1].click(); f.el('remove-site').fire('click'); await f.flush(); await f.submit(); await f.confirm();
+  f.el('sites-list').children.find(n => n.dataset.destinationId === 'host:blocked.example').children[1].click(); f.el('remove-site').fire('click'); await f.flush(); await f.confirm();
   assert.equal(f.controller.getView().snapshot.policy.blacklist.includes('blocked.example'), false);
   const opened = await f.firefox.send({ kind: 'OPEN_DESTINATION', url: 'https://blocked.example/' });
   assert.equal((await f.firefox.visit(opened.tabId, 'https://blocked.example/')).cancel, true);
@@ -456,8 +456,45 @@ test('damaged local draft is retained until explicit discard and never resets au
   await repo.save(0, { version: 1, draft: f.draft, receipt: null }); assert.equal(await repo.discardInvalid(), false, 'repaired/new valid drafts cannot be discarded by a stale recovery action'); db.close();
 });
 test('unavailable post-commit display storage retains old metadata and an uncertain receipt', async t => {
-  const f = await sitesFixture(t); f.edit(); f.el('site-name').value = 'Protected name'; f.el('site-access').value = 'BLACKLIST'; await f.stage(); await f.submit();
+  const f = await sitesFixture(t); await f.recover(original.id, {metadata:{...original, label:'Protected name'}, classification:'BLACKLIST', pinned:false}); await f.submit();
   f.mode('UNKNOWN'); await f.confirm(); assert.equal(f.sites.metadata()[0].label, 'Original'); assert.equal(f.feedback.at(-1).tone, 'uncertain');
   assert.equal(f.sites.session().value.receipt.phase, 'APPLYING'); const writes=f.writes();f.sites.render(true);await f.flush();assert.equal(f.writes(),writes);
   f.mode('OK');f.el('retry-site-save').fire('click');await f.flush();assert.equal(f.sites.metadata()[0].label,'Protected name');assert.equal(f.proposals(),1);
+});
+
+for (const mode of ['OK','UNKNOWN_AFTER']) {
+  test('an expired legacy site receipt releases the directory without a new submission (' + mode + ')', async t => {
+    const f = await sitesFixture(t);
+    await recoverAddition(f, 'expired-batch.example');
+    f.commandMode(mode);
+    await f.submit();
+    const proposal = f.controller.getView().snapshot.vaultState.pendingProposal;
+    assert.equal(f.sites.session().value.receipt.phase, mode === 'OK' ? 'PROPOSED' : 'PREPARED');
+    f.clock.time = proposal.confirmBy;
+    await f.controller.handle({kind:'OBSERVE_TIME'});
+    await f.flush(); f.sites.render(true);
+    assert.equal(f.sites.session().value.receipt.phase,'RESOLVED');
+    assert.equal(f.el('sites-pending').hidden,true);
+    assert.equal(f.el('add-site').disabled,false);
+    if (mode === 'UNKNOWN_AFTER') assert.equal(f.sites.session().value.draft.changes[0].id,'host:expired-batch.example');
+    assert.deepEqual(f.sites.metadata(),[original]);
+    assert.equal(f.proposals(),1);
+  });
+}
+
+test('expired prior-version pending display terms are cleared without applying them', async t => {
+  const f = await sitesFixture(t), policy = f.controller.getView().snapshot.policy;
+  const response = await f.firefox.send({kind:'PROPOSE_POLICY',candidatePolicy:{...policy,blacklist:[...policy.blacklist,'root.example']}});
+  const p = response.view.controller.snapshot.vaultState.pendingProposal;
+  f.saved.set('atlas-destinations-v1', JSON.stringify({version:1,destinations:[original],pending:{
+    proposalId:p.id,basePolicyRevision:p.basePolicyRevision,candidatePolicy:p.candidatePolicy,
+    destination:{...original,label:'Expired name'},removedId:original.id,pin:false,
+  }}));
+  for (const handler of window.listeners.storage) handler({key:'atlas-destinations-v1'});
+  f.clock.time = p.confirmBy;
+  await f.controller.handle({kind:'OBSERVE_TIME'});
+  f.sites.render(true); await f.flush();
+  assert.equal(JSON.parse(f.saved.get('atlas-destinations-v1')).pending,null);
+  assert.deepEqual(f.sites.metadata(),[original]);
+  assert.equal(f.el('sites-pending').hidden,true);
 });

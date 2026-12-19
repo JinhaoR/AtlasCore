@@ -1,3 +1,4 @@
+import { validPendingSites, type PendingSite } from './pending-sites.js';
 import { assessDraft, readDestinationDraft, samePolicy, type DestinationDraft } from './destination-draft.js';
 import { evaluate, isWhitelistRemoval, type Policy } from '@atlas/core';
 
@@ -9,7 +10,14 @@ export interface DestinationReceipt {
   readonly phase: 'PREPARED' | 'PROPOSED' | 'APPLYING' | 'DONE' | 'KEPT' | 'RESOLVED';
   readonly owner: string | null;
 }
-export interface DestinationWorkspace { readonly version: 1; readonly draft: DestinationDraft | null; readonly receipt: DestinationReceipt | null }
+export interface DestinationWorkspace {
+  readonly version: 1 | 2;
+  readonly sites?: readonly PendingSite[];
+  readonly draft: DestinationDraft | null;
+  readonly receipt: DestinationReceipt | null;
+  /** A verified waiting 0.4.5 batch, only while a direct detail or removal save owns receipt. */
+  readonly parkedLegacy?: DestinationReceipt;
+}
 export interface WorkspaceEnvelope { readonly revision: number; readonly value: DestinationWorkspace }
 export type DraftWrite = { readonly type: 'SAVED'; readonly envelope: WorkspaceEnvelope }
   | { readonly type: 'CONFLICT'; readonly envelope: WorkspaceEnvelope | null } | { readonly type: 'FAILED' | 'UNCERTAIN' };
@@ -25,9 +33,16 @@ export const draftDatabaseName = 'atlas-destination-drafts-v1';
 export function readDestinationWorkspace(input: unknown): DestinationWorkspace | null {
   if (!input || typeof input !== 'object') return null;
   const value = input as DestinationWorkspace;
-  if (value.version !== 1 || value.draft !== null && !readDestinationDraft(value.draft)) return null;
-  if (value.receipt !== null) {
-    const r = value.receipt;
+  if (value.version === 1 ? value.sites !== undefined : value.version !== 2 || !validPendingSites(value.sites!)) return null;
+  if (value.draft !== null && !readDestinationDraft(value.draft)) return null;
+  const parked = value.parkedLegacy;
+  if (parked !== undefined && (value.version !== 2 || parked?.kind !== 'POLICY' || parked.phase !== 'PROPOSED'
+    || parked.owner !== null || !value.receipt || value.receipt.kind === 'POLICY'
+    || !['PREPARED', 'PROPOSED', 'APPLYING'].includes(value.receipt.phase)
+    || parked.draft?.id === value.receipt.draft?.id
+    || (parked.proposalId ?? parked.expectedProposalId) >= value.receipt.expectedProposalId)) return null;
+  for (const r of [value.receipt, parked ?? null]) {
+    if (r === null) continue;
     if (!r || typeof r !== 'object') return null;
     const d = readDestinationDraft(r.draft);
     if (!d || d.editor !== null || !d.changes.length || !['POLICY', 'DISPLAY', 'REMOVAL'].includes(r.kind)

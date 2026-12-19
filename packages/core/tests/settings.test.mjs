@@ -180,6 +180,7 @@ test('legacy migration preserves frozen policy proposal and runtime timestamps; 
   let snapshot = adopt(initial(), 10, { kind: 'PROPOSE_POLICY', candidatePolicy: { whitelist: ['root.example', 'new.example'], blacklist: ['blocked.example'] } });
   snapshot = adopt(snapshot, 11, { kind: 'START_ACCESS', target: { hostname: 'other.example' } });
   const legacy = structuredClone(snapshot); delete legacy.configuration; delete legacy.configurationRevision;
+  delete legacy.vaultState.schema; delete legacy.vaultState.changes; delete legacy.vaultState.applied;
   delete legacy.vaultState.pendingProposal.candidateConfiguration; delete legacy.vaultState.pendingProposal.baseConfigurationRevision;
   const migrated = migrateAtlasSnapshotV1(legacy, configuration);
   assert.equal(migrated.ok, true);

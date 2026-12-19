@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { initializeSettingsNavigation, settingsSection, settingsSections } from '../../../dist/lib/ui/pages/settings/settings-navigation.js';
+import { dom, Node } from '../../support/ui-fixture.mjs';
+
+test('three Settings destinations keep the selected panel stable and reveal old recovery links', t => {
+  const f = dom(t);
+  assert.deepEqual(settingsSections, ['timing-settings', 'appearance-settings', 'advanced-settings']);
+  const buttons = settingsSections.map(id => { const b = new Node(); b.dataset.settingsPanel = id; return b; });
+  f.el('settings').querySelectorAll = () => buttons;
+  for (const id of [...settingsSections, 'diagnostics', 'home-settings']) f.el(id).querySelector = () => f.el(id + '-heading');
+  const selected = [], nav = initializeSettingsNavigation(f.el('settings'), { initial: 'recovery-section', remember: value => selected.push(value) });
+  nav.render(true);
+  assert.equal(f.el('recovery-section').open, true);
+  assert.equal(f.el('advanced-settings').hidden, false);
+  assert.equal(f.el('timing-settings').hidden, true);
+  buttons[1].click();
+  assert.equal(nav.value(), 'appearance-settings');
+  assert.deepEqual(selected, ['appearance-settings']);
+  assert.equal(document.activeElement, f.el('appearance-settings-heading'));
+  nav.restore('timing-settings'); nav.render(true); nav.render(true);
+  assert.equal(f.el('timing-settings').hidden, false);
+  assert.equal(f.el('advanced-settings').hidden, true);
+  assert.equal(f.writes(), 0);
+  assert.equal(settingsSection('invalid'), 'timing-settings');
+  nav.choose('diagnostics');
+  assert.equal(f.el('diagnostics').open, true);
+  assert.equal(document.activeElement, f.el('diagnostics-heading'));
+  nav.choose('home-settings');
+  assert.equal(f.el('home-settings').open, true);
+  assert.equal(nav.value(), 'advanced-settings');
+});

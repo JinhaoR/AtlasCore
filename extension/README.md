@@ -18,9 +18,11 @@ Load `extension/dist/manifest.json` through **Load Temporary Add-on** at
 Keep the entire output directory together. Rebuild before reloading changed code.
 The toolbar opens a read-only popup with shortcuts to the shared control page.
 Home contains search and pinned shortcuts. **Sites** owns the category directory
-and editor. **Greylist & Journeys** holds temporary access and Journey controls.
-**Settings → Appearance** selects the theme. Site review and Vault stay in Sites.
-Timing changes use the same Vault view within Settings.
+and editor. Each protected submission starts its own wait. **Vault** lists
+[ready and waiting changes](../docs/independent-vault.md). Confirm eligible sites
+together or separately. Settings always have their own confirmation.
+**Temporary access** handles short visits. **Settings → Advanced** includes
+Journeys, bookmark sync and recovery. **Appearance** selects the theme.
 
 Fresh setup and upgrades follow the [curated policy contract](../docs/curated-expansion.md)
 and [curated subdomain migration](../docs/curated-subdomains.md). They preserve

@@ -11,20 +11,25 @@ export function initializeTroubleshooting(root: HTMLElement, send: SendCommand, 
   const presetHostnames = compileCuratedWhitelist().whitelist;
   const presetCoverage = createPresetCoverage(presetHostnames);
   element('recover').addEventListener('click', () => { void send({ kind: 'RECOVER' }); });
-  element('propose-defaults').addEventListener('click', () => { void send({ kind: 'PROPOSE_CURATED_DEFAULTS' }); openVault(); });
+  element('propose-defaults').addEventListener('click', async () => {
+    const response = await send({ kind: 'PROPOSE_CURATED_DEFAULTS' });
+    if (response?.result?.type === 'COMMITTED') openVault();
+  });
+  element('restoration-vault').addEventListener('click', openVault);
   return function render(view: AdapterView | null, ready: boolean, busy: boolean, showCoverage: boolean) {
     const controller = view?.controller;
     const status = controller?.status;
     const policy = controller?.snapshot?.policy;
-    const proposal = controller?.snapshot?.vaultState.pendingProposal;
-    // This optional 294-host projection measured ~75 ms on first load. Do it only
-    // when its Settings section is actually opened, retaining Core evaluation.
-    const missingDefaults = showCoverage ? presetCoverage(policy) : null;
-    const missingCount = policy ? missingDefaults?.length ?? 0 : 0;
-    setProperty(element('curated-settings'), 'hidden', missingCount === 0);
-    if (missingCount) text('preset-update-status', `${missingCount} bundled ${missingCount === 1 ? 'address is' : 'addresses are'} missing from your allowed sites. Your saved sites and blocks are kept.`);
-    setProperty(element('propose-defaults'), 'hidden', missingCount === 0);
-    setProperty(element<HTMLButtonElement>('propose-defaults'), 'disabled', busy || !ready || proposal != null);
+    const now = Date.now();
+    const pending = controller?.snapshot?.vaultState.changes.some(c => c.kind === 'RESTORE' && now < c.confirmBy);
+    // Evaluate optional coverage only while Troubleshooting is open.
+    const missing = showCoverage && policy ? presetCoverage(policy).filter(host => !policy.blacklist.includes(host)) : [];
+    setProperty(element('curated-settings'), 'hidden', !pending && !missing.length);
+    text('preset-update-status', pending ? 'A request to restore bundled sites is in Vault.'
+      : `${missing.length} bundled ${missing.length === 1 ? 'address is' : 'addresses are'} missing. Restoring them requires a wait and confirmation in Vault. Your sites and blocks are kept.`);
+    setProperty(element('restoration-vault'), 'hidden', !pending);
+    setProperty(element('propose-defaults'), 'hidden', !missing.length || !!pending);
+    setProperty(element<HTMLButtonElement>('propose-defaults'), 'disabled', busy || !ready);
     setProperty(element<HTMLButtonElement>('recover'), 'disabled', busy || ready || status === 'UNINITIALIZED' || status === 'COMMITTING');
     text('recover', view?.startup.status === 'FAILED' ? 'Retry startup' : 'Recover saved rules');
     const interruption = authorityInterruptionCopy(view?.authorityInterruption);

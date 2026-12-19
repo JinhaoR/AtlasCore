@@ -9,8 +9,11 @@ No preview or folder selection is needed. Folders (including an older Atlas
 folder), separators and unsupported bookmarks are not synchronized or mutated.
 The user explicitly chose deletion: unpinning deletes the corresponding
 synchronized toolbar bookmarks. Saved Atlas pages remain available for repinning.
-This consequence is stated next to the Settings connection control and in its
-management dialog; it is not hidden behind a technical explanation.
+Explain deletion before unpinning, beside the connection control and in the
+management dialog. Settings → Advanced → Firefox bookmark sync owns connection,
+comparison and recovery. **Edit named shortcuts** also works when disconnected
+or unpinned. Right-click a website pin or press Shift+F10 on Home for direct
+editing. Keep folders and their contents managed by Firefox.
 
 Initial connection performs an additive union: native group order (by first occurrence), titles and IDs
 are preserved, existing matching URLs are linked, and additional Atlas pages are

@@ -1,0 +1,163 @@
+{
+  "version": "0.4.6",
+  "addonId": "atlas-development@atlas.invalid",
+  "channel": "unlisted",
+  "unsignedSha256": "a77ae6d06665b0f003dd8a1e3f64e7c9b777c149684929e9d5e1dca9d5be13ed",
+  "sourceSha256": "19a24d324b393d47cc5956c97c949eac51c493091403648924d80512e1f3bd25",
+  "node": "24.19.0",
+  "webExt": "10.7.0",
+  "receiptSha256": "64062c1bf1230d02b925a9bc69ea0f0b58d6d1f13e6784a25223b66ce85fa836",
+  "submitted": false,
+  "runtimeFiles": 45,
+  "sourceFiles": 399,
+  "typeChecks": [
+    "Core",
+    "Firefox"
+  ],
+  "coreTestsPassed": 283,
+  "extensionTestsPassed": 762,
+  "lint": {
+    "errors": 0,
+    "notices": 0,
+    "warnings": 1
+  },
+  "warnings": [
+    "KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION"
+  ],
+  "sourceReproduction": "Fresh extraction, offline npm ci in both packages, release build and validation. Both ZIPs and release.json matched byte for byte.",
+  "firefox": "162.0.1",
+  "platform": "Windows, disposable profiles",
+  "unsignedZipChecks": [
+    "appearance-conventions",
+    "menu-conventions",
+    "conventions"
+  ],
+  "themes": [
+    "celestial",
+    "parchment",
+    "oppenheimer"
+  ],
+  "stagedChecks": [
+    "ui-audit",
+    "site-workflow",
+    "settings",
+    "theme",
+    "theme-prototypes",
+    "Oppenheimer Home with WebGL enabled and disabled"
+  ],
+  "upgradeMechanism": "signed baseline, temporary overlay, restart, incompatible downgrade refused, closed-profile backup restored",
+  "upgrades": [
+    {
+      "signedBaseline": "0.2.8",
+      "xpiSha256": "0a5b008aedf1a6e17cdca05edf725337d305c6bdbc13d61ec49f8a5e5420d201",
+      "restarts": 4,
+      "checks": [
+        "upgrade",
+        "candidate-restart",
+        "incompatible-downgrade",
+        "rollback"
+      ]
+    },
+    {
+      "signedBaseline": "0.3.5",
+      "xpiSha256": "3a36d9995535f3ffd1b75a57f0d35944caa6c851042bf953930aa490dd2dd7a2",
+      "restarts": 4,
+      "checks": [
+        "upgrade",
+        "candidate-restart",
+        "incompatible-downgrade",
+        "rollback"
+      ]
+    },
+    {
+      "signedBaseline": "0.4.0",
+      "xpiSha256": "e7ef0b2f9be1eb4dc80e6658ff601a7a99023a28f56275cf3de609239ff60603",
+      "restarts": 4,
+      "checks": [
+        "upgrade",
+        "candidate-restart",
+        "incompatible-downgrade",
+        "rollback"
+      ]
+    },
+    {
+      "signedBaseline": "0.4.1",
+      "xpiSha256": "c3814f8e0fa3b99ca42bcb036f21cdef3980c9c75c017ce115bb28ff44fe1009",
+      "restarts": 4,
+      "checks": [
+        "upgrade",
+        "candidate-restart",
+        "incompatible-downgrade",
+        "rollback"
+      ]
+    },
+    {
+      "signedBaseline": "0.4.3",
+      "xpiSha256": "e3b778c9f4442da4a3efd75797f141f919e04bbbebf81a864f68fcccfd2eada4",
+      "restarts": 4,
+      "checks": [
+        "upgrade",
+        "candidate-restart",
+        "incompatible-downgrade",
+        "rollback"
+      ]
+    },
+    {
+      "signedBaseline": "0.4.4",
+      "xpiSha256": "788fdbf1693e4577954087c9428bd7ac1e860747759c3b76dc0d6228a959624d",
+      "restarts": 4,
+      "checks": [
+        "upgrade",
+        "candidate-restart",
+        "incompatible-downgrade",
+        "rollback"
+      ]
+    },
+    {
+      "signedBaseline": "0.4.5",
+      "xpiSha256": "cc24c99d778f3d399ab5d25f8c6cd9bdd5d633747c3d42c521ee7c961663d2de",
+      "restarts": 4,
+      "checks": [
+        "upgrade",
+        "candidate-restart",
+        "incompatible-downgrade",
+        "rollback"
+      ]
+    }
+  ],
+  "preservedOnUpgradeRestartAndBackupRestore": [
+    "policySettingsPinsCategoriesDraftsPreserved",
+    "namedPagesPreserved",
+    "pendingProposalRequestGrantDeadlinesPreserved",
+    "categoryIconsPreserved",
+    "bookmarkConnectionPreserved",
+    "themePreferencePreserved"
+  ],
+  "confirmedBatchSize": 3,
+  "confirmedAccessWaitMs": 60003,
+  "browserSmoke": [
+    "curated initialization UI",
+    "managed denial",
+    "managed cache restart",
+    "journey",
+    "redirect",
+    "greylist",
+    "confirmation UI",
+    "focus retention",
+    "diagnostics UI",
+    "closed-tab selection",
+    "request withholding",
+    "background restart"
+  ],
+  "runtimeChangesFrom045": [
+    "background.js",
+    "manifest.json",
+    "ui/index.html",
+    "ui/main.js",
+    "ui/popup.html",
+    "ui/startup.js",
+    "ui/style.css",
+    "ui/themes/oppenheimer/home.js"
+  ],
+  "limits": "Unsigned candidate tested as a temporary overlay. Older builds cannot read the migrated Vault. Rollback requires a closed-profile backup taken before the upgrade and excludes later changes. No permanent candidate install, signed upgrade or everyday profile access."
+}

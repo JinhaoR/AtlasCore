@@ -74,7 +74,7 @@ test('contextual search honors unavailable authority and failed draft saves reta
  assert.equal(f.proposals(),0);
 });
 
-test('closing a blank form keeps only staged changes and does not offer Resume', async t => {
+test('closing a blank form keeps only pending changes and does not offer Resume', async t => {
   const f = await sitesFixture(t);
   f.el('add-site').click();
   f.el('site-hostname').value = 'first.example';
@@ -88,11 +88,12 @@ test('closing a blank form keeps only staged changes and does not offer Resume',
   assert.deepEqual((await f.raw.load()).value.draft, staged);
   assert.equal(f.el('resume-destination-editor').hidden, true);
   assert.equal(f.el('destination-draft-panel').hidden, true);
-  assert.equal(f.el('review-destination-draft').textContent, '1 change to review');
-  assert.equal(f.proposals(), 0);
+  assert.equal(f.el('review-destination-draft').hidden,true);
+  assert.equal(f.el('sites-pending').hidden,false);
+  assert.equal(f.proposals(), 1);
 });
 
-test('informational site details preserve a separate unfinished edit and staged batch', async t => {
+test('informational site details preserve a separate unfinished edit and pending change', async t => {
   const f = await sitesFixture(t);
   f.el('add-site').click();
   f.el('site-hostname').value = 'first.example';
@@ -113,7 +114,7 @@ test('informational site details preserve a separate unfinished edit and staged 
   assert.equal(f.el('site-detail').hidden, true);
   assert.equal(f.el('site-hostname').value, 'unfinished.example');
   assert.deepEqual((await f.raw.load()).value, saved);
-  assert.equal(f.proposals(), 0);
+  assert.equal(f.proposals(), 1);
 });
 
 test('directory separates query and filter misses from unavailable data and preserves the selected branch', async t => {

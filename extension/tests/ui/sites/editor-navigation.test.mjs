@@ -12,39 +12,31 @@ function selectOriginal(f, sites = f.sites) {
 async function stagedAddition(f) {
   f.el('add-site').fire('click');
   f.el('site-name').value = 'Staged research'; f.el('site-hostname').value = 'staged.example';
-  f.el('site-category').value = 'Research'; f.el('site-access').value = 'WHITELIST'; await f.stage();
+  f.el('site-category').value = 'Research'; f.access('WHITELIST'); await f.stage();
 }
 
-test('editing replaces committed detail and review disclosure preserves the durable batch and authority', async t => {
+test('editing replaces committed details and a visual edit saves without touching access', async t => {
   const f = await sitesFixture(t), before = structuredClone(f.controller.getView().snapshot);
   selectOriginal(f); f.el('edit-site').fire('click'); await f.flush(); f.sites.render(true);
   assert.equal(f.el('site-detail').hidden, true); assert.equal(f.el('site-draft').hidden, false);
+  assert.equal(f.el('propose-site').textContent,'Save details');
   f.el('site-name').value = 'Updated label'; await f.stage();
   assert.equal(f.sites.view(), 'browse');
-  f.el('review-destination-draft').click(); f.sites.render(true);
-  assert.equal(f.el('destination-draft-items').hidden, false);
-  assert.equal(f.el('reconcile-destination-draft').hidden, true);
-  assert.equal(f.el('destination-draft-items').hidden, false);
-  const row = f.el('destination-draft-items').children[0];
-  f.sites.render(true); assert.equal(f.el('destination-draft-items').children[0], row);
-  f.el('continue-destination-editing').click(); f.sites.render(true);
-  assert.equal(f.el('destination-draft-items').hidden, true);
-  assert.equal((await f.raw.load()).value.draft.changes.length, 1);
+  assert.equal(f.el('review-destination-draft').hidden,true);
+  assert.equal(f.sites.metadata()[0].label,'Updated label');
   assert.deepEqual(f.controller.getView().snapshot, before); assert.equal(f.proposals(), 0);
 });
 
 test('saving site details cannot submit a protected edit for a different site', async t => {
   const f = await sitesFixture(t);
-  const before = structuredClone(f.controller.getView().snapshot);
   await stagedAddition(f);
+  const before = structuredClone(f.controller.getView().snapshot);
   f.edit(); await f.flush(); f.sites.render(true);
-  assert.equal(f.el('save-site-display').hidden, true);
   f.el('site-name').value = 'New label';
-  f.el('save-site-display').fire('click');
-  await f.flush();
+  await f.stage();
   assert.equal(f.sites.view(), 'browse');
-  assert.equal(f.sites.session().value.draft.changes.length, 2);
-  assert.equal(f.proposals(), 0);
+  assert.equal(f.sites.metadata()[0].label,'New label');
+  assert.equal(f.proposals(), 1);
   assert.deepEqual(f.controller.getView().snapshot, before);
 });
 
@@ -73,16 +65,17 @@ test('an untouched blank editor restored from storage does not block selecting a
   assert.equal(f.proposals(), 0);
 });
 
-test('Review draft can preview saved staged changes despite an unused blank Add editor', async t => {
-  const f = await sitesFixture(t), before = structuredClone(f.controller.getView().snapshot);
-  await stagedAddition(f); f.el('add-site').fire('click'); await f.flush(); f.sites.render(true);
-  assert.equal(f.el('review-destination-draft').disabled, false);
-  f.el('review-destination-draft').fire('click'); await f.flush(); f.sites.render(true);
-  const summary = f.el('destination-draft-items').children[0].children[0].children.map(n => n.textContent).join('\n');
-  assert.match(summary, /Staged research/); assert.match(summary, /staged\.example/);
-  assert.equal(f.el('destination-draft-items').children[0].children[0].children.find(n => n.className === 'change-display').textContent, 'Research');
-  assert.equal(f.sites.session().value.draft.changes.length, 1);
-  assert.deepEqual(f.controller.getView().snapshot, before); assert.equal(f.proposals(), 0);
+test('an unused blank Add editor does not affect a saved waiting change', async t => {
+  const f = await sitesFixture(t);
+  await stagedAddition(f);
+  const before = structuredClone(f.controller.getView().snapshot);
+  f.el('add-site').fire('click'); await f.flush(); f.sites.render(true);
+  assert.equal(f.el('review-destination-draft').hidden,true);
+  const [detail] = f.sites.session().value.sites;
+  assert.equal(detail.change.after.metadata.label,'Staged research');
+  assert.deepEqual(detail.change.after.metadata.hostnames,['staged.example']);
+  assert.equal(detail.change.after.metadata.category,'Research');
+  assert.deepEqual(f.controller.getView().snapshot, before); assert.equal(f.proposals(), 1);
 });
 
 test('selecting another destination never silently discards meaningful entered values', async t => {
@@ -100,13 +93,13 @@ test('selecting another destination never silently discards meaningful entered v
 });
 
 test('category or access choices alone make a blank editor meaningful and cannot be discarded on selection', async t => {
-  for (const [id, value] of [['site-category', 'Shopping'], ['site-access', 'BLACKLIST']]) await t.test(id, async child => {
+  for (const [id, value] of [['site-category', 'Shopping'], ['site-block', true]]) await t.test(id, async child => {
     const f = await sitesFixture(child); f.el('add-site').fire('click'); await f.flush();
-    f.el(id).value = value; f.el(id).fire('input'); await f.flush();
+    if (id === 'site-block') f.access('BLACKLIST'); else { f.el(id).value = value; f.el(id).fire('input'); } await f.flush();
     const editor = structuredClone(f.sites.session().value.draft.editor);
     selectOriginal(f); f.el('edit-site').fire('click'); await f.flush();
     assert.deepEqual(f.sites.session().value.draft.editor, editor);
-    assert.equal(f.el(id).value, value); assert.equal(f.proposals(), 0);
+    assert.equal(id === 'site-block' ? f.el(id).checked : f.el(id).value, value); assert.equal(f.proposals(), 0);
   });
 });
 
@@ -130,8 +123,7 @@ test('failed persistence keeps entered work and cannot be hidden by changing the
   selectOriginal(f); f.el('edit-site').fire('click'); await f.flush(); f.sites.render(true);
   assert.equal(f.sites.session().failure, 'FAILED'); assert.equal(f.sites.session().unsaved, true);
   assert.equal(f.el('propose-site').disabled, true);
-  assert.equal(f.el('save-site-display').disabled, true);
-  f.el('site-form').fire('submit'); f.el('save-site-display').fire('click'); await f.flush();
+  f.el('site-form').fire('submit'); await f.flush();
   assert.equal(f.sites.session().value.draft.changes.length, 0, 'implicit submission must not bypass a failed autosave');
   assert.deepEqual(f.sites.session().value.draft.editor, retained);
   assert.equal(f.el('site-name').value, 'Unsaved work');
@@ -144,7 +136,7 @@ function deferNextStageWrite(f) {
   const started = new Promise(resolve => { entered = resolve; });
   const result = new Promise(resolve => { release = resolve; });
   repository.save = (revision, value) => {
-    if (!held && value.draft?.changes.length && value.draft.editor === null) {
+    if (!held && value.sites?.some(s => s.phase === 'PREPARED')) {
       held = true; entered(); return result;
     }
     return save(revision, value);
@@ -198,7 +190,7 @@ test('discard is pending until acknowledged and Escape cannot dismiss it or queu
   held.resolve(); await f.flush(); f.sites.render(true);
   assert.equal(calls, 1);
   assert.equal(f.sites.view(), 'browse');
-  assert.equal(f.sites.session().value.draft.editor, null);
+  assert.equal(f.sites.session().value.draft, null);
 });
 
 test('only the invalid site field describes the current error and help remains after correction', async t => {
@@ -221,35 +213,23 @@ test('only the invalid site field describes the current error and help remains a
   assert.equal(f.el('site-field-error').hidden, true);
 });
 
-test('a failed stage cannot replace a newer editor opened and typed while its save was pending', async t => {
+test('a pending save prevents duplicate submission, opening a second editor or changing submitted terms', async t => {
   const f = await sitesFixture(t), before = structuredClone(f.controller.getView().snapshot);
   f.el('add-site').fire('click'); await f.flush();
-  f.el('site-name').value = 'Earlier staged work'; f.el('site-hostname').value = 'earlier.example';
-  f.el('site-category').value = 'Research';
+  f.el('site-name').value = 'Earlier work'; f.el('site-hostname').value = 'earlier.example';
   const deferred = deferNextStageWrite(f);
   f.el('site-form').fire('submit'); await deferred.started;
-  assert.equal(f.sites.session().value.draft.editor, null);
-  assert.equal(f.sites.session().value.draft.changes.length, 1);
-
-  f.el('add-site').fire('click');
-  for (const [id, value] of [['site-name', 'Newer unsaved work'], ['site-hostname', 'newer.example'], ['site-category', 'Numerical methods']]) {
-    f.el(id).value = value; f.el(id).fire('input');
-  }
-  f.el('site-subdomains').checked = true; f.el('site-subdomains').fire('input');
-  const latest = structuredClone(f.sites.session().value.draft.editor);
-  assert.equal(latest.name, 'Newer unsaved work'); assert.equal(latest.includeSubdomains, true);
+  const submitted = structuredClone(f.sites.session().value.draft.editor);
+  f.el('site-form').fire('submit'); f.el('add-site').fire('click');
+  f.el('site-hostname').value='late.example'; f.el('site-hostname').fire('input');
+  assert.deepEqual(f.sites.session().value.draft.editor, submitted);
   deferred.release({ type: 'FAILED' }); await f.flush(); f.sites.render(true);
-
-  assert.deepEqual(f.sites.session().value.draft.editor, latest, 'failed earlier stage must retain the newer editor identity and raw terms');
-  assert.equal(f.el('site-name').value, latest.name); assert.equal(f.el('site-hostname').value, latest.hostname);
-  assert.equal(f.el('site-subdomains').checked, true);
-  assert.equal(f.sites.session().value.draft.changes[0].after.metadata.label, 'Earlier staged work');
-  assert.equal(f.sites.session().failure, 'FAILED'); assert.equal(f.sites.session().unsaved, true);
-  assert.equal(f.el('submit-destination-draft').disabled, true);
-  assert.deepEqual(f.controller.getView().snapshot, before); assert.equal(f.proposals(), 0);
+  assert.deepEqual(f.sites.session().value.draft.editor, submitted);
+  assert.equal(f.sites.session().failure,'FAILED'); assert.equal(f.sites.session().unsaved,true);
+  assert.deepEqual(f.controller.getView().snapshot, before); assert.equal(f.proposals(),0);
 });
 
-test('a failed stage restores its entered editor when no newer work has replaced it', async t => {
+test('a failed submission restores its entered editor when no newer work has replaced it', async t => {
   const f = await sitesFixture(t); f.el('add-site').fire('click'); await f.flush();
   for (const [id, value] of [['site-name', 'Retained failed stage'], ['site-hostname', 'retained.example'], ['site-category', 'Research']]) {
     f.el(id).value = value; f.el(id).fire('input');
@@ -260,12 +240,12 @@ test('a failed stage restores its entered editor when no newer work has replaced
   deferred.release({ type: 'FAILED' }); await f.flush(); f.sites.render(true);
   assert.deepEqual(f.sites.session().value.draft.editor, editor);
   assert.equal(f.el('site-name').value, editor.name); assert.equal(f.el('site-hostname').value, editor.hostname);
-  assert.equal(f.sites.session().value.draft.changes.length, 1);
+  assert.equal(f.sites.session().value.draft.changes.length, 0);
   assert.equal(f.sites.session().failure, 'FAILED'); assert.equal(f.sites.session().unsaved, true);
   assert.equal(f.el('submit-destination-draft').disabled, true); assert.equal(f.proposals(), 0);
 });
 
-test('a pasted website alone stages its hostname and never saves the pasted link', async t => {
+test('a pasted website alone submits its hostname and never saves the pasted link', async t => {
   const f = await sitesFixture(t);
   f.el('add-site').fire('click');
   const field = f.el('site-hostname');
@@ -277,12 +257,12 @@ test('a pasted website alone stages its hostname and never saves the pasted link
   assert.equal(draft.editor.name, '');
   assert.ok(!JSON.stringify(draft).includes('/books'));
   await f.stage();
-  const added = f.sites.session().value.draft.changes[0].after;
+  const added = f.sites.session().value.sites[0].change.after;
   assert.equal(added.metadata.label, 'reader.example');
   assert.deepEqual(added.metadata.hostnames, ['reader.example']);
   assert.equal(added.metadata.category, 'Your destinations');
   assert.equal(added.pinned, false);
-  assert.equal(f.proposals(), 0);
+  assert.equal(f.proposals(), 1);
 });
 
 test('a credential-bearing address stays outside saved edits and cannot be staged', async t => {

@@ -178,6 +178,23 @@ export function initializeHomePins(root, chooser, editorDialog, options) {
                 nodes.set(id, pin);
                 node.addEventListener('pointerdown', stopCoast);
                 node.addEventListener('focus', stopCoast);
+                if (entry.hostname) {
+                    node.setAttribute('aria-keyshortcuts', 'Shift+F10');
+                    node.setAttribute('aria-description', 'Right-click or press Shift+F10 to edit this shortcut.');
+                    function editShortcut(event) {
+                        event.preventDefault();
+                        if (node.disabled || !nodes.has(id) || gesture?.moved)
+                            return;
+                        stopCoast();
+                        closeChooser();
+                        void editor?.open(id, node);
+                    }
+                    node.addEventListener('contextmenu', editShortcut);
+                    node.addEventListener('keydown', event => {
+                        if (event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey)
+                            editShortcut(event);
+                    });
+                }
                 node.addEventListener('click', e => {
                     stopCoast();
                     if (suppressClick) {

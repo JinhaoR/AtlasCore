@@ -1,27 +1,36 @@
 <section id="site-draft" class="site-draft" hidden aria-labelledby="site-draft-title">
-  <h2 id="site-draft-title">{{addASite}}</h2>
+  <h2 id="site-draft-title">Add site</h2>
   <form id="site-form" novalidate>
-    <label>Website<input id="site-hostname" autofocus aria-describedby="site-address-note" required placeholder="example.com" spellcheck="false" autocomplete="off"></label>
+    <label>Website address<input id="site-hostname" autofocus aria-describedby="site-address-note" required placeholder="example.com" spellcheck="false" autocomplete="off"></label>
     <p id="site-address-note" class="field-help" hidden></p>
     <div class="columns">
-      <label>Name<input id="site-name" maxlength="100" autocomplete="off"></label>
+      <label><span id="site-name-label">Name (optional)</span><input id="site-name" maxlength="100" autocomplete="off"></label>
       <label>Category<input id="site-category" maxlength="64" list="site-categories" required autocomplete="off"></label>
     </div>
     <datalist id="site-categories"></datalist>
+    <fieldset id="site-access">
+      <legend>Access</legend>
+      <div class="site-choices">
+        <label id="site-preserve-rules" class="checkbox-label" hidden><input type="radio" name="access" id="site-preserve" value="PRESERVE">Keep current rules</label>
+        <label class="checkbox-label"><input type="radio" name="access" id="site-allow" value="WHITELIST" checked>Always allow</label>
+        <label class="checkbox-label"><input type="radio" name="access" id="site-block" value="BLACKLIST">Block</label>
+      </div>
+    </fieldset>
     <label id="site-pin-field" class="checkbox-label"><input id="site-pin" type="checkbox">Pin to Home</label>
-    <label>Access<select id="site-access" aria-describedby="site-next-step"><option id="site-preserve-rules" value="PRESERVE" hidden>Keep current access</option><option value="WHITELIST">Allow</option><option value="BLACKLIST">Block</option></select></label>
-    <details><summary>Advanced addresses</summary>
+    <details id="site-addresses"><summary>Additional addresses and subdomains</summary>
       <label class="checkbox-label"><input id="site-www" type="checkbox"><span id="site-www-label"></span></label>
       <label class="checkbox-label"><input id="site-subdomains" type="checkbox" aria-describedby="site-subdomains-help"><span id="site-subdomains-label"></span></label>
       <p id="site-subdomains-help" class="field-help"></p>
-      <label>Additional websites<input id="site-extra" aria-describedby="site-scope-preview" maxlength="4000" spellcheck="false" autocomplete="off" placeholder="one.example, two.example"></label>
-      <p id="site-scope-preview" class="field-help"></p>
+      <label>Additional addresses<input id="site-extra" aria-describedby="site-scope-preview" maxlength="4000" spellcheck="false" autocomplete="off" placeholder="one.example, two.example"></label>
     </details>
     <p id="site-field-error" class="field-help feedback" role="alert" hidden></p>
-    <p id="site-next-step" class="note"></p>
+    <p id="site-scope-preview" class="field-help"></p>
     <p class="note inline-feedback" role="status" id="keep-edit-note"></p>
-    <div class="actions dialog-actions"><button id="cancel-site-draft" type="button" class="text-button destructive">Discard this edit</button>
-      <button id="keep-site-edit" type="button" aria-describedby="keep-edit-note">Close</button>
-      <button id="save-site-display" type="button" hidden>Save details</button><button id="propose-site" class="primary size-large" type="submit">Add to changes</button></div>
+    <p id="site-next-step" class="note"></p>
+    <div class="actions dialog-actions">
+      <button id="cancel-site-draft" type="button" class="text-button destructive">Discard edit</button>
+      <button id="keep-site-edit" type="button" aria-describedby="keep-edit-note">Cancel</button>
+      <button id="propose-site" class="primary" type="submit">Add site</button>
+    </div>
   </form>
 </section>

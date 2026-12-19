@@ -26,7 +26,9 @@ export async function fixture(t, initialize = true, options = {}) {
     ...(options.managedBlacklist ? { managedBlacklist: options.managedBlacklist } : {}) });
   const firefox = new FakeFirefox();
   let contextId = 0;
-  const adapter = new FirefoxAdapter(firefox, Promise.resolve({ controller, repository }),
+  // Both decision planning and adapter projections read the same active feed.
+  const managed = options.managedBlacklist && { getBlacklist: options.managedBlacklist, getView: () => null };
+  const adapter = new FirefoxAdapter(firefox, Promise.resolve({ controller, repository, managed }),
     options.newContextId ?? (() => `context_${++contextId}`), () => clock.now(),
     options.schedule ?? firefox.schedule, firefox.unschedule, options.discoverCanonicalEntry, options.onDestinationLaunch);
   await adapter.ready;

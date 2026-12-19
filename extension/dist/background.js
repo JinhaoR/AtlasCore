@@ -528,6 +528,24 @@
     };
   }
 
+  // ../packages/core/dist/vault-policy.js
+  function canonicalPolicy(value) {
+    const policy = normalizePolicy(value);
+    if (policy === null)
+      return null;
+    return {
+      whitelist: [...new Set(policy.whitelist)].sort(),
+      blacklist: [...new Set(policy.blacklist)].sort(),
+      ...policy.whitelistSubdomains === void 0 ? {} : { whitelistSubdomains: [...new Set(policy.whitelistSubdomains)].sort() }
+    };
+  }
+  function sameEntries(left, right) {
+    return left.length === right.length && left.every((host3, index) => host3 === right[index]);
+  }
+  function samePolicy(left, right) {
+    return sameEntries(left.whitelist, right.whitelist) && sameEntries(left.blacklist, right.blacklist) && sameEntries(left.whitelistSubdomains ?? [], right.whitelistSubdomains ?? []);
+  }
+
   // ../packages/core/dist/journey-state.js
   function hasJourneyFields(value, fields4) {
     return value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === fields4.length && fields4.every((field) => Object.hasOwn(value, field));
@@ -662,20 +680,20 @@
     });
   }
   function prepareJourneyContext(input) {
-    const invalid = (reason) => ({ ok: false, reason, nextState: null });
+    const invalid2 = (reason) => ({ ok: false, reason, nextState: null });
     if (!hasJourneyFields(input, ["policy", "policyRevision", "state", "now"]))
-      return invalid("INVALID_STATE");
+      return invalid2("INVALID_STATE");
     const state = readJourneyState(input.state);
     if (state === null)
-      return invalid("INVALID_STATE");
+      return invalid2("INVALID_STATE");
     if (!nonnegativeInteger(input.now))
-      return invalid("INVALID_TIME");
+      return invalid2("INVALID_TIME");
     if (!nonnegativeInteger(input.policyRevision))
-      return invalid("INVALID_POLICY_REVISION");
+      return invalid2("INVALID_POLICY_REVISION");
     if (input.now < state.lastObservedAt)
-      return invalid("CLOCK_ROLLBACK");
+      return invalid2("CLOCK_ROLLBACK");
     if (input.policyRevision < state.policyRevision)
-      return invalid("POLICY_ROLLBACK");
+      return invalid2("POLICY_ROLLBACK");
     const now2 = input.now;
     const policyRevision = input.policyRevision;
     const policy = normalizePolicy(input.policy);
@@ -719,6 +737,280 @@
     return JSON.stringify(readConfiguration(left)) === JSON.stringify(readConfiguration(right));
   }
 
+  // ../packages/core/dist/vault-changes.js
+  var maxPending = 256;
+  var maxApplied = 1024;
+  var maxHosts = 4096;
+  var maxHostEntries = 32768;
+  var lists = ["whitelist", "blacklist", "whitelistSubdomains"];
+  var validSubmissionId = (id) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(id);
+  function boundedList(input, limit) {
+    return Array.isArray(input) && input.length <= limit && Object.keys(input).length === input.length;
+  }
+  function readScope(input, allowEmpty = false) {
+    if (!boundedList(input, maxHosts) || !allowEmpty && !input.length)
+      return null;
+    const hosts = [];
+    for (const host3 of input) {
+      if (typeof host3 !== "string" || normalizeHostname(host3) !== host3)
+        return null;
+      hosts.push(host3);
+    }
+    return new Set(hosts).size === hosts.length ? hosts.sort() : null;
+  }
+  function readTerms(input) {
+    if (!hasJourneyFields(input, lists) || !lists.every((k) => boundedList(input[k], maxHosts)))
+      return null;
+    const policy = canonicalPolicy(input);
+    return policy && lists.every((k) => sameEntries(policy[k], input[k])) ? policy : null;
+  }
+  function changedHosts(a, b) {
+    const hosts = /* @__PURE__ */ new Set();
+    for (const key2 of lists) {
+      const before = new Set(a[key2]), after = new Set(b[key2]);
+      for (const host3 of before)
+        if (!after.has(host3))
+          hosts.add(host3);
+      for (const host3 of after)
+        if (!before.has(host3))
+          hosts.add(host3);
+    }
+    return [...hosts].sort();
+  }
+  function termsAt(policy, names) {
+    const pick = (entries = []) => [...new Set(entries.filter((host3) => names.has(host3)))].sort();
+    return { whitelist: pick(policy.whitelist), blacklist: pick(policy.blacklist), whitelistSubdomains: pick(policy.whitelistSubdomains) };
+  }
+  function underRoot(host3, roots2) {
+    for (let i = host3.indexOf("."); i >= 0; i = host3.indexOf(".", i + 1)) {
+      if (roots2.has(host3.slice(i + 1)))
+        return true;
+    }
+    return false;
+  }
+  function roots(change) {
+    return /* @__PURE__ */ new Set([...change.before.whitelistSubdomains ?? [], ...change.after.whitelistSubdomains ?? []]);
+  }
+  function surroundingTerms(policy, change) {
+    const names = new Set(change.scopeHostnames);
+    const scopes = roots(change), parents = /* @__PURE__ */ new Set();
+    for (const host3 of names) {
+      for (let i = host3.indexOf("."); i >= 0; i = host3.indexOf(".", i + 1))
+        parents.add(host3.slice(i + 1));
+    }
+    function related(entries = [], broad = false) {
+      if (!scopes.size && !broad)
+        return [];
+      const terms = entries.filter((host3) => !names.has(host3) && (broad && parents.has(host3) || scopes.size && underRoot(host3, scopes)));
+      return [...new Set(terms)].sort();
+    }
+    return {
+      whitelist: related(policy.whitelist),
+      blacklist: related(policy.blacklist),
+      whitelistSubdomains: related(policy.whitelistSubdomains, true)
+    };
+  }
+  function managedAdditions(change, managed2) {
+    const before = new Set(change.before.whitelist), blocked = new Set(change.before.blacklist);
+    const stillBlocked = new Set(change.after.blacklist);
+    return change.after.whitelist.filter((host3) => (!before.has(host3) || blocked.has(host3)) && !stillBlocked.has(host3) && managed2 && managedBlacklistContains(managed2, host3));
+  }
+  function validTerms(change) {
+    const { scopeHostnames, before, after, coverage, managedExceptions } = change;
+    const hosts = new Set(scopeHostnames);
+    if (!samePolicy(termsAt(before, hosts), before) || !samePolicy(termsAt(after, hosts), after) || samePolicy(before, after) || !samePolicy(surroundingTerms(coverage, change), coverage))
+      return false;
+    const known = new Set(lists.flatMap((k) => [...before[k] ?? [], ...after[k] ?? []]));
+    if (scopeHostnames.some((host3) => !known.has(host3)))
+      return false;
+    const exceptions = new Set(managedExceptions);
+    const blocked = new Set(after.blacklist), allowed2 = new Set(after.whitelist);
+    const wasBlocked = new Set(before.blacklist), wasAllowed = new Set(before.whitelist);
+    const broad = new Set(after.whitelistSubdomains), wasBroad = new Set(before.whitelistSubdomains);
+    for (const host3 of hosts) {
+      if (blocked.has(host3) && (allowed2.has(host3) || broad.has(host3)) && (!wasBlocked.has(host3) || allowed2.has(host3) && !wasAllowed.has(host3) || broad.has(host3) && !wasBroad.has(host3)))
+        return false;
+      if (exceptions.has(host3) && (!allowed2.has(host3) || blocked.has(host3) || wasAllowed.has(host3) && !wasBlocked.has(host3)))
+        return false;
+    }
+    if (managedExceptions.some((h) => !hosts.has(h)))
+      return false;
+    return change.kind !== "RESTORE" || sameEntries(before.blacklist, after.blacklist) && before.whitelist.every((h) => allowed2.has(h)) && (before.whitelistSubdomains ?? []).every((h) => broad.has(h));
+  }
+  function withinBudget(changes) {
+    if (changes.length > maxPending)
+      return false;
+    let entries = 0;
+    for (const change of changes)
+      if (change.kind !== "SETTINGS") {
+        entries += change.scopeHostnames.length + change.managedExceptions.length;
+        for (const policy of [change.before, change.after, change.coverage])
+          for (const list of lists) {
+            const count = policy[list]?.length ?? 0;
+            if (count > maxHosts)
+              return false;
+            entries += count;
+          }
+      }
+    return entries <= maxHostEntries;
+  }
+  function disjoint(changes) {
+    const names = /* @__PURE__ */ new Set(), scopes = /* @__PURE__ */ new Set();
+    let settings = false, restoration = false;
+    for (const c of changes) {
+      if (c.kind === "SETTINGS") {
+        if (settings)
+          return false;
+        settings = true;
+      } else {
+        if (c.kind === "RESTORE" && restoration)
+          return false;
+        if (c.kind === "RESTORE")
+          restoration = true;
+        for (const host3 of c.scopeHostnames) {
+          if (names.has(host3))
+            return false;
+          names.add(host3);
+        }
+        for (const root of roots(c))
+          scopes.add(root);
+      }
+    }
+    for (const c of changes)
+      if (c.kind !== "SETTINGS") {
+        const own = roots(c);
+        for (const host3 of c.scopeHostnames) {
+          for (let i = host3.indexOf("."); i >= 0; i = host3.indexOf(".", i + 1)) {
+            const parent = host3.slice(i + 1);
+            if (scopes.has(parent) && !own.has(parent))
+              return false;
+          }
+        }
+      }
+    return true;
+  }
+  function vaultCandidatePolicy(change, policy) {
+    return combinedPolicy([change], policy);
+  }
+  function combinedPolicy(changes, policy) {
+    const sites = changes.filter((c) => c.kind !== "SETTINGS");
+    if (!sites.length)
+      return policy;
+    const hosts = new Set(sites.flatMap((c) => c.scopeHostnames));
+    const merge = (k) => [
+      ...(policy[k] ?? []).filter((h) => !hosts.has(h)),
+      ...sites.flatMap((c) => c.after[k] ?? [])
+    ];
+    const scopes = merge("whitelistSubdomains");
+    return {
+      whitelist: merge("whitelist"),
+      blacklist: merge("blacklist"),
+      ...policy.whitelistSubdomains || scopes.length ? { whitelistSubdomains: scopes } : {}
+    };
+  }
+  function matchingBaseline(change, policy) {
+    return samePolicy(termsAt(policy, new Set(change.scopeHostnames)), change.before) && samePolicy(surroundingTerms(policy, change), change.coverage);
+  }
+  function vaultChangeStatus(change, snapshot, now2, managed2) {
+    if (now2 >= change.confirmBy)
+      return "EXPIRED";
+    if (change.kind === "SETTINGS" ? change.baseConfigurationRevision !== snapshot.configurationRevision : !matchingBaseline(change, snapshot.policy) || managed2 && !sameEntries(change.managedExceptions, managedAdditions(change, managed2)))
+      return "CONFLICT";
+    return now2 < change.readyAt ? "WAITING" : "READY";
+  }
+  function readChange(value) {
+    if (value === null || typeof value !== "object")
+      return null;
+    const kind = value.kind;
+    if (kind !== "SETTINGS" && kind !== "SITE" && kind !== "RESTORE")
+      return null;
+    const receipt = kind === "SITE" && Object.hasOwn(value, "submissionId");
+    if (!hasJourneyFields(value, [
+      "id",
+      "kind",
+      "basePolicyRevision",
+      "baseConfigurationRevision",
+      "createdAt",
+      "readyAt",
+      "confirmBy",
+      "timing",
+      ...kind === "SETTINGS" ? ["candidateConfiguration"] : ["scopeHostnames", "before", "after", "coverage", "managedExceptions"],
+      ...receipt ? ["submissionId"] : []
+    ]))
+      return null;
+    const { id, basePolicyRevision, baseConfigurationRevision, createdAt, readyAt, confirmBy } = value;
+    const timing = readVaultTiming(value.timing);
+    if (!positiveInteger(id) || !nonnegativeInteger(basePolicyRevision) || !nonnegativeInteger(baseConfigurationRevision) || !nonnegativeInteger(createdAt) || !positiveInteger(readyAt) || !positiveInteger(confirmBy) || !timing || readyAt !== createdAt + timing.waitMs || confirmBy !== readyAt + timing.confirmationWindowMs)
+      return null;
+    const common = { id, basePolicyRevision, baseConfigurationRevision, createdAt, readyAt, confirmBy, timing };
+    if (kind === "SETTINGS") {
+      const candidateConfiguration = readConfiguration(value.candidateConfiguration);
+      return candidateConfiguration && { ...common, kind, candidateConfiguration };
+    }
+    const scopeHostnames = readScope(value.scopeHostnames), managedExceptions = readScope(value.managedExceptions, true);
+    const before = readTerms(value.before), after = readTerms(value.after), coverage = readTerms(value.coverage);
+    if (!scopeHostnames || !sameEntries(scopeHostnames, value.scopeHostnames) || !managedExceptions || !sameEntries(managedExceptions, value.managedExceptions) || !before || !after || !coverage || receipt && !validSubmissionId(value.submissionId))
+      return null;
+    const change = {
+      ...common,
+      kind,
+      scopeHostnames,
+      before,
+      after,
+      coverage,
+      managedExceptions,
+      ...receipt ? { submissionId: value.submissionId } : {}
+    };
+    return validTerms(change) ? change : null;
+  }
+  function readVaultCollections(raw, evidence, state) {
+    if (!boundedList(raw, maxPending) || !boundedList(evidence, maxApplied))
+      return null;
+    const ids = /* @__PURE__ */ new Set(), receipts = /* @__PURE__ */ new Set();
+    const { pendingProposal, lastApplied, nextProposalId } = state;
+    function unique(id, receipt) {
+      if (id >= nextProposalId || ids.has(id) || receipt && receipts.has(receipt))
+        return false;
+      ids.add(id);
+      if (receipt)
+        receipts.add(receipt);
+      return true;
+    }
+    if (pendingProposal)
+      ids.add(pendingProposal.id);
+    if (lastApplied)
+      ids.add(lastApplied.proposalId);
+    const changes = [], applied = [];
+    for (const entry of raw) {
+      const change = readChange(entry);
+      const prev = changes.at(-1);
+      if (change === null || !unique(change.id, change.kind === "SETTINGS" ? void 0 : change.submissionId) || change.createdAt > state.lastObservedAt || change.basePolicyRevision > state.policyRevision || prev && (prev.id >= change.id || prev.createdAt > change.createdAt || prev.basePolicyRevision > change.basePolicyRevision || prev.baseConfigurationRevision > change.baseConfigurationRevision))
+        return null;
+      changes.push(change);
+    }
+    if (!withinBudget(changes) || !disjoint(changes))
+      return null;
+    for (const entry of evidence) {
+      const receipt = entry !== null && typeof entry === "object" && Object.hasOwn(entry, "submissionId");
+      if (!hasJourneyFields(entry, ["proposalId", "policyRevision", "configurationRevision", ...receipt ? ["submissionId"] : []]))
+        return null;
+      const { proposalId, policyRevision, configurationRevision } = entry;
+      const prev = applied.at(-1);
+      if (!positiveInteger(proposalId) || !nonnegativeInteger(policyRevision) || !nonnegativeInteger(configurationRevision) || policyRevision + configurationRevision === 0 || policyRevision > state.policyRevision || prev && (prev.policyRevision > policyRevision || prev.configurationRevision > configurationRevision) || receipt && (!validSubmissionId(entry.submissionId) || !policyRevision) || !unique(proposalId, entry.submissionId))
+        return null;
+      applied.push({
+        proposalId,
+        policyRevision,
+        configurationRevision,
+        ...receipt ? { submissionId: entry.submissionId } : {}
+      });
+    }
+    return { changes, applied };
+  }
+  function validChangeAuthority(state, policy, revision, configuration2, configRevision) {
+    return state.changes.every((c) => c.baseConfigurationRevision <= configRevision && (c.baseConfigurationRevision !== configRevision || c.timing.waitMs === configuration2.vaultTiming.waitMs && c.timing.confirmationWindowMs === configuration2.vaultTiming.confirmationWindowMs) && (c.kind === "SETTINGS" ? c.baseConfigurationRevision !== configRevision || !sameConfiguration(configuration2, c.candidateConfiguration) : c.basePolicyRevision !== revision || matchingBaseline(c, policy))) && state.applied.every((a) => a.configurationRevision <= configRevision);
+  }
+
   // ../packages/core/dist/vault-state.js
   function hasFields2(value, fields4) {
     return value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === fields4.length && fields4.every((field) => Object.hasOwn(value, field));
@@ -731,24 +1023,11 @@
     }
     return value;
   }
-  function canonicalPolicy(value) {
-    const policy = normalizePolicy(value);
-    if (policy === null)
-      return null;
-    return {
-      whitelist: [...new Set(policy.whitelist)].sort(),
-      blacklist: [...new Set(policy.blacklist)].sort(),
-      ...policy.whitelistSubdomains === void 0 ? {} : { whitelistSubdomains: [...new Set(policy.whitelistSubdomains)].sort() }
-    };
-  }
-  function sameEntries(left, right) {
-    return left.length === right.length && left.every((host3, index) => host3 === right[index]);
-  }
-  function samePolicy(left, right) {
-    return sameEntries(left.whitelist, right.whitelist) && sameEntries(left.blacklist, right.blacklist) && sameEntries(left.whitelistSubdomains ?? [], right.whitelistSubdomains ?? []);
-  }
   function createVaultState() {
     return freezeVaultData({
+      schema: 2,
+      changes: [],
+      applied: [],
       pendingProposal: null,
       nextProposalId: 1,
       lastObservedAt: 0,
@@ -799,12 +1078,15 @@
   }
   function readVaultState(value) {
     if (!hasFields2(value, [
+      "schema",
+      "changes",
+      "applied",
       "pendingProposal",
       "nextProposalId",
       "lastObservedAt",
       "policyRevision",
       "lastApplied"
-    ]) || !positiveInteger(value.nextProposalId) || !nonnegativeInteger(value.lastObservedAt) || !nonnegativeInteger(value.policyRevision))
+    ]) || value.schema !== 2 || !positiveInteger(value.nextProposalId) || !nonnegativeInteger(value.lastObservedAt) || !nonnegativeInteger(value.policyRevision))
       return null;
     const pendingProposal = value.pendingProposal === null ? null : readProposal(value.pendingProposal);
     const lastApplied = value.lastApplied === null ? null : readApplied(value.lastApplied);
@@ -816,13 +1098,15 @@
       return null;
     if (pendingProposal !== null && lastApplied !== null && (pendingProposal.id <= lastApplied.proposalId || pendingProposal.basePolicyRevision < lastApplied.policyRevision || pendingProposal.baseConfigurationRevision !== void 0 && lastApplied.configurationRevision !== void 0 && pendingProposal.baseConfigurationRevision < lastApplied.configurationRevision))
       return null;
-    return {
+    const shared = {
       pendingProposal,
       nextProposalId: value.nextProposalId,
       lastObservedAt: value.lastObservedAt,
       policyRevision: value.policyRevision,
       lastApplied
     };
+    const collections = readVaultCollections(value.changes, value.applied, shared);
+    return collections === null ? null : { schema: 2, ...shared, ...collections };
   }
   function prepareVaultContext(input) {
     const protectedFields = input !== null && typeof input === "object" && Object.hasOwn(input, "configuration");
@@ -854,6 +1138,8 @@
       if ((proposal?.baseConfigurationRevision ?? 0) > input.configurationRevision || (state.lastApplied?.configurationRevision ?? 0) > input.configurationRevision)
         return { ok: false, reason: "CONFIGURATION_ROLLBACK" };
     } else if (proposal?.candidateConfiguration !== void 0 || state.lastApplied?.configurationRevision !== void 0)
+      return { ok: false, reason: "INVALID_STATE" };
+    if (configuration2 === void 0 ? state.changes.length || state.applied.length : !validChangeAuthority(state, policy, input.policyRevision, configuration2, input.configurationRevision))
       return { ok: false, reason: "INVALID_STATE" };
     if (!nonnegativeInteger(input.now))
       return { ok: false, reason: "INVALID_TIME" };
@@ -959,8 +1245,7 @@
       removed: before.filter((host3) => !afterSet.has(host3))
     };
   }
-  function classification(hostname2, policy) {
-    const decision = evaluate(hostname2, policy);
+  function classification(decision) {
     return decision.outcome === "ALLOW" ? "WHITELIST" : decision.outcome === "DENY" ? "BLACKLIST" : "GREYLIST";
   }
   function reviewPolicyProposal(proposalId, input) {
@@ -975,6 +1260,9 @@
       return { ok: false, reason: "POLICY_CHANGED" };
     if (configuration2 !== void 0 && proposal.baseConfigurationRevision !== configurationRevision)
       return { ok: false, reason: "CONFIGURATION_CHANGED" };
+    return freezeVaultData({ ok: true, review: reviewTerms(proposal, policy, now2, configuration2) });
+  }
+  function reviewTerms(proposal, policy, now2, configuration2) {
     const candidate = proposal.candidatePolicy;
     const hosts = [.../* @__PURE__ */ new Set([
       ...policy.whitelist,
@@ -985,34 +1273,32 @@
       ...candidate.whitelistSubdomains ?? []
     ])].sort();
     const classifications = [];
-    for (const hostname2 of hosts) {
-      const before = classification(hostname2, policy);
-      const after = classification(hostname2, candidate);
+    const prior = evaluateMany(hosts, policy), proposed = evaluateMany(hosts, candidate);
+    for (const [i, hostname2] of hosts.entries()) {
+      const before = classification(prior[i]);
+      const after = classification(proposed[i]);
       if (before !== after)
         classifications.push({ hostname: hostname2, before, after });
     }
-    return freezeVaultData({
-      ok: true,
-      review: {
-        proposalId: proposal.id,
-        basePolicyRevision: proposal.basePolicyRevision,
-        candidatePolicy: candidate,
-        createdAt: proposal.createdAt,
-        readyAt: proposal.readyAt,
-        confirmBy: proposal.confirmBy,
-        phase: now2 >= proposal.confirmBy ? "EXPIRED" : now2 < proposal.readyAt ? "WAITING" : "READY",
-        whitelist: listChanges(policy.whitelist, candidate.whitelist),
-        ...policy.whitelistSubdomains === void 0 && candidate.whitelistSubdomains === void 0 ? {} : { whitelistSubdomains: listChanges(policy.whitelistSubdomains ?? [], candidate.whitelistSubdomains ?? []) },
-        blacklist: listChanges(policy.blacklist, candidate.blacklist),
-        classifications,
-        invalidatesAccess: !samePolicy(candidate, policy),
-        ...configuration2 === void 0 ? {} : {
-          currentConfiguration: configuration2,
-          candidateConfiguration: proposal.candidateConfiguration,
-          baseConfigurationRevision: proposal.baseConfigurationRevision
-        }
+    return {
+      proposalId: proposal.id,
+      basePolicyRevision: proposal.basePolicyRevision,
+      candidatePolicy: candidate,
+      createdAt: proposal.createdAt,
+      readyAt: proposal.readyAt,
+      confirmBy: proposal.confirmBy,
+      phase: now2 >= proposal.confirmBy ? "EXPIRED" : now2 < proposal.readyAt ? "WAITING" : "READY",
+      whitelist: listChanges(policy.whitelist, candidate.whitelist),
+      ...policy.whitelistSubdomains === void 0 && candidate.whitelistSubdomains === void 0 ? {} : { whitelistSubdomains: listChanges(policy.whitelistSubdomains ?? [], candidate.whitelistSubdomains ?? []) },
+      blacklist: listChanges(policy.blacklist, candidate.blacklist),
+      classifications,
+      invalidatesAccess: !samePolicy(candidate, policy),
+      ...configuration2 === void 0 ? {} : {
+        currentConfiguration: configuration2,
+        candidateConfiguration: proposal.candidateConfiguration,
+        baseConfigurationRevision: proposal.baseConfigurationRevision
       }
-    });
+    };
   }
   function prepareVaultCommit(proposalId, input) {
     const prepared = prepareVaultContext(input);
@@ -1241,60 +1527,81 @@
 
   // ../packages/core/dist/atlas-state.js
   function validateAtlasSnapshot(input) {
-    const invalid = (reason, component) => ({ ok: false, reason, component });
+    const invalid2 = (reason, component) => ({ ok: false, reason, component });
     if (!hasJourneyFields(input, ["policy", "policyRevision", "configuration", "configurationRevision", "accessState", "vaultState", "journeyState"])) {
-      return invalid("INVALID_SNAPSHOT", "snapshot");
+      return invalid2("INVALID_SNAPSHOT", "snapshot");
     }
     const policy = normalizePolicy(input.policy);
     if (policy === null)
-      return invalid("INVALID_POLICY", "policy");
+      return invalid2("INVALID_POLICY", "policy");
     if (!nonnegativeInteger(input.policyRevision))
-      return invalid("INVALID_POLICY_REVISION", "policyRevision");
+      return invalid2("INVALID_POLICY_REVISION", "policyRevision");
     const configuration2 = readConfiguration(input.configuration);
     if (configuration2 === null || !nonnegativeInteger(input.configurationRevision))
-      return invalid("INVALID_CONFIGURATION", "configuration");
+      return invalid2("INVALID_CONFIGURATION", "configuration");
     const accessState = readAccessState(input.accessState);
     if (accessState === null)
-      return invalid("INVALID_ACCESS_STATE", "accessState");
+      return invalid2("INVALID_ACCESS_STATE", "accessState");
     const vaultState = readVaultState(input.vaultState);
     if (vaultState === null)
-      return invalid("INVALID_VAULT_STATE", "vaultState");
+      return invalid2("INVALID_VAULT_STATE", "vaultState");
     const journeyState = readJourneyState(input.journeyState);
     if (journeyState === null)
-      return invalid("INVALID_JOURNEY_STATE", "journeyState");
+      return invalid2("INVALID_JOURNEY_STATE", "journeyState");
     for (const [component, state] of [
       ["accessState", accessState],
       ["vaultState", vaultState],
       ["journeyState", journeyState]
     ]) {
       if (state.policyRevision > input.policyRevision)
-        return invalid("POLICY_ROLLBACK", component);
+        return invalid2("POLICY_ROLLBACK", component);
     }
+    if (!validChangeAuthority(vaultState, policy, input.policyRevision, configuration2, input.configurationRevision))
+      return invalid2("INVALID_VAULT_STATE", "vaultState");
     const proposal = vaultState.pendingProposal;
     if (proposal !== null && proposal.candidateConfiguration === void 0 || vaultState.lastApplied !== null && vaultState.lastApplied.configurationRevision === void 0)
-      return invalid("INVALID_VAULT_STATE", "vaultState");
+      return invalid2("INVALID_VAULT_STATE", "vaultState");
     if ((proposal?.baseConfigurationRevision ?? 0) > input.configurationRevision || (vaultState.lastApplied?.configurationRevision ?? 0) > input.configurationRevision)
-      return invalid("CONFIGURATION_ROLLBACK", "configurationRevision");
+      return invalid2("CONFIGURATION_ROLLBACK", "configurationRevision");
     const canonical = canonicalPolicy(policy);
     if (proposal !== null && proposal.basePolicyRevision === input.policyRevision && proposal.baseConfigurationRevision === input.configurationRevision && samePolicy(proposal.candidatePolicy, canonical) && sameConfiguration(proposal.candidateConfiguration, configuration2)) {
-      return invalid("INVALID_VAULT_STATE", "vaultState");
+      return invalid2("INVALID_VAULT_STATE", "vaultState");
     }
     return freezeVaultData({
       ok: true,
       snapshot: { policy, policyRevision: input.policyRevision, configuration: configuration2, configurationRevision: input.configurationRevision, accessState, vaultState, journeyState }
     });
   }
+  function legacyVault(input) {
+    if (!hasJourneyFields(input, ["pendingProposal", "nextProposalId", "lastObservedAt", "policyRevision", "lastApplied"]))
+      return null;
+    return readVaultState({ ...input, schema: 2, changes: [], applied: [] });
+  }
+  function migrateAtlasSnapshotV2(input) {
+    if (!hasJourneyFields(input, [
+      "policy",
+      "policyRevision",
+      "configuration",
+      "configurationRevision",
+      "accessState",
+      "vaultState",
+      "journeyState"
+    ]))
+      return { ok: false, reason: "INVALID_SNAPSHOT", component: "snapshot" };
+    const vaultState = legacyVault(input.vaultState);
+    return vaultState === null ? { ok: false, reason: "INVALID_VAULT_STATE", component: "vaultState" } : validateAtlasSnapshot({ ...input, vaultState });
+  }
   function migrateAtlasSnapshotV1(input, configurationInput) {
-    const invalid = () => ({ ok: false, reason: "INVALID_SNAPSHOT", component: "snapshot" });
+    const invalid2 = () => ({ ok: false, reason: "INVALID_SNAPSHOT", component: "snapshot" });
     const configuration2 = readConfiguration(configurationInput);
     if (configuration2 === null || !hasJourneyFields(input, ["policy", "policyRevision", "accessState", "vaultState", "journeyState"]))
-      return invalid();
-    const vault = readVaultState(input.vaultState);
+      return invalid2();
+    const vault = legacyVault(input.vaultState);
     if (vault === null || vault.pendingProposal?.candidateConfiguration !== void 0 || vault.lastApplied?.configurationRevision !== void 0)
-      return invalid();
+      return invalid2();
     const policy = canonicalPolicy(input.policy);
     if (policy === null || vault.pendingProposal !== null && vault.pendingProposal.basePolicyRevision === input.policyRevision && samePolicy(vault.pendingProposal.candidatePolicy, policy))
-      return invalid();
+      return invalid2();
     return validateAtlasSnapshot({ ...input, configuration: configuration2, configurationRevision: 0, vaultState: {
       ...vault,
       pendingProposal: vault.pendingProposal === null ? null : {
@@ -1304,6 +1611,219 @@
       },
       lastApplied: vault.lastApplied === null ? null : { ...vault.lastApplied, configurationRevision: 0 }
     } });
+  }
+
+  // ../packages/core/dist/vault-operations.js
+  var invalid = (reason = "INVALID_OPERATION") => ({ ok: false, reason });
+  var valid = (value) => ({ ok: true, value });
+  function readProposalOperation(input) {
+    const { kind } = input;
+    const editing = Object.hasOwn(input, "replaceId");
+    if (editing && !positiveInteger(input.replaceId))
+      return invalid("INVALID_PROPOSAL_ID");
+    const edit = editing ? { replaceId: input.replaceId } : {};
+    if (kind === "PROPOSE_SETTINGS") {
+      const guarded = Object.hasOwn(input, "baseConfigurationRevision");
+      if (!hasJourneyFields(input, [
+        "kind",
+        "candidateConfiguration",
+        ...Object.keys(edit),
+        ...guarded ? ["baseConfigurationRevision"] : []
+      ]) || editing && !guarded)
+        return invalid();
+      const candidateConfiguration = readConfiguration(input.candidateConfiguration);
+      if (!candidateConfiguration)
+        return invalid("INVALID_CONFIGURATION");
+      if (!guarded)
+        return valid({ kind, candidateConfiguration });
+      if (!nonnegativeInteger(input.baseConfigurationRevision))
+        return invalid("INVALID_CONFIGURATION");
+      return valid({ kind, candidateConfiguration, baseConfigurationRevision: input.baseConfigurationRevision, ...edit });
+    }
+    const correlated = Object.hasOwn(input, "submissionId"), scoped = Object.hasOwn(input, "scopeHostnames");
+    if (!hasJourneyFields(input, [
+      "kind",
+      "candidatePolicy",
+      "basePolicyRevision",
+      ...Object.keys(edit),
+      ...correlated ? ["submissionId"] : [],
+      ...scoped ? ["scopeHostnames"] : []
+    ]))
+      return invalid();
+    const { basePolicyRevision } = input;
+    if (!nonnegativeInteger(basePolicyRevision))
+      return invalid("INVALID_POLICY_REVISION");
+    const candidatePolicy = canonicalPolicy(input.candidatePolicy);
+    if (!candidatePolicy)
+      return invalid("INVALID_CANDIDATE_POLICY");
+    if (kind === "PROPOSE_RESTORE" && !editing && !correlated && !scoped)
+      return valid({ kind, candidatePolicy, basePolicyRevision });
+    if (kind !== "PROPOSE_SITE" || correlated && !validSubmissionId(input.submissionId))
+      return invalid();
+    const scopeHostnames = scoped ? readScope(input.scopeHostnames) : void 0;
+    if (scopeHostnames === null)
+      return invalid("INVALID_SCOPE");
+    return valid({
+      kind,
+      candidatePolicy,
+      basePolicyRevision,
+      ...edit,
+      ...scopeHostnames ? { scopeHostnames } : {},
+      ...correlated ? { submissionId: input.submissionId } : {}
+    });
+  }
+  function readBulkIds(input) {
+    if (!boundedList(input, maxPending) || !input.length)
+      return null;
+    const ids = [...input];
+    return ids.every(positiveInteger) && new Set(ids).size === ids.length ? ids : null;
+  }
+  function scopeOf(policy, candidate, explicit) {
+    const difference = changedHosts(policy, candidate);
+    if (!difference.length)
+      return invalid("NO_POLICY_CHANGE");
+    const scopeHostnames = explicit ?? readScope(difference);
+    if (!scopeHostnames)
+      return invalid("VAULT_FULL");
+    const names = new Set(scopeHostnames);
+    if (difference.some((host3) => !names.has(host3)))
+      return invalid("INVALID_SCOPE");
+    const scope = { scopeHostnames, before: termsAt(policy, names), after: termsAt(candidate, names) };
+    return valid({ ...scope, coverage: surroundingTerms(policy, scope) });
+  }
+  function equivalent(a, b) {
+    if (a.kind === "SETTINGS")
+      return b.kind === "SETTINGS" && sameConfiguration(a.candidateConfiguration, b.candidateConfiguration);
+    return a.kind === b.kind && samePolicy(a.before, b.before) && samePolicy(a.after, b.after) && sameEntries(a.scopeHostnames, b.scopeHostnames) && samePolicy(a.coverage, b.coverage) && sameEntries(a.managedExceptions, b.managedExceptions);
+  }
+  function legacyConflict(s, candidate, settings, changes) {
+    if (!changes.length)
+      return false;
+    if (settings && changes.some((c) => c.kind === "SETTINGS"))
+      return true;
+    const scope = scopeOf(s.policy, candidate);
+    if (!scope.ok)
+      return scope.reason !== "NO_POLICY_CHANGE";
+    return !disjoint([...changes, { ...scope.value, kind: "SITE" }]);
+  }
+  function proposeChange(s, now2, op, managed2) {
+    const state = s.vaultState;
+    const current = state.changes.filter((c) => now2 < c.confirmBy);
+    const replaceId = op.kind !== "PROPOSE_RESTORE" ? op.replaceId : void 0;
+    const replacing = current.find((c) => c.id === replaceId);
+    if (replaceId !== void 0 && !replacing)
+      return invalid("PROPOSAL_NOT_FOUND");
+    const timing = s.configuration.vaultTiming;
+    const readyAt = now2 + timing.waitMs, confirmBy = readyAt + timing.confirmationWindowMs;
+    const id = state.nextProposalId;
+    const common = {
+      id,
+      createdAt: now2,
+      readyAt,
+      confirmBy,
+      timing,
+      basePolicyRevision: s.policyRevision,
+      baseConfigurationRevision: s.configurationRevision
+    };
+    let change;
+    if (op.kind === "PROPOSE_SETTINGS") {
+      if (op.baseConfigurationRevision !== s.configurationRevision)
+        return invalid("CONFIGURATION_CHANGED");
+      if (sameConfiguration(op.candidateConfiguration, s.configuration))
+        return invalid("NO_POLICY_CHANGE");
+      change = { ...common, kind: "SETTINGS", candidateConfiguration: op.candidateConfiguration };
+    } else {
+      if (op.basePolicyRevision !== s.policyRevision)
+        return invalid("POLICY_CHANGED");
+      const scope = scopeOf(s.policy, op.candidatePolicy, op.kind === "PROPOSE_SITE" ? op.scopeHostnames : void 0);
+      if (!scope.ok)
+        return scope;
+      change = {
+        ...common,
+        ...scope.value,
+        kind: op.kind === "PROPOSE_SITE" ? "SITE" : "RESTORE",
+        managedExceptions: managedAdditions(scope.value, managed2),
+        ...op.kind === "PROPOSE_SITE" && op.submissionId ? { submissionId: op.submissionId } : {}
+      };
+      if (!validTerms(change))
+        return invalid("PROPOSAL_CONFLICT");
+    }
+    if (replacing && replacing.kind !== change.kind)
+      return invalid("INVALID_OPERATION");
+    const receipt = change.kind === "SETTINGS" ? void 0 : change.submissionId;
+    const prior = receipt && state.changes.find((c) => c.kind !== "SETTINGS" && c.submissionId === receipt);
+    if (receipt && (state.applied.some((a) => a.submissionId === receipt) || prior && !equivalent(prior, change)))
+      return invalid("PROPOSAL_CONFLICT");
+    for (const other of current) {
+      if (equivalent(other, change) && vaultChangeStatus(other, s, now2, managed2) !== "CONFLICT") {
+        if (replacing && other.id !== replacing.id)
+          return invalid("PROPOSAL_CONFLICT");
+        return valid({ snapshot: s, id: other.id });
+      }
+    }
+    if (prior)
+      return invalid("PROPOSAL_CONFLICT");
+    const pending = state.pendingProposal;
+    if (pending && pending.confirmBy > now2 && pending.basePolicyRevision === s.policyRevision && pending.baseConfigurationRevision === s.configurationRevision && legacyConflict(s, pending.candidatePolicy, !sameConfiguration(s.configuration, pending.candidateConfiguration), [change]))
+      return invalid("PROPOSAL_CONFLICT");
+    const changes = [...current.filter((c) => c.id !== replaceId), change];
+    if (!withinBudget(changes))
+      return invalid("VAULT_FULL");
+    if (!disjoint(changes))
+      return invalid("PROPOSAL_CONFLICT");
+    if (!positiveInteger(id + 1))
+      return invalid("ID_EXHAUSTED");
+    if (!positiveInteger(readyAt) || !positiveInteger(confirmBy))
+      return invalid("TIME_OVERFLOW");
+    return valid({ id, snapshot: { ...s, vaultState: { ...state, changes, nextProposalId: id + 1 } } });
+  }
+  function confirmChanges(s, now2, ids, bulk, managed2) {
+    const state = s.vaultState, selected = [];
+    for (const id of ids) {
+      const c = state.changes.find((change) => change.id === id);
+      if (!c) {
+        if (state.applied.some((a) => a.proposalId === id))
+          return invalid("ALREADY_COMMITTED");
+        return invalid(state.pendingProposal?.id === id ? "INVALID_OPERATION" : "PROPOSAL_NOT_FOUND");
+      }
+      if (bulk && c.kind !== "SITE")
+        return invalid();
+      switch (vaultChangeStatus(c, s, now2, managed2)) {
+        case "EXPIRED":
+          return invalid("PROPOSAL_EXPIRED");
+        case "CONFLICT":
+          return invalid("PROPOSAL_CONFLICT");
+        case "WAITING":
+          return invalid("NOT_READY");
+      }
+      selected.push(c);
+    }
+    if (!disjoint(selected))
+      return invalid("PROPOSAL_CONFLICT");
+    const settings = selected[0]?.kind === "SETTINGS" ? selected[0] : null;
+    const policyRevision = s.policyRevision + (settings ? 0 : 1);
+    const configurationRevision = s.configurationRevision + (settings ? 1 : 0);
+    if (!nonnegativeInteger(policyRevision) || !nonnegativeInteger(configurationRevision))
+      return invalid("REVISION_EXHAUSTED");
+    const policy = combinedPolicy(selected, s.policy);
+    if (!canonicalPolicy(policy))
+      return invalid("INVALID_CANDIDATE_POLICY");
+    const consumed = new Set(ids);
+    const applied = [...state.applied, ...selected.map((c) => ({
+      proposalId: c.id,
+      policyRevision,
+      configurationRevision,
+      ...c.kind !== "SETTINGS" && c.submissionId ? { submissionId: c.submissionId } : {}
+    }))].slice(-maxApplied);
+    return valid({
+      ...s,
+      policy,
+      policyRevision,
+      configuration: settings?.candidateConfiguration ?? s.configuration,
+      configurationRevision,
+      accessState: { ...s.accessState, policyRevision },
+      vaultState: { ...state, policyRevision, changes: state.changes.filter((c) => !consumed.has(c.id)), applied }
+    });
   }
 
   // ../packages/core/dist/download.js
@@ -1406,16 +1926,16 @@
     return hasJourneyFields(input, ["hostname"]) ? normalizeTarget(input) : null;
   }
   function readOperation(value) {
-    const invalid = (reason = "INVALID_OPERATION") => ({ ok: false, reason });
-    const valid = (operation) => ({ ok: true, operation });
+    const invalid2 = (reason = "INVALID_OPERATION") => ({ ok: false, reason });
+    const valid2 = (operation) => ({ ok: true, operation });
     if (value === null || typeof value !== "object" || Array.isArray(value))
-      return invalid();
+      return invalid2();
     const input = value;
     const kind = input.kind;
     switch (kind) {
       case "CHECK_DOWNLOAD": {
         const operation = readDownloadOperation(value);
-        return operation === null ? invalid() : valid(operation);
+        return operation === null ? invalid2() : valid2(operation);
       }
       case "BEGIN_NAVIGATION":
       case "CHECK_NAVIGATION":
@@ -1424,29 +1944,29 @@
         if (input.context !== null && typeof input.context === "object" && Object.hasOwn(input.context, "continuation"))
           fields4.push("continuation");
         if (!hasJourneyFields(input, ["kind", "target", "context"]) || !hasJourneyFields(input.context, fields4))
-          return invalid();
+          return invalid2();
         const target = readTarget(input.target);
         if (target === null)
-          return invalid("INVALID_TARGET");
+          return invalid2("INVALID_TARGET");
         const { contextId, journeyId: journeyId2 } = input.context;
         if (!validContextId(contextId))
-          return invalid("INVALID_CONTEXT_ID");
+          return invalid2("INVALID_CONTEXT_ID");
         if (journeyId2 !== null && !positiveInteger(journeyId2))
-          return invalid("INVALID_JOURNEY_ID");
+          return invalid2("INVALID_JOURNEY_ID");
         const continuation = Object.hasOwn(input.context, "continuation") ? readJourneyContinuation(input.context.continuation) : void 0;
         if (continuation === null)
-          return invalid("INVALID_NAVIGATION");
-        return valid({ kind, target, context: { contextId, journeyId: journeyId2, ...continuation === void 0 ? {} : { continuation } } });
+          return invalid2("INVALID_NAVIGATION");
+        return valid2({ kind, target, context: { contextId, journeyId: journeyId2, ...continuation === void 0 ? {} : { continuation } } });
       }
       case "START_ACCESS": {
         const scoped = Object.hasOwn(input, "scopeHostnames");
         if (!hasJourneyFields(input, ["kind", "target", ...scoped ? ["scopeHostnames"] : []]))
-          return invalid();
+          return invalid2();
         const target = readTarget(input.target);
         if (target === null)
-          return invalid("INVALID_TARGET");
+          return invalid2("INVALID_TARGET");
         const scopeHostnames = scoped ? readAccessScope(input.scopeHostnames, target.hostname) : void 0;
-        return scopeHostnames === null ? invalid("INVALID_SCOPE") : valid({
+        return scopeHostnames === null ? invalid2("INVALID_SCOPE") : valid2({
           kind,
           target,
           ...scopeHostnames === void 0 ? {} : { scopeHostnames }
@@ -1456,53 +1976,59 @@
       case "CANCEL_ACCESS":
       case "END_ACCESS":
         if (!hasJourneyFields(input, ["kind", "requestId"]))
-          return invalid();
-        return positiveInteger(input.requestId) ? valid({ kind, requestId: input.requestId }) : invalid("INVALID_REQUEST_ID");
+          return invalid2();
+        return positiveInteger(input.requestId) ? valid2({ kind, requestId: input.requestId }) : invalid2("INVALID_REQUEST_ID");
       case "PROPOSE_POLICY": {
         if (!hasJourneyFields(input, ["kind", "candidatePolicy"]))
-          return invalid();
+          return invalid2();
         const candidatePolicy = normalizePolicy(input.candidatePolicy);
-        return candidatePolicy === null ? invalid("INVALID_CANDIDATE_POLICY") : valid({ kind, candidatePolicy });
+        return candidatePolicy === null ? invalid2("INVALID_CANDIDATE_POLICY") : valid2({ kind, candidatePolicy });
       }
       case "REMOVE_WHITELIST": {
         if (!hasJourneyFields(input, ["kind", "candidatePolicy", "basePolicyRevision"]))
-          return invalid();
+          return invalid2();
         if (!nonnegativeInteger(input.basePolicyRevision))
-          return invalid("INVALID_POLICY_REVISION");
+          return invalid2("INVALID_POLICY_REVISION");
         const candidatePolicy = normalizePolicy(input.candidatePolicy);
-        return candidatePolicy === null ? invalid("INVALID_CANDIDATE_POLICY") : valid({ kind, candidatePolicy, basePolicyRevision: input.basePolicyRevision });
+        return candidatePolicy === null ? invalid2("INVALID_CANDIDATE_POLICY") : valid2({ kind, candidatePolicy, basePolicyRevision: input.basePolicyRevision });
       }
+      case "PROPOSE_SITE":
+      case "PROPOSE_RESTORE":
       case "PROPOSE_SETTINGS": {
-        if (!hasJourneyFields(input, ["kind", "candidateConfiguration"]))
-          return invalid();
-        const candidateConfiguration = readConfiguration(input.candidateConfiguration);
-        return candidateConfiguration === null ? invalid("INVALID_CONFIGURATION") : valid({ kind, candidateConfiguration });
+        const parsed = readProposalOperation(input);
+        return parsed.ok ? valid2(parsed.value) : parsed;
+      }
+      case "CONFIRM_SITES": {
+        if (!hasJourneyFields(input, ["kind", "proposalIds"]))
+          return invalid2();
+        const proposalIds = readBulkIds(input.proposalIds);
+        return proposalIds ? valid2({ kind, proposalIds }) : invalid2();
       }
       case "REVIEW_POLICY":
       case "CONFIRM_POLICY":
       case "CANCEL_POLICY":
         if (!hasJourneyFields(input, ["kind", "proposalId"]))
-          return invalid();
-        return positiveInteger(input.proposalId) ? valid({ kind, proposalId: input.proposalId }) : invalid("INVALID_PROPOSAL_ID");
+          return invalid2();
+        return positiveInteger(input.proposalId) ? valid2({ kind, proposalId: input.proposalId }) : invalid2("INVALID_PROPOSAL_ID");
       case "START_JOURNEY": {
         if (!hasJourneyFields(input, ["kind", "root", "contextId"]))
-          return invalid();
+          return invalid2();
         if (!validContextId(input.contextId))
-          return invalid("INVALID_CONTEXT_ID");
+          return invalid2("INVALID_CONTEXT_ID");
         const root = readTarget(input.root);
-        return root === null ? invalid("INVALID_TARGET") : valid({ kind, root, contextId: input.contextId });
+        return root === null ? invalid2("INVALID_TARGET") : valid2({ kind, root, contextId: input.contextId });
       }
       case "CANCEL_JOURNEY":
       case "CLOSE_JOURNEY_CONTEXT":
         if (!hasJourneyFields(input, ["kind", "journeyId", "contextId"]))
-          return invalid();
+          return invalid2();
         if (!validContextId(input.contextId))
-          return invalid("INVALID_CONTEXT_ID");
-        return positiveInteger(input.journeyId) ? valid({ kind, journeyId: input.journeyId, contextId: input.contextId }) : invalid("INVALID_JOURNEY_ID");
+          return invalid2("INVALID_CONTEXT_ID");
+        return positiveInteger(input.journeyId) ? valid2({ kind, journeyId: input.journeyId, contextId: input.contextId }) : invalid2("INVALID_JOURNEY_ID");
       case "OBSERVE_TIME":
-        return hasJourneyFields(input, ["kind"]) ? valid({ kind }) : invalid();
+        return hasJourneyFields(input, ["kind"]) ? valid2({ kind }) : invalid2();
       default:
-        return invalid();
+        return invalid2();
     }
   }
   function accessContext(snapshot, now2) {
@@ -1733,19 +2259,56 @@
         const end = operation.kind === "CANCEL_JOURNEY" ? cancelJourney : closeJourneyContext;
         return journeyPlan(operation.kind, end(operation.journeyId, operation.contextId, journeyContext(observation, now2)), observation);
       }
+      case "PROPOSE_SITE":
+      case "PROPOSE_RESTORE":
       case "PROPOSE_SETTINGS":
       case "PROPOSE_POLICY": {
-        const proposed = operation.kind === "PROPOSE_SETTINGS" ? createSettingsProposal(operation.candidateConfiguration, vaultContext(observation, now2)) : createPolicyProposal(operation.candidatePolicy, vaultContext(observation, now2), configuration2.vaultTiming);
+        if (operation.kind !== "PROPOSE_POLICY" && (operation.kind !== "PROPOSE_SETTINGS" || operation.baseConfigurationRevision !== void 0)) {
+          const created = proposeChange(observation, now2, operation, managedList);
+          return created.ok ? makePlan({ type: "TRANSITION_PREPARED", operation: operation.kind, id: created.value.id }, observation, created.value.snapshot) : reject4(created.reason, observation);
+        }
+        if (legacyConflict(observation, operation.kind === "PROPOSE_POLICY" ? operation.candidatePolicy : observation.policy, operation.kind === "PROPOSE_SETTINGS", observation.vaultState.changes.filter((c) => c.confirmBy > now2)))
+          return reject4("PROPOSAL_CONFLICT", observation);
+        const legacy = vaultContext(observation, now2);
+        const pending2 = legacy.state.pendingProposal;
+        if (pending2 && pending2.confirmBy <= now2)
+          legacy.state = { ...legacy.state, pendingProposal: null };
+        const proposed = operation.kind === "PROPOSE_SETTINGS" ? createSettingsProposal(operation.candidateConfiguration, legacy) : createPolicyProposal(operation.candidatePolicy, legacy, configuration2.vaultTiming);
         return proposed.ok ? makePlan({ type: "TRANSITION_PREPARED", operation: operation.kind, id: proposed.proposal.id }, observation, { ...observation, vaultState: proposed.nextState }) : reject4(proposed.reason, observation);
       }
       case "CANCEL_POLICY": {
+        const vaultState = observation.vaultState;
+        if (vaultState.changes.some((c) => c.id === operation.proposalId)) {
+          const changes = vaultState.changes.filter((c) => c.id !== operation.proposalId);
+          return makePlan({ type: "TRANSITION_PREPARED", operation: operation.kind, id: operation.proposalId }, observation, { ...observation, vaultState: { ...vaultState, changes } });
+        }
+        if (vaultState.applied.some((a) => a.proposalId === operation.proposalId))
+          return reject4("ALREADY_COMMITTED", observation);
         const cancelled = cancelPolicyProposal(operation.proposalId, vaultContext(observation, now2));
         return cancelled.ok ? makePlan({ type: "TRANSITION_PREPARED", operation: operation.kind, id: cancelled.proposalId }, observation, { ...observation, vaultState: cancelled.nextState }) : reject4(cancelled.reason, observation);
       }
+      case "CONFIRM_SITES":
       case "CONFIRM_POLICY": {
+        const legacy = observation.vaultState.pendingProposal;
+        if (operation.kind === "CONFIRM_SITES" || operation.proposalId !== legacy?.id) {
+          const bulk = operation.kind === "CONFIRM_SITES";
+          const ids = bulk ? operation.proposalIds : [operation.proposalId];
+          if (observation.vaultState.lastApplied && ids.includes(observation.vaultState.lastApplied.proposalId))
+            return reject4("ALREADY_COMMITTED", observation);
+          const confirmed = confirmChanges(observation, now2, ids, bulk, managedList);
+          if (!confirmed.ok)
+            return reject4(confirmed.reason, observation);
+          const invalidated2 = observeJourneys(journeyContext(confirmed.value, now2));
+          if (!invalidated2.ok)
+            return reject4(invalidated2.reason, observation);
+          const result = bulk ? { type: "TRANSITION_PREPARED", operation: operation.kind, id: ids[0] } : { type: "POLICY_COMMIT_PREPARED", proposalId: operation.proposalId, expectedPolicyRevision: observation.policyRevision };
+          return makePlan(result, observation, { ...confirmed.value, journeyState: invalidated2.nextState });
+        }
         const prepared = prepareVaultCommit(operation.proposalId, vaultContext(observation, now2));
         if (!prepared.ok)
           return reject4(prepared.reason, observation);
+        if (legacyConflict(observation, legacy.candidatePolicy, !sameConfiguration(configuration2, legacy.candidateConfiguration), observation.vaultState.changes.filter((c) => c.confirmBy > now2)))
+          return reject4("PROPOSAL_CONFLICT", observation);
         const next = {
           ...observation,
           ...prepared.candidate.nextSnapshot,
@@ -1761,6 +2324,23 @@
         }, observation, { ...next, journeyState: invalidated.nextState });
       }
       case "REVIEW_POLICY": {
+        const change = snapshot.vaultState.changes.find((c) => c.id === operation.proposalId);
+        if (change) {
+          if (vaultChangeStatus(change, snapshot, now2, managedList) === "CONFLICT")
+            return reject4("PROPOSAL_CONFLICT");
+          const proposal = {
+            id: change.id,
+            createdAt: change.createdAt,
+            readyAt: change.readyAt,
+            confirmBy: change.confirmBy,
+            candidatePolicy: vaultCandidatePolicy(change, snapshot.policy),
+            basePolicyRevision: snapshot.policyRevision,
+            candidateConfiguration: change.kind === "SETTINGS" ? change.candidateConfiguration : configuration2,
+            baseConfigurationRevision: snapshot.configurationRevision
+          };
+          const reviewed2 = reviewTerms(proposal, snapshot.policy, now2, configuration2);
+          return makePlan({ type: "REVIEW", review: reviewed2 });
+        }
         const reviewed = reviewPolicyProposal(operation.proposalId, vaultContext(snapshot, now2));
         return reviewed.ok ? makePlan({ type: "REVIEW", review: reviewed.review }) : reject4(reviewed.reason);
       }
@@ -1842,7 +2422,10 @@
     CANCEL_POLICY: true,
     OBSERVE_TIME: true,
     CHECK_DOWNLOAD: true,
-    REMOVE_WHITELIST: true
+    REMOVE_WHITELIST: true,
+    PROPOSE_SITE: true,
+    PROPOSE_RESTORE: true,
+    CONFIRM_SITES: true
   };
   function faultOperation(value) {
     try {
@@ -1875,8 +2458,18 @@
       return "OTHER";
     }
   }
+  function replacedProposal(next, prior) {
+    const before = prior.vaultState, after = next.vaultState;
+    const legacy = after.pendingProposal;
+    if (legacy && legacy.id < before.nextProposalId && !sameAtlasData(legacy, before.pendingProposal))
+      return true;
+    if (!after.changes.length)
+      return false;
+    const known = new Map(before.changes.map((c) => [c.id, c]));
+    return after.changes.some((c) => c.id < before.nextProposalId && !sameAtlasData(c, known.get(c.id)));
+  }
   function rolledBack(next, prior) {
-    return next.configurationRevision < prior.configurationRevision || next.policyRevision < prior.policyRevision || next.accessState.nextRequestId < prior.accessState.nextRequestId || next.vaultState.nextProposalId < prior.vaultState.nextProposalId || next.journeyState.nextJourneyId < prior.journeyState.nextJourneyId || ["accessState", "vaultState", "journeyState"].some((key2) => next[key2].lastObservedAt < prior[key2].lastObservedAt || next[key2].policyRevision < prior[key2].policyRevision);
+    return next.configurationRevision < prior.configurationRevision || next.policyRevision < prior.policyRevision || next.accessState.nextRequestId < prior.accessState.nextRequestId || next.vaultState.nextProposalId < prior.vaultState.nextProposalId || replacedProposal(next, prior) || next.journeyState.nextJourneyId < prior.journeyState.nextJourneyId || ["accessState", "vaultState", "journeyState"].some((key2) => next[key2].lastObservedAt < prior[key2].lastObservedAt || next[key2].policyRevision < prior[key2].policyRevision);
   }
   function createAtlasController(options) {
     const configuration2 = readConfiguration(options.configuration);
@@ -2249,8 +2842,8 @@
     read(tabId = null) {
       return structuredClone(this.entries.filter((entry) => tabId === null || entry.tabId === tabId));
     }
-    clear() {
-      this.entries = [];
+    clear(tabId = null) {
+      this.entries = tabId === null ? [] : this.entries.filter((entry) => entry.tabId !== tabId);
     }
   };
 
@@ -3448,14 +4041,14 @@
     if (!input || typeof input !== "object" || Array.isArray(input)) return null;
     const value = input;
     if (Object.keys(value).length !== fields.length || !fields.every((key2) => Object.hasOwn(value, key2)) || value.id !== curatedUpgradeId && value.id !== legacyCuratedUpgradeId || value.kind !== "INITIALIZED" && value.kind !== "UPGRADED" || !Number.isSafeInteger(value.policyRevisionBefore) || value.policyRevisionBefore < 0 || !Number.isSafeInteger(value.policyRevisionAfter) || value.policyRevisionAfter < 0) return null;
-    const lists2 = [value.added, value.alreadyPresent, value.skippedBlacklisted, value.skippedManaged];
-    if (!lists2.every((list) => Array.isArray(list) && [...list].every((host3) => typeof host3 === "string"))) return null;
-    const hosts = lists2.flat();
+    const lists3 = [value.added, value.alreadyPresent, value.skippedBlacklisted, value.skippedManaged];
+    if (!lists3.every((list) => Array.isArray(list) && [...list].every((host3) => typeof host3 === "string"))) return null;
+    const hosts = lists3.flat();
     const expected = value.id === curatedUpgradeId ? curatedUpgradeHosts : legacyCuratedUpgradeHosts;
     if (hosts.length !== expected.length || new Set(hosts).size !== hosts.length || [...hosts].sort().some((host3, index) => host3 !== expected[index])) return null;
     const before = value.policyRevisionBefore, after = value.policyRevisionAfter;
     if (value.kind === "INITIALIZED" ? before !== 0 || after !== 0 : after !== before + (value.added.length ? 1 : 0)) return null;
-    if (value.kind === "INITIALIZED" && (value.added.length !== expected.length || lists2.slice(1).some((list) => list.length))) return null;
+    if (value.kind === "INITIALIZED" && (value.added.length !== expected.length || lists3.slice(1).some((list) => list.length))) return null;
     return Object.freeze({
       id: value.id,
       kind: value.kind,
@@ -3526,19 +4119,19 @@
     return unique.filter((host3) => !unique.some((root) => root !== host3 && coveredBy(host3, root))).sort();
   }
   var initialCuratedScopes = Object.freeze(curatedScopeRoots(curatedScopeHosts));
-  var lists = ["added", "alreadyPresent", "covered", "skippedBlacklisted", "skippedNotAllowed"];
-  var fields2 = ["id", "kind", "policyRevisionBefore", "policyRevisionAfter", ...lists];
+  var lists2 = ["added", "alreadyPresent", "covered", "skippedBlacklisted", "skippedNotAllowed"];
+  var fields2 = ["id", "kind", "policyRevisionBefore", "policyRevisionAfter", ...lists2];
   function readCuratedScopeReceipt(input) {
     if (!input || typeof input !== "object" || Array.isArray(input)) return null;
     const r = input;
-    if (Object.keys(r).length !== fields2.length || !fields2.every((key2) => Object.hasOwn(r, key2)) || r.id !== curatedScopeId || !["INITIALIZED", "UPGRADED"].includes(r.kind) || !Number.isSafeInteger(r.policyRevisionBefore) || r.policyRevisionBefore < 0 || !Number.isSafeInteger(r.policyRevisionAfter) || r.policyRevisionAfter < 0 || !lists.every((key2) => Array.isArray(r[key2]) && r[key2].every((host3) => typeof host3 === "string"))) return null;
-    const hosts = lists.flatMap((key2) => r[key2]);
+    if (Object.keys(r).length !== fields2.length || !fields2.every((key2) => Object.hasOwn(r, key2)) || r.id !== curatedScopeId || !["INITIALIZED", "UPGRADED"].includes(r.kind) || !Number.isSafeInteger(r.policyRevisionBefore) || r.policyRevisionBefore < 0 || !Number.isSafeInteger(r.policyRevisionAfter) || r.policyRevisionAfter < 0 || !lists2.every((key2) => Array.isArray(r[key2]) && r[key2].every((host3) => typeof host3 === "string"))) return null;
+    const hosts = lists2.flatMap((key2) => r[key2]);
     if (hosts.length !== curatedScopeHosts.length || new Set(hosts).size !== hosts.length || hosts.sort().some((host3, i) => host3 !== curatedScopeHosts[i])) return null;
     if (r.kind === "INITIALIZED") {
       if (r.policyRevisionBefore !== 0 || r.policyRevisionAfter !== 0 || r.alreadyPresent.length || r.skippedBlacklisted.length || r.skippedNotAllowed.length || JSON.stringify([...r.added].sort()) !== JSON.stringify(initialCuratedScopes)) return null;
     } else if (r.policyRevisionAfter !== r.policyRevisionBefore + (r.added.length ? 1 : 0)) return null;
     if (r.covered.some((host3) => !r.added.some((root) => root !== host3 && coveredBy(host3, root)))) return null;
-    return Object.freeze({ ...r, ...Object.fromEntries(lists.map((key2) => [key2, Object.freeze([...r[key2]])])) });
+    return Object.freeze({ ...r, ...Object.fromEntries(lists2.map((key2) => [key2, Object.freeze([...r[key2]])])) });
   }
   function initialCuratedScopeReceipt() {
     return readCuratedScopeReceipt({
@@ -5259,14 +5852,17 @@ ${countdown(display.expiresAt, now2)} remaining`;
     }
     view() {
       const controller = this.host?.controller.getView() ?? null;
+      const snapshot = controller?.snapshot, now2 = this.now(), managed2 = this.host?.managed?.getBlacklist();
+      const vaultConflicts = snapshot?.vaultState.changes.filter((change) => vaultChangeStatus(change, snapshot, now2, managed2) === "CONFLICT").map((change) => change.id) ?? [];
       return {
         startup: this.startup,
         controller,
+        vaultConflicts,
         managed: this.host?.managed?.getView(controller?.snapshot?.policy.whitelist) ?? null,
         storage: this.storageDiagnostics(),
         authorityInterruption: this.authorityInterruption,
         curatedUpgrade: this.curatedUpgrade(),
-        ...accessOverview(controller, this.now(), this.host?.managed?.getBlacklist()),
+        ...accessOverview(controller, now2, managed2),
         contexts: [...this.contexts.values()].map((context) => ({
           tabId: context.tabId,
           contextId: context.id,
@@ -5345,10 +5941,23 @@ ${countdown(display.expiresAt, now2)} remaining`;
         CANCEL_POLICY: ["proposalId"],
         PROPOSE_SETTINGS: ["candidateConfiguration"],
         PROPOSE_POLICY: ["candidatePolicy"],
-        REMOVE_WHITELIST: ["candidatePolicy", "basePolicyRevision"]
+        REMOVE_WHITELIST: ["candidatePolicy", "basePolicyRevision"],
+        PROPOSE_SITE: ["candidatePolicy", "basePolicyRevision"],
+        CONFIRM_SITES: ["proposalIds"]
       };
-      const fields4 = command.kind === "START_ACCESS" && Object.hasOwn(command, "scopeId") ? ["tabId", "scopeId"] : command.kind === "PROPOSE_POLICY" && Object.hasOwn(command, "basePolicyRevision") ? ["candidatePolicy", "basePolicyRevision"] : Object.hasOwn(keys2, command.kind) ? keys2[command.kind] : void 0;
-      if (fields4 === void 0 || Object.keys(command).length !== fields4.length + 1 || fields4.some((field) => !Object.hasOwn(command, field))) return Promise.resolve({ error: "INVALID_COMMAND" });
+      const optional = {
+        START_ACCESS: ["scopeId"],
+        PROPOSE_POLICY: ["basePolicyRevision"],
+        PROPOSE_SITE: ["scopeHostnames", "replaceId", "submissionId"],
+        PROPOSE_SETTINGS: ["baseConfigurationRevision", "replaceId"],
+        CLEAR_DIAGNOSTICS: ["tabId"],
+        CANCEL_JOURNEY: ["contextId", "journeyId"]
+      };
+      const kind = input.kind;
+      if (!Object.hasOwn(keys2, kind)) return Promise.resolve({ error: "INVALID_COMMAND" });
+      const required = keys2[kind];
+      if (required.some((key2) => !Object.hasOwn(command, key2)) || Object.keys(command).some((key2) => key2 !== "kind" && !required.includes(key2) && !optional[kind]?.includes(key2)) || kind === "CANCEL_JOURNEY" && Object.hasOwn(command, "contextId") !== Object.hasOwn(command, "journeyId") || kind === "PROPOSE_SETTINGS" && Object.hasOwn(command, "replaceId") && !Object.hasOwn(command, "baseConfigurationRevision"))
+        return Promise.resolve({ error: "INVALID_COMMAND" });
       if (command.kind === "GET_VIEW") {
         try {
           return Promise.resolve({ view: this.view() });
@@ -5359,7 +5968,9 @@ ${countdown(display.expiresAt, now2)} remaining`;
       }
       if (command.kind === "GET_DIAGNOSTICS") return Promise.resolve(command.tabId === null || Number.isSafeInteger(command.tabId) ? { entries: this.diagnostics.read(command.tabId), storage: this.storageDiagnostics(), authorityInterruption: this.authorityInterruption, curatedUpgrade: this.curatedUpgrade(), runtime: this.runtimeView() } : { error: "INVALID_CONTEXT" });
       if (command.kind === "CLEAR_DIAGNOSTICS") {
-        this.diagnostics.clear();
+        if (Object.hasOwn(command, "tabId") && command.tabId !== null && (!Number.isSafeInteger(command.tabId) || command.tabId < 0))
+          return Promise.resolve({ error: "INVALID_CONTEXT" });
+        this.diagnostics.clear(command.tabId);
         return Promise.resolve({ entries: [] });
       }
       if (command.kind === "PREPARE_ACCESS") return this.prepareAccessScope(command.tabId).catch(() => ({ error: "SCOPE_PREPARATION_FAILED", view: this.view() }));
@@ -5384,11 +5995,12 @@ ${countdown(display.expiresAt, now2)} remaining`;
       }
       if (command.kind === "PROPOSE_CURATED_DEFAULTS") {
         const observed = await controller.handle({ kind: "OBSERVE_TIME" });
-        const policy = controller.getView().snapshot?.policy;
-        if (observed.type !== "OBSERVED" || policy === void 0) return { result: observed, view: this.view() };
-        const result2 = await controller.handle({ kind: "PROPOSE_POLICY", candidatePolicy: {
+        const snapshot = controller.getView().snapshot;
+        if (observed.type !== "OBSERVED" || !snapshot) return { result: observed, view: this.view() };
+        const { policy, policyRevision } = snapshot;
+        const result2 = await controller.handle({ kind: "PROPOSE_RESTORE", basePolicyRevision: policyRevision, candidatePolicy: {
           ...policy,
-          whitelist: [.../* @__PURE__ */ new Set([...policy.whitelist, ...compileCuratedWhitelist().whitelist.filter((host3) => evaluate({ hostname: host3 }, policy).outcome !== "ALLOW")])],
+          whitelist: [.../* @__PURE__ */ new Set([...policy.whitelist, ...compileCuratedWhitelist().whitelist.filter((host3) => !policy.blacklist.includes(host3) && evaluate({ hostname: host3 }, policy).outcome !== "ALLOW")])],
           blacklist: policy.blacklist,
           whitelistSubdomains: [.../* @__PURE__ */ new Set([
             ...policy.whitelistSubdomains ?? [],
@@ -5402,7 +6014,10 @@ ${countdown(display.expiresAt, now2)} remaining`;
         if (command.kind === "CONFIRM_POLICY" && result2.type === "COMMITTED") await this.recheck();
         return { result: result2, view: this.view() };
       }
-      if (command.kind === "REMOVE_WHITELIST") {
+      if (command.kind === "PROPOSE_SITE") {
+        return { result: await controller.handle(command), view: this.view() };
+      }
+      if (command.kind === "REMOVE_WHITELIST" || command.kind === "CONFIRM_SITES") {
         const result2 = await controller.handle(command);
         if (result2.type === "COMMITTED") await this.recheck();
         return { result: result2, view: this.view() };
@@ -5516,7 +6131,7 @@ ${countdown(display.expiresAt, now2)} remaining`;
         result = await controller.handle({ kind: "START_JOURNEY", root: context.requested.target, contextId: context.id });
       } else {
         const journey = this.journey(context);
-        if (journey === null) return { error: "JOURNEY_NOT_FOUND" };
+        if (journey === null || Object.hasOwn(command, "journeyId") && (command.journeyId !== journey.id || command.contextId !== context.id)) return { error: "JOURNEY_NOT_FOUND", view: this.view() };
         result = await controller.handle({ kind: "CANCEL_JOURNEY", journeyId: journey.id, contextId: context.id });
       }
       this.trace("COMMAND", context, result);
@@ -5685,7 +6300,11 @@ ${countdown(display.expiresAt, now2)} remaining`;
           let invalidMigration = false;
           envelope.onsuccess = () => {
             loaded = envelope.result;
-            if (initialized.result !== true || loaded === null || typeof loaded !== "object" || !("schemaVersion" in loaded) || loaded.schemaVersion !== 1) return;
+            if (initialized.result !== true || loaded === null || typeof loaded !== "object" || !("schemaVersion" in loaded)) return;
+            const snapshot = "snapshot" in loaded ? loaded.snapshot : null;
+            const vault = snapshot && typeof snapshot === "object" && "vaultState" in snapshot ? snapshot.vaultState : null;
+            const legacyVault2 = loaded.schemaVersion === 2 && vault && typeof vault === "object" && !Object.hasOwn(vault, "schema");
+            if (loaded.schemaVersion !== 1 && !legacyVault2) return;
             if (mode === "readonly") {
               needsMigration = true;
               return;
@@ -5697,7 +6316,7 @@ ${countdown(display.expiresAt, now2)} remaining`;
                 transaction.abort();
                 return;
               }
-              const migrated = migrateAtlasSnapshotV1(old.snapshot, this.bootstrap);
+              const migrated = legacyVault2 ? migrateAtlasSnapshotV2(old.snapshot) : migrateAtlasSnapshotV1(old.snapshot, this.bootstrap);
               if (!migrated.ok) {
                 invalidMigration = true;
                 transaction.abort();
@@ -6227,6 +6846,9 @@ ${countdown(display.expiresAt, now2)} remaining`;
     "CLOSE_JOURNEY_CONTEXT",
     "PROPOSE_POLICY",
     "PROPOSE_SETTINGS",
+    "PROPOSE_SITE",
+    "PROPOSE_RESTORE",
+    "CONFIRM_SITES",
     "REVIEW_POLICY",
     "CONFIRM_POLICY",
     "CANCEL_POLICY",
@@ -7310,14 +7932,14 @@ ${countdown(display.expiresAt, now2)} remaining`;
       }
       if (v.kind === "SYNC_SETUP" && keys(v) === "kind") {
         if (!await this.allowed()) return { permission: false };
-        const roots = await this.api.bookmarks.getTree(), folders = [];
+        const roots2 = await this.api.bookmarks.getTree(), folders = [];
         const walk2 = (n, path) => {
           if (n.url || n.type === "separator" || folders.length >= 1e3) return;
           const label = path ? `${path} / ${n.title}` : n.title;
           if (n.parentId) folders.push({ id: n.id, label });
           for (const c of n.children ?? []) walk2(c, label);
         };
-        roots.forEach((n) => walk2(n, ""));
+        roots2.forEach((n) => walk2(n, ""));
         return { permission: true, folders, ...await this.response() };
       }
       if (v.kind === "SYNC_PREVIEW" && keys(v) === "kind,root" && (v.root === null || typeof v.root === "string")) return this.previewMerge(v.root);

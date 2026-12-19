@@ -29,8 +29,12 @@ const preferences = { version: 1, destinations: [], pending: { proposalId: 7, ba
   destination: custom, removedId: null, pin: true } };
 
 test('metadata and pins activate only after a matching committed Vault policy; cancellation and stale commits do not apply', () => {
-  const pending = { policy, policyRevision: 1, vaultState: { pendingProposal: { id: 7 }, lastApplied: null } };
+  const pending = { policy, policyRevision: 1, vaultState: { pendingProposal: { id: 7, confirmBy: 201 }, lastObservedAt: 200, lastApplied: null } };
   assert.equal(reconcileDestinationPreferences(preferences, pending).preferences, preferences);
+  const expired = { ...pending, vaultState: { ...pending.vaultState, lastObservedAt: 201 } };
+  assert.deepEqual(reconcileDestinationPreferences(preferences, expired), {
+    preferences: { version: 1, destinations: [], pending: null }, pinChange: null
+  });
   for (const [revision, lastApplied, candidate] of [[2, { proposalId: 8 }, policy], [3, { proposalId: 7 }, policy],
     [2, { proposalId: 7 }, { whitelist: [], blacklist: [] }], [1, null, policy]]) {
     const result = reconcileDestinationPreferences(preferences, { policy: candidate, policyRevision: revision, vaultState: { pendingProposal: null, lastApplied } });

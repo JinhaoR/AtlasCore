@@ -20,7 +20,7 @@ test('assembled Firefox pages preserve unique controls and resolvable accessibil
 test('first-paint shell follows the same explicit URL route without browser or storage access', () => {
   for (const [suffix, page, section, mode] of [
     ['', 'home', 'home', 'control'], ['#sites', 'sites', 'sites', 'control'],
-    ['#vault', 'vault', 'sites', 'control'], ['#settings', 'settings', 'settings', 'control'],
+    ['#vault', 'vault', 'vault', 'control'], ['#settings', 'settings', 'settings', 'control'],
     ['?view=access&tab=4', 'access', 'access', 'control'], ['?view=access#home', 'home', 'home', 'control'],
     ['#unknown', 'home', 'home', 'control'],
     ['#access', 'access', 'access', 'control'],
@@ -32,8 +32,8 @@ test('first-paint shell follows the same explicit URL route without browser or s
   }
 });
 
-test('Vault first paint retains its Settings context across reload without a section flash', () => {
+test('Vault first paint ignores the obsolete Settings host on reload', () => {
   const document = { body: { dataset: {} } }, location = new URL('https://extension.example/ui/index.html#vault');
   runInNewContext(script, { document, location, URL, history: { state: { atlasVaultSection: 'settings' } } });
-  assert.deepEqual(document.body.dataset, { page: 'vault', section: 'settings', mode: 'control' });
+  assert.deepEqual(document.body.dataset, { page: 'vault', section: 'vault', mode: 'control' });
 });

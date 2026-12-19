@@ -1,5 +1,12 @@
-<div id="directory-status" class="directory-status"><p id="sites-status" class="note" role="status"></p><button id="resume-destination-editor" class="text-button" type="button" hidden>Resume edit</button>
-  <button id="review-destination-draft" class="text-button" type="button" aria-controls="draft-review-workspace" hidden></button>
-  <span id="sites-pending" hidden><button id="sites-review-pending" class="text-button" type="button">View Vault change</button></span>
-  <button id="sites-recovery" type="button" class="text-button" hidden>{{policyRecovery}}</button>
+<div id="directory-status" class="directory-status">
+  <p id="sites-status" class="note" role="status"></p>
+  <p id="sites-feedback" class="note" role="status" hidden></p>
+  <button id="resume-destination-editor" class="text-button size-small" type="button" hidden>Resume edit</button>
+  <button id="review-destination-draft" class="text-button size-small" type="button" aria-controls="draft-review-workspace" hidden>Recover edits</button>
+  <span id="sites-pending" hidden><button id="sites-review-pending" class="text-button size-small" type="button">View Vault</button></span>
+  <button id="sites-recovery" type="button" class="text-button size-small" hidden>{{policyRecovery}}</button>
+  <button id="verify-site-save" class="size-small" type="button" hidden>Check saved change</button>
+  <span id="site-details-warning" class="note" role="status" hidden></span>
+  <button id="retry-site-details" class="size-small" type="button" hidden>Retry saving details</button>
+  <button id="keep-site-details" class="text-button size-small" type="button" hidden>Keep current details</button>
 </div>

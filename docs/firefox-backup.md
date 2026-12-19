@@ -84,19 +84,25 @@ signed Atlas Home Web Console, then paste your own backup JSON when prompted:
 const atlasRestoreData = JSON.parse(prompt('Paste your own atlas-policy-backup.json contents'));
 if (atlasRestoreData.format !== 'atlas-policy-backup-v1' || atlasRestoreData.addonId !== browser.runtime.id) throw Error('Wrong backup');
 const atlasRestoreView = await browser.runtime.sendMessage({ kind: 'GET_VIEW' });
-if (atlasRestoreView.view?.controller?.status !== 'READY' || atlasRestoreView.view.controller.snapshot.vaultState.pendingProposal) throw Error('Resolve authority or existing proposal first');
+const atlasRestoreVault = atlasRestoreView.view?.controller?.snapshot?.vaultState;
+if (atlasRestoreView.view?.controller?.status !== 'READY' || !atlasRestoreVault ||
+    [atlasRestoreVault.pendingProposal, ...(atlasRestoreVault.changes ?? [])].some(change =>
+        change && change.confirmBy > atlasRestoreVault.lastObservedAt)) throw Error('Resolve pending changes first');
 await browser.runtime.sendMessage({
   kind: 'PROPOSE_POLICY', candidatePolicy: atlasRestoreData.policy,
   basePolicyRevision: atlasRestoreView.view.controller.snapshot.policyRevision
 });
 ```
 
-Open **Settings → Vault**, review the exact additions/removals, wait normally and
+Open **Vault**, review the exact additions/removals, wait normally and
 explicitly confirm. Failed/cancelled proposals do not restore policy. After successful
 commit, propose timing restoration separately:
 
 ```js
-await browser.runtime.sendMessage({ kind: 'PROPOSE_SETTINGS', candidateConfiguration: atlasRestoreData.configuration });
+const atlasTimingOwner = (await browser.runtime.sendMessage({ kind: 'GET_VIEW' })).view?.controller;
+if (atlasTimingOwner?.status !== 'READY') throw Error('Check saved settings first');
+await browser.runtime.sendMessage({ kind: 'PROPOSE_SETTINGS', candidateConfiguration: atlasRestoreData.configuration,
+  ...(atlasTimingOwner.snapshot.vaultState.schema === 2 ? { baseConfigurationRevision: atlasTimingOwner.snapshot.configurationRevision } : {}) });
 ```
 
 Review, wait and confirm in Vault again. Both candidates use Core validation and
@@ -104,17 +110,17 @@ normal persistence. There are no raw IndexedDB writes or confirmation bypasses.
 Access requests/grants/Journeys are not imported; normal invalidation still applies.
 
 After both commits, restore presentation only if active terms match. In the
-development build with bookmark synchronization, first **Disconnect** in Home
-customization. Keep a backup of both copies. The snippet below is for the older
+development build with bookmark synchronization, first **Disconnect** in
+**Settings → Advanced → Firefox bookmark sync**. Keep a backup of both copies. The snippet below is for the older
 released builds without synchronization; do not run its direct pin write while
-a connection exists. In the new build restore pins through **Edit pins and pages**
+a connection exists. In the development build restore pins through **Sites**
 and reconnect only after reviewing the merge. This avoids bypassing the serialized
 presentation writer or replaying an incomplete bookmark operation.
 
 ```js
 const atlasRestored = (await browser.runtime.sendMessage({ kind: 'GET_VIEW' })).view?.controller;
-const atlasPolicyKey = policy => JSON.stringify({ whitelist: [...policy.whitelist].sort(), blacklist: [...policy.blacklist].sort() });
-if (atlasRestored?.status !== 'READY' || atlasRestored.snapshot.vaultState.pendingProposal
+const atlasPolicyKey = policy => JSON.stringify({ whitelist: [...policy.whitelist].sort(), blacklist: [...policy.blacklist].sort(), whitelistSubdomains: [...(policy.whitelistSubdomains ?? [])].sort() });
+if (atlasRestored?.status !== 'READY' || atlasRestored.snapshot.vaultState.pendingProposal || atlasRestored.snapshot.vaultState.changes?.length
   || atlasPolicyKey(atlasRestored.snapshot.policy) !== atlasPolicyKey(atlasRestoreData.policy)
   || JSON.stringify(atlasRestored.snapshot.configuration) !== JSON.stringify(atlasRestoreData.configuration)) throw Error('Restore commits incomplete');
 for (const [atlasPreferenceKey, atlasPreferenceValue] of [

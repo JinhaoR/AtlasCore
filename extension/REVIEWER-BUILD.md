@@ -43,8 +43,11 @@ self-referential source-archive hash.
 
 ## Current source and compatibility
 
-Version 0.4.5 updates Oppenheimer Home's idle camera and allows full turns
-with drag and keyboard controls. The build assembles
+Version 0.4.6 introduces direct site submission and an independent Vault.
+Each scoped change retains its own fixed wait. Bulk site confirmation uses
+one validated atomic write. The [migration contract](../docs/independent-vault.md)
+covers earlier whole-policy proposals, separate settings and rollback.
+Identity and permissions are unchanged. The build assembles
 the control page from local HTML fragments and combines the styles in the order
 listed in `extension/build.mjs`. Development source maps and the offline preview
 are excluded from the runtime. The extension includes Celestial, Parchment

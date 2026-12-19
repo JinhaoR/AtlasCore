@@ -32,3 +32,5 @@
 @media (min-width: 1200px) and (min-height: 800px) and (max-height: 999px) {
   #destination-search { font-size: 18px; padding-block: 11px; }
 }
+
+#search-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }

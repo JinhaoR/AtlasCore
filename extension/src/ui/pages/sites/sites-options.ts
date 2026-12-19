@@ -8,6 +8,7 @@ import type { PresentationSaveResult } from '../../presentation/presentation-sto
 
 export interface SitesCommandResponse { readonly result?: AtlasControllerResponse; readonly view?: AdapterView; readonly error?: string; readonly opened?: boolean }
 export interface SitesOptions {
+  vaultConflicts?(): readonly number[];
   initialDirectory?: unknown;
   directoryChanged?(): void;
   categoryOrder?(): readonly string[];

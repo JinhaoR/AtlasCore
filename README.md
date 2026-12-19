@@ -22,6 +22,12 @@ grant access. AtlasCore makes the decisions, and the Firefox extension carries
 them out. It's a tool for keeping your own intentions, not a replacement for
 Firefox's security or a way to control someone else's browsing.
 
+In the development build, **Sites → Add site** starts one wait per submission.
+Open **Vault** to confirm a ready site or several at once. Settings have a
+separate confirmation. **Temporary access** handles short visits.
+See the [workflow and upgrade notes](docs/independent-vault.md) and
+[Firefox examples](docs/evidence/independent-vault/README.md).
+
 ## Get it for Firefox
 
 Follow the short [Firefox setup guide](extension/README.md#build-and-load) to

@@ -113,8 +113,46 @@ test('closed storage is unavailable and cannot claim an unresolved attempt faile
   assert.deepEqual(await repository.resolveCommit('maybe'), { type: 'UNKNOWN', commitId: 'maybe' });
 });
 
+function previousEnvelope(envelope) {
+  const result = structuredClone(envelope);
+  const { pendingProposal, lastApplied, lastObservedAt, nextProposalId, policyRevision } = result.snapshot.vaultState;
+  result.snapshot.vaultState = { pendingProposal, lastApplied, lastObservedAt, nextProposalId, policyRevision };
+  return result;
+}
+
+test('0.4.5 authority upgrades once under a new fence, preserving the legacy batch, dates and receipt', async t => {
+  const { factory, repository, envelope, newVersion } = await setup(t);
+  const pending = planAtlasOperation({kind:'PROPOSE_POLICY',candidatePolicy:{
+    whitelist:[...policy.whitelist,'one.example','two.example'],blacklist:policy.blacklist}},
+    {snapshot:envelope.snapshot,now:1000,configuration:envelope.snapshot.configuration});
+  const receipt = await repository.commit(request(envelope,'old-site-batch',pending.candidateSnapshot));
+  assert.equal(receipt.type, 'COMMITTED');
+  const old = previousEnvelope((await repository.load()).envelope);
+  await raw(factory, tx => tx.objectStore('authority').put(old, 'envelope'));
+  const other = await openRepository(factory, newVersion, 'test'); t.after(() => other.close());
+  const [a,b] = await Promise.all([repository.load(), other.load()]);
+  assert.deepEqual(a,b);
+  assert.notEqual(a.envelope.storageVersion, old.storageVersion);
+  assert.deepEqual(previousEnvelope(a.envelope).snapshot, old.snapshot);
+  assert.deepEqual(a.envelope.snapshot.vaultState.changes, []);
+  assert.equal(a.envelope.lastCommitId, 'old-site-batch');
+  assert.deepEqual(await repository.load(), a);
+  assert.equal((await repository.commit(request({...a.envelope,storageVersion:old.storageVersion},'racing-window'))).type, 'CONFLICT');
+  assert.equal((await repository.resolveCommit('old-site-batch')).type, 'COMMITTED');
+});
+
+test('partial collection data cannot be interpreted as a legacy proposal or initialized from defaults', async t => {
+  const { factory, repository, envelope } = await setup(t);
+  const broken = previousEnvelope(envelope);
+  broken.snapshot.vaultState.changes = [null];
+  await raw(factory, tx => tx.objectStore('authority').put(broken,'envelope'));
+  assert.equal((await repository.load()).type,'UNAVAILABLE');
+  assert.equal(await repository.initialize(policy),false);
+  assert.equal((await repository.load()).type,'UNAVAILABLE');
+});
+
 function legacy(envelope) {
-  const result = structuredClone(envelope); result.schemaVersion = 1;
+  const result = previousEnvelope(envelope); result.schemaVersion = 1;
   delete result.snapshot.configuration; delete result.snapshot.configurationRevision;
   if (result.snapshot.vaultState.pendingProposal) {
     delete result.snapshot.vaultState.pendingProposal.candidateConfiguration;

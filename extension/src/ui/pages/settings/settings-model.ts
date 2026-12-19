@@ -1,4 +1,4 @@
-import { evaluate, readConfiguration, type AtlasConfiguration, type Policy } from '@atlas/core';
+import { evaluateMany, readConfiguration, type AtlasConfiguration, type Policy } from '@atlas/core';
 
 /** Read-only settings summary, never authorization or command preparation.
  * Key by complete contents: observation identities may change without new terms,
@@ -10,7 +10,8 @@ export function createPresetCoverage(hostnames: readonly string[]): (policy: Pol
     const nextKey = JSON.stringify(policy);
     if (nextKey === key) return missing;
     key = nextKey;
-    missing = Object.freeze(terms.filter(hostname => !policy || evaluate({ hostname }, policy).outcome !== 'ALLOW'));
+    const decisions = policy && evaluateMany(terms.map(hostname => ({ hostname })), policy);
+    missing = decisions ? Object.freeze(terms.filter((_, i) => decisions[i]!.outcome !== 'ALLOW')) : terms;
     return missing;
   };
 }
@@ -27,12 +28,12 @@ export type DurationUnit = keyof typeof durationUnits;
 
 export const timingFields = [
   { id: 'access-wait', label: 'Temporary access wait', value: (config: AtlasConfiguration) => config.accessTiming.waitMs },
-  { id: 'access-window', label: 'Temporary access confirmation', value: (config: AtlasConfiguration) => config.accessTiming.confirmationWindowMs },
+  { id: 'access-window', label: 'Temporary access time to confirm', value: (config: AtlasConfiguration) => config.accessTiming.confirmationWindowMs },
   { id: 'grant-duration', label: 'Access duration', value: (config: AtlasConfiguration) => config.accessTiming.grantDurationMs },
   { id: 'vault-wait', label: 'Vault wait', value: (config: AtlasConfiguration) => config.vaultTiming.waitMs },
-  { id: 'vault-window', label: 'Vault confirmation', value: (config: AtlasConfiguration) => config.vaultTiming.confirmationWindowMs },
-  { id: 'journey-lifetime', label: 'Journey lifetime', value: (config: AtlasConfiguration) => config.journeyLimits.lifetimeMs },
-  { id: 'journey-hops', label: 'Maximum hops', value: (config: AtlasConfiguration) => config.journeyLimits.maxHops },
+  { id: 'vault-window', label: 'Vault time to confirm', value: (config: AtlasConfiguration) => config.vaultTiming.confirmationWindowMs },
+  { id: 'journey-lifetime', label: 'Journey time limit', value: (config: AtlasConfiguration) => config.journeyLimits.lifetimeMs },
+  { id: 'journey-hops', label: 'Maximum steps', value: (config: AtlasConfiguration) => config.journeyLimits.maxHops },
 ] as const;
 
 type TimingField = typeof timingFields[number];
@@ -51,7 +52,8 @@ export function timingDisplay(field: TimingField, config: AtlasConfiguration) {
 
 export function timingLabel(field: TimingField, config: AtlasConfiguration): string {
   const { amount, unit } = timingDisplay(field, config);
-  return `${amount} ${amount === '1' ? unit.slice(0, -1) : unit}`;
+  const label = unit === 'hops' ? 'steps' : unit;
+  return `${amount} ${amount === '1' ? label.slice(0, -1) : label}`;
 }
 
 export function settingsCopy(config: AtlasConfiguration): string {

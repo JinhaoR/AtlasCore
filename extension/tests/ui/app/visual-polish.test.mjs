@@ -43,7 +43,7 @@ test('primary-hostname error retains draft, focuses its field and sends no propo
   assert.equal(f.proposals(), 0); assert.deepEqual(f.controller.getView().snapshot, before);
   f.el('site-hostname').value = 'valid.example'; f.el('site-hostname').fire('input'); await f.flush();
   assert.equal(f.el('site-hostname').attrs['aria-invalid'], 'false');
-  await f.stage(); assert.equal(f.sites.session().value.draft.changes[0].after.metadata.primaryHostname, 'valid.example');
+  f.access('WHITELIST'); await f.stage(); assert.equal(f.sites.session().value.sites[0].change.after.metadata.primaryHostname, 'valid.example');
 });
 
 test('invalid additional hosts focus the additional field without changing permission', async t => {
@@ -66,8 +66,7 @@ test('compact empty workspace hides completed history but retains unfinished wor
   const f = await sitesFixture(t); assert.equal(f.el('destination-draft-panel').dataset.workspace, 'empty');
   f.edit(); f.sites.render(true); assert.equal(f.el('destination-draft-panel').dataset.workspace, 'work');
   f.el('site-name').value = 'Edited'; await f.stage();
-  assert.equal(f.el('destination-draft-panel').dataset.workspace, 'work');
-  await f.submit(); assert.equal(f.el('destination-draft-panel').dataset.workspace, 'empty');
+  assert.equal(f.el('destination-draft-panel').dataset.workspace, 'empty');
   assert.equal(f.el('destination-receipt').hidden, true);
   assert.equal(f.sites.session().value.receipt.phase, 'DONE');
 });
@@ -80,9 +79,8 @@ test('an unavailable local draft cannot be styled as verified empty', async t =>
 
 test('workspace labels distinguish an editable draft, frozen proposal and completed receipt', async t => {
   const f = await sitesFixture(t); assert.equal(f.el('destination-draft-panel').dataset.workspace, 'empty');
-  f.edit(); f.el('site-access').value = 'BLACKLIST'; await f.stage();
-  assert.equal(f.el('review-destination-draft').textContent, '1 change to review');
-  await f.submit();
+  f.edit(); f.access('BLACKLIST'); await f.stage();
+  assert.equal(f.el('review-destination-draft').hidden,true);
   assert.equal(f.el('sites-pending').hidden, false);
   assert.ok(f.controller.getView().snapshot.policy.whitelist.includes('root.example'));
   await f.confirm(); assert.equal(f.el('destination-draft-panel').dataset.workspace, 'empty');

@@ -6,6 +6,7 @@ import { hasJourneyFields, readJourneyState } from "./journey-state.js";
 import { normalizePolicy } from "./policy.js";
 import { canonicalPolicy, freezeVaultData, readVaultState, samePolicy } from "./vault-state.js";
 
+import { validChangeAuthority } from "./vault-changes.js";
 import { readConfiguration, sameConfiguration } from "./configuration.js";
 
 /** Validate and copy without observing time, ending Journeys, or initializing missing state. */
@@ -31,6 +32,8 @@ export function validateAtlasSnapshot(input: unknown): AtlasSnapshotValidation {
   ] as const) {
     if (state.policyRevision > input.policyRevision) return invalid("POLICY_ROLLBACK", component);
   }
+  if (!validChangeAuthority(vaultState, policy, input.policyRevision, configuration, input.configurationRevision))
+    return invalid('INVALID_VAULT_STATE', 'vaultState');
   const proposal = vaultState.pendingProposal;
   if ((proposal !== null && proposal.candidateConfiguration === undefined)
     || (vaultState.lastApplied !== null && vaultState.lastApplied.configurationRevision === undefined)) return invalid('INVALID_VAULT_STATE', 'vaultState');
@@ -50,12 +53,28 @@ export function validateAtlasSnapshot(input: unknown): AtlasSnapshotValidation {
   });
 }
 
+/** Upgrade only the old, closed five-field shape. A missing collection on a
+ * current record is corruption, never a reason to synthesize empty changes. */
+function legacyVault(input: unknown) {
+  if (!hasJourneyFields(input, ['pendingProposal', 'nextProposalId', 'lastObservedAt', 'policyRevision', 'lastApplied'])) return null;
+  return readVaultState({ ...input, schema: 2, changes: [], applied: [] });
+}
+
+/** Schema-2 envelope with the original singleton Vault. No time, revision or proposal is renewed. */
+export function migrateAtlasSnapshotV2(input: unknown): AtlasSnapshotValidation {
+  if (!hasJourneyFields(input, ['policy', 'policyRevision', 'configuration', 'configurationRevision',
+    'accessState', 'vaultState', 'journeyState'])) return { ok: false, reason: 'INVALID_SNAPSHOT', component: 'snapshot' };
+  const vaultState = legacyVault(input.vaultState);
+  return vaultState === null ? { ok: false, reason: 'INVALID_VAULT_STATE', component: 'vaultState' }
+    : validateAtlasSnapshot({ ...input, vaultState });
+}
+
 /** Explicit v1 migration only. Validate legacy shape before freezing the existing deployment settings. */
 export function migrateAtlasSnapshotV1(input: unknown, configurationInput: unknown): AtlasSnapshotValidation {
   const invalid = (): AtlasSnapshotValidation => ({ ok: false, reason: 'INVALID_SNAPSHOT', component: 'snapshot' });
   const configuration = readConfiguration(configurationInput);
   if (configuration === null || !hasJourneyFields(input, ['policy', 'policyRevision', 'accessState', 'vaultState', 'journeyState'])) return invalid();
-  const vault = readVaultState(input.vaultState);
+  const vault = legacyVault(input.vaultState);
   if (vault === null || vault.pendingProposal?.candidateConfiguration !== undefined
     || vault.lastApplied?.configurationRevision !== undefined) return invalid();
   const policy = canonicalPolicy(input.policy);

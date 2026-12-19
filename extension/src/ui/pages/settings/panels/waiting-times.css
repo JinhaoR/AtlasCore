@@ -1,29 +1,34 @@
-.timing-fields .field-help { margin-bottom: 0; }
-
-#settings-form fieldset { border: 0; margin: 0 0 var(--space-5); padding: 0; }
+#settings-form fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+#settings-form fieldset + fieldset { margin-block-start: var(--space-5); }
 
 #settings-form legend {
   width: 100%;
   padding: 0 0 var(--space-2);
-  margin: 0 0 var(--space-3);
+  margin: 0;
   border-block-end: 1px solid var(--border);
   color: var(--ink);
   font: var(--weight-heading) var(--heading-3)/1.2 var(--font-title);
 }
 
-.timing-fields {
+.duration-input {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
-  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr) min(48%, 7.25rem);
+  gap: var(--space-2);
 }
-
-.duration-input { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: var(--space-1); }
-
-#settings-form input[data-edited="true"]:not([aria-invalid="true"]) { border-color: var(--accent-muted); }
-
+.duration-input :is(input, select), #journey-hops { font-variant-numeric: tabular-nums; }
+.timing-form input[data-edited="true"]:not([aria-invalid="true"]) { border-color: var(--accent-muted); }
+.timing-form .field-help[id^="active-"] { color: var(--ink); }
+.timing-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin-block-start: var(--space-3); }
+.timing-note span { flex: 1 1 16rem; font-size: var(--text-control); }
+.timing-note button { padding-inline: var(--space-2); }
 .timing-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  justify-content: end;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+@container settings (max-width: 20rem) {
+  .timing-actions > button { flex-basis: 100%; }
 }

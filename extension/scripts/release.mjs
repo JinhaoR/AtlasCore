@@ -63,7 +63,7 @@ const sourceFiles = [
   'extension/scripts/auth-evidence-observer.js',
   'extension/REVIEWER-BUILD.md', 'docs/firefox-private-release.md', 'docs/firefox-privacy.md', 'docs/firefox-backup.md',
   'docs/firefox-downloads.md', 'docs/home-organization.md', 'docs/visual-polish.md', 'docs/ui-stability.md',
-  'docs/firefox-storage-reliability.md',
+  'docs/firefox-storage-reliability.md', 'docs/independent-vault.md',
   'docs/visual-redesign-0.2.0.md',
   'docs/visual-refinement-0.2.0.md', 'docs/management-ux-0.2.0.md',
   'docs/startup-layout-0.2.1.md',

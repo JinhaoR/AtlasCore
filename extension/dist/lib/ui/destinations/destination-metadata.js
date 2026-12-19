@@ -65,10 +65,16 @@ export function replaceDestinationMetadata(entries, destination, removedId) {
     const preceding = entries.slice(0, index).filter(item => next.some(entry => entry.id === item.id)).length;
     return [...next.slice(0, preceding), destination, ...next.slice(preceding)];
 }
+/** An expired legacy record can remain in authority for correlation. It
+ * must no longer gate the directory, another proposal or metadata cleanup. */
+export function pendingLegacy(snapshot) {
+    const vault = snapshot?.vaultState;
+    return vault?.pendingProposal && vault.pendingProposal.confirmBy > vault.lastObservedAt ? vault.pendingProposal : null;
+}
 /** Only a verified matching Vault commit activates proposed presentation. No permissions come from this store. */
 export function reconcileDestinationPreferences(preferences, snapshot) {
     const pending = preferences.pending;
-    if (pending === null || snapshot.vaultState.pendingProposal?.id === pending.proposalId)
+    if (pending === null || pendingLegacy(snapshot)?.id === pending.proposalId)
         return { preferences, pinChange: null };
     const committed = snapshot.vaultState.lastApplied?.proposalId === pending.proposalId
         && (snapshot.policyRevision === pending.basePolicyRevision || snapshot.policyRevision === pending.basePolicyRevision + 1)

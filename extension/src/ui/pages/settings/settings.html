@@ -1,11 +1,23 @@
       <section id="settings" hidden aria-label="Atlas settings">
 <!-- include: settings-navigation.html -->
-        <div id="settings-workspace" class="settings-workspace" tabindex="0" aria-label="Settings section content">
+        <div id="settings-workspace" class="settings-workspace" tabindex="0" role="region" aria-label="Settings section content">
+          <div id="settings-unavailable" class="inline-feedback" data-tone="unavailable" hidden>
+            <span role="alert">Atlas cannot verify your saved rules.</span>
+            <button id="settings-troubleshoot" class="text-button size-small" type="button">Open Troubleshooting</button>
+          </div>
+          <div id="settings-unsaved" class="timing-note" hidden>
+            <span id="settings-unsaved-message" role="status"></span>
+            <button type="button" class="text-button size-small" id="settings-resume">Return to edits</button>
+          </div>
 <!-- include: panels/waiting-times.html -->
 <!-- include: panels/appearance.html -->
+          <section id="advanced-settings" class="settings-panel" aria-labelledby="advanced-title" hidden>
+            <h2 tabindex="-1" id="advanced-title">Advanced</h2>
+<!-- include: panels/journeys.html -->
 <!-- include: panels/bookmarks-shortcuts.html -->
 <!-- include: panels/managed-blocking.html -->
 <!-- include: panels/troubleshooting.html -->
 <!-- include: panels/diagnostics.html -->
-<!-- include: ../vault/vault.html -->
-      </div></section>
+          </section>
+        </div>
+      </section>

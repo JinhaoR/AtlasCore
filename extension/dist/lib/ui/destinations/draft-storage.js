@@ -1,3 +1,4 @@
+import { validPendingSites } from './pending-sites.js';
 import { assessDraft, readDestinationDraft, samePolicy } from './destination-draft.js';
 import { evaluate, isWhitelistRemoval } from '@atlas/core';
 export const emptyDestinationWorkspace = () => ({ version: 1, draft: null, receipt: null });
@@ -6,10 +7,20 @@ export function readDestinationWorkspace(input) {
     if (!input || typeof input !== 'object')
         return null;
     const value = input;
-    if (value.version !== 1 || value.draft !== null && !readDestinationDraft(value.draft))
+    if (value.version === 1 ? value.sites !== undefined : value.version !== 2 || !validPendingSites(value.sites))
         return null;
-    if (value.receipt !== null) {
-        const r = value.receipt;
+    if (value.draft !== null && !readDestinationDraft(value.draft))
+        return null;
+    const parked = value.parkedLegacy;
+    if (parked !== undefined && (value.version !== 2 || parked?.kind !== 'POLICY' || parked.phase !== 'PROPOSED'
+        || parked.owner !== null || !value.receipt || value.receipt.kind === 'POLICY'
+        || !['PREPARED', 'PROPOSED', 'APPLYING'].includes(value.receipt.phase)
+        || parked.draft?.id === value.receipt.draft?.id
+        || (parked.proposalId ?? parked.expectedProposalId) >= value.receipt.expectedProposalId))
+        return null;
+    for (const r of [value.receipt, parked ?? null]) {
+        if (r === null)
+            continue;
         if (!r || typeof r !== 'object')
             return null;
         const d = readDestinationDraft(r.draft);

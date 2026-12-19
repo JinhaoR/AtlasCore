@@ -22,3 +22,24 @@ test('shared immutable history and copied history compare without omitting deep 
   assert.equal(sameAtlasData({a:null},{a:[]}),false);
   assert.equal(sameAtlasData({a:1},{b:1}),false);
 });
+
+test('independent waits, exact scopes and applied receipt order participate in authority comparison', () => {
+  const change = {
+    id:7, kind:'SITE', scopeHostnames:['a.example','b.example'],
+    timing:{waitMs:10,confirmationWindowMs:50}, readyAt:20, confirmBy:70,
+    before:{whitelist:[],blacklist:[]}, after:{whitelist:['a.example','b.example'],blacklist:[]},
+    coverage:{whitelist:[],blacklist:[],whitelistSubdomains:['example.org']},
+    managedExceptions:['a.example'], submissionId:'a',
+  };
+  const state = { changes:[change], applied:[{proposalId:5,submissionId:'b'},{proposalId:3,submissionId:'c'}] };
+  assert.ok(sameAtlasData(state,structuredClone(state)));
+  for (const mutate of [
+    (s,c)=>c.scopeHostnames.pop(), (s,c)=>c.after.whitelist.pop(), (s,c)=>c.coverage.whitelistSubdomains.pop(),
+    (s,c)=>c.managedExceptions.pop(), (s,c)=>c.confirmBy++, (s,c)=>c.timing.waitMs++,
+    (s,c)=>{c.submissionId='d';}, s=>s.applied.reverse(), s=>{s.applied[0].submissionId='new';},
+  ]) {
+    const next = structuredClone(state);
+    mutate(next,next.changes[0]);
+    assert.equal(sameAtlasData(state,next),false);
+  }
+});

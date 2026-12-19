@@ -1,4 +1,4 @@
-<section id="destination-draft-panel" class="batch-draft" tabindex="-1" aria-label="Site changes" data-review="false">
+<section id="destination-draft-panel" class="batch-draft" tabindex="-1" aria-label="Site changes" data-review="false" hidden>
   <p id="destination-draft-status" class="note" role="status"></p>
   <dialog id="discard-draft-dialog" class="dialog-small" aria-labelledby="discard-draft-title" aria-describedby="discard-draft-description">
     <h2 id="discard-draft-title">Discard all changes?</h2>
@@ -13,14 +13,14 @@
   <div id="destination-draft-conflicts" class="draft-conflict"></div>
   <button id="reconcile-destination-draft" class="size-small" type="button" disabled>{{reviewStaleDraft}}</button>
   <div id="draft-review-workspace">
-    <header class="review-intro"><h1 class="workflow-title" id="draft-review-title" tabindex="-1">{{reviewYourChanges}}</h1></header>
+    <header class="review-intro"><h1 class="workflow-title" id="draft-review-title" tabindex="-1">Recovered edits</h1></header>
     <div class="review-layout">
       <ul id="destination-draft-items" class="batch-items" tabindex="0" aria-label="Prepared changes"></ul>
       <aside class="workflow-footer">
         <h2 id="draft-review-count" class="sr-only"></h2>
         <p id="draft-submit-help" class="note"></p>
         <div class="actions">
-          <button id="submit-destination-draft" type="button" disabled class="primary">{{submitToVault}}</button>
+          <button id="submit-destination-draft" type="button" disabled class="primary">Submit recovered changes</button>
           <button id="resume-reviewed-edit" class="text-button" type="button" hidden>Resume edit</button>
           <button id="continue-destination-editing" type="button">{{continueEditing}}</button>
           <button id="discard-destination-draft" class="text-button destructive" type="button">{{discardDraft}}</button>
@@ -36,7 +36,7 @@
     <button id="accept-draft-reconciliation" type="button" class="primary">{{acceptReviewedResultAgainstCurrentState}}</button>
   </section>
   <details id="destination-receipt" class="draft-reconciliation" hidden>
-    <summary>{{submittedBatchAndOutcome}}</summary>
+    <summary>Saved site changes</summary>
     <p id="destination-receipt-status" class="note"></p>
     <details>
       <summary>{{completeSiteOutcome}}</summary>

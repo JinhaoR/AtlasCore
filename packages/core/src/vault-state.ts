@@ -1,6 +1,7 @@
 import { nonnegativeInteger, positiveInteger, prepareContext } from "./access-state.js";
-import type { Policy } from "./models.js";
-import { normalizePolicy } from "./policy.js";
+import { canonicalPolicy, sameEntries, samePolicy } from './vault-policy.js';
+import { readVaultCollections, validChangeAuthority } from './vault-changes.js';
+export { canonicalPolicy, samePolicy } from './vault-policy.js';
 import type {
   AppliedPolicyProposal, PolicyProposal, VaultContext, VaultError, VaultState,
 } from "./vault-models.js";
@@ -23,30 +24,10 @@ export function freezeVaultData<T>(value: T): T {
   return value;
 }
 
-export function canonicalPolicy(value: unknown): Policy | null {
-  const policy = normalizePolicy(value);
-  if (policy === null) return null;
-  return {
-    whitelist: [...new Set(policy.whitelist)].sort(),
-    blacklist: [...new Set(policy.blacklist)].sort(),
-    ...(policy.whitelistSubdomains === undefined ? {} : { whitelistSubdomains: [...new Set(policy.whitelistSubdomains)].sort() }),
-  };
-}
-
-function sameEntries(left: readonly string[], right: readonly string[]): boolean {
-  return left.length === right.length && left.every((host, index) => host === right[index]);
-}
-
-/** Both arguments have already been canonicalized. */
-export function samePolicy(left: Policy, right: Policy): boolean {
-  return sameEntries(left.whitelist, right.whitelist) && sameEntries(left.blacklist, right.blacklist)
-    && sameEntries(left.whitelistSubdomains ?? [], right.whitelistSubdomains ?? []);
-}
-
 /** Explicit initialization only; never a fallback for damaged existing state. */
 export function createVaultState(): VaultState {
   return freezeVaultData({
-    pendingProposal: null, nextProposalId: 1, lastObservedAt: 0,
+    schema: 2, changes: [], applied: [], pendingProposal: null, nextProposalId: 1, lastObservedAt: 0,
     policyRevision: 0, lastApplied: null,
   });
 }
@@ -91,8 +72,8 @@ function readApplied(value: unknown): AppliedPolicyProposal | null {
 
 export function readVaultState(value: unknown): VaultState | null {
   if (!hasFields(value, [
-    "pendingProposal", "nextProposalId", "lastObservedAt", "policyRevision", "lastApplied",
-  ]) || !positiveInteger(value.nextProposalId) || !nonnegativeInteger(value.lastObservedAt)
+    "schema", "changes", "applied", "pendingProposal", "nextProposalId", "lastObservedAt", "policyRevision", "lastApplied",
+  ]) || value.schema !== 2 || !positiveInteger(value.nextProposalId) || !nonnegativeInteger(value.lastObservedAt)
     || !nonnegativeInteger(value.policyRevision)) return null;
   const pendingProposal = value.pendingProposal === null ? null : readProposal(value.pendingProposal);
   const lastApplied = value.lastApplied === null ? null : readApplied(value.lastApplied);
@@ -108,10 +89,10 @@ export function readVaultState(value: unknown): VaultState | null {
       || pendingProposal.basePolicyRevision < lastApplied.policyRevision
       || (pendingProposal.baseConfigurationRevision !== undefined && lastApplied.configurationRevision !== undefined
         && pendingProposal.baseConfigurationRevision < lastApplied.configurationRevision))) return null;
-  return {
-    pendingProposal, nextProposalId: value.nextProposalId, lastObservedAt: value.lastObservedAt,
-    policyRevision: value.policyRevision, lastApplied,
-  };
+  const shared = { pendingProposal, nextProposalId: value.nextProposalId, lastObservedAt: value.lastObservedAt,
+    policyRevision: value.policyRevision, lastApplied };
+  const collections = readVaultCollections(value.changes, value.applied, shared);
+  return collections === null ? null : { schema: 2, ...shared, ...collections };
 }
 
 type PreparedVaultContext =
@@ -139,6 +120,9 @@ export function prepareVaultContext(input: unknown): PreparedVaultContext {
     if ((proposal?.baseConfigurationRevision ?? 0) > (input.configurationRevision as number)
       || (state.lastApplied?.configurationRevision ?? 0) > (input.configurationRevision as number)) return { ok: false, reason: 'CONFIGURATION_ROLLBACK' };
   } else if (proposal?.candidateConfiguration !== undefined || state.lastApplied?.configurationRevision !== undefined) return { ok: false, reason: 'INVALID_STATE' };
+  if (configuration === undefined ? state.changes.length || state.applied.length
+    : !validChangeAuthority(state, policy, input.policyRevision, configuration, input.configurationRevision as number))
+    return { ok: false, reason: "INVALID_STATE" };
   if (!nonnegativeInteger(input.now)) return { ok: false, reason: "INVALID_TIME" };
   if (input.now < state.lastObservedAt) return { ok: false, reason: "CLOCK_ROLLBACK" };
   if (input.policyRevision < state.policyRevision) return { ok: false, reason: "POLICY_ROLLBACK" };

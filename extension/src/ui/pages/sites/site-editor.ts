@@ -1,6 +1,6 @@
 import type { AtlasSnapshot } from '@atlas/core';
 import { editorHostname, siteSearchPrefill } from '../../destinations/search-prefill.js';
-import { assessDraft, newDestinationDraft, stageDestination, type DestinationEditor, type DraftDestination } from '../../destinations/destination-draft.js';
+import { newDestinationDraft, stageDestination, type DestinationEditor, type DraftDestination } from '../../destinations/destination-draft.js';
 import { categorySuggestions, canonicalCategory } from '../../destinations/categories.js';
 import type { DestinationWorkspaceSession } from '../../destinations/destination-workspace.js';
 import type { DestinationEntry } from '../../destinations/destinations.js';
@@ -21,7 +21,7 @@ interface EditorPage {
   getViewSnapshot(): AtlasSnapshot | null | undefined;
   entries(): readonly DestinationEntry[];
   search(): string;
-  focusReconcile(): void;
+  category(): string | undefined;
   disposed(): boolean;
 }
 
@@ -51,13 +51,11 @@ export function createSiteEditor(dialog: HTMLDialogElement, options: SitesOption
   type Draft = DestinationWorkspaceSession['value']['draft'];
   type Save = { action: string; value?: DestinationWorkspaceSession['value'] };
   let pending: Save | null = null;
-  const savingForm = () => !!pending && (!pending.value || pending.value === workflow.session?.value);
+  const savingForm = () => !!pending || workflow.submitting;
   const editorControls = editorFields(element('site-draft'), { editor: () => workflow.session?.value.draft?.editor,
+    originalHosts: id => workflow.session?.value.draft?.baseline.entries.find(e => e.metadata.id === id)?.metadata.hostnames,
     policy: () => workflow.session?.value.draft?.baseline.policy, live: () => !page.disposed(),
-    hasOtherEdits: () => {
-      const draft = workflow.session?.value.draft;
-      return draft?.changes.some(change => change.id !== draft.editor?.id) ?? false;
-    } });
+    wait: () => page.getViewSnapshot()?.configuration.vaultTiming.waitMs });
   const { read: currentEditor, restore: restoreEditor, scope } = editorControls;
   async function saveEditor(action: string, next: Draft, retained: Draft): Promise<boolean> {
     const session = workflow.session;
@@ -101,9 +99,14 @@ export function createSiteEditor(dialog: HTMLDialogElement, options: SitesOption
     restoreEditor(); return true;
   }
   function persistEditor(event?: Event): void {
-    if (!workflow.session?.value.draft || workflow.submitting || workflow.activeReceipt() || workflow.session.conflict) return;
+    if (!workflow.session?.value.draft || workflow.submitting || workflow.editorLocked() || workflow.submissions.prepared() || workflow.session.conflict) return;
     const website = input('site-hostname');
-    if (event?.target === website) {
+    if (event?.target === input('site-extra') && /[:/?#@\\]/.test(input('site-extra').value)) {
+      // Additional addresses accept bare hosts only. Never persist pasted URLs or credentials.
+      editorControls.error.show(input('site-extra'), 'Use individual website addresses without links or sign-in details.');
+      return;
+    }
+    if (event?.target === website && (event.type !== 'change' || /^https?:\/\//i.test(website.value))) {
       const pastedLink = /^https?:\/\//i.test(website.value) && editorHostname(website.value);
       text('site-address-note', pastedLink ? `Applies to all pages and ports on ${pastedLink}.` : '');
       setProperty(element('site-address-note'), 'hidden', !pastedLink);
@@ -113,7 +116,7 @@ export function createSiteEditor(dialog: HTMLDialogElement, options: SitesOption
       const hostname = editorHostname(website.value);
       if (hostname) setProperty(website, 'value', hostname);
     }
-    scope(); const editor = currentEditor(); if (!editor) return;
+    scope(); const editor = currentEditor(); if (!editor || /[:/?#@\\]/.test(editor.extra)) return;
     const feedback = element('site-field-error');
     if (!feedback.hidden) {
       const { error } = siteFieldsForReview(editor);
@@ -123,11 +126,11 @@ export function createSiteEditor(dialog: HTMLDialogElement, options: SitesOption
     }
     editorControls.remember(editor); workflow.session.setEditor(editor);
   }
-  function initialEditor(draft: NonNullable<DestinationWorkspaceSession['value']['draft']>, id?: string): DestinationEditor {
-    const item = id ? draft.changes.find(c => c.id === id)?.after ?? draft.baseline.entries.find(e => e.metadata.id === id) : null;
+  function initialEditor(draft: NonNullable<Draft>, id?: string, pendingItem?: DraftDestination): DestinationEditor {
+    const item = pendingItem ?? (id ? draft.changes.find(c => c.id === id)?.after ?? draft.baseline.entries.find(e => e.metadata.id === id) : null);
     const counterpart = commonWwwCounterpart(item?.metadata.primaryHostname ?? '');
     return { id: item?.metadata.id ?? null, name: item?.metadata.label ?? '', hostname: item?.metadata.primaryHostname ?? '',
-      category: item?.metadata.category ?? 'Your destinations', access: item?.classification ?? 'WHITELIST',
+      category: item?.metadata.category ?? page.category() ?? 'Your destinations', access: item?.classification ?? 'WHITELIST',
       www: item?.metadata.hostnames.includes(counterpart ?? '') ?? false,
       extra: item?.metadata.hostnames.filter(h => h !== item.metadata.primaryHostname && h !== counterpart).join(', ') ?? '', pinned: item?.pinned ?? false,
       ...(item?.includeSubdomains ? { includeSubdomains: true } : {}) };
@@ -135,35 +138,56 @@ export function createSiteEditor(dialog: HTMLDialogElement, options: SitesOption
   function meaningfulEditor(): boolean {
     const draft = workflow.session?.value.draft, editor = draft?.editor;
     if (!draft || !editor) return false;
+    if (editor.replaceId) return true;
     const initial = initialEditor(draft, editor.id ?? undefined);
     const category = editor.category.trim() || (!editor.id ? initial.category : '');
     return editor.name.trim() !== initial.name || editor.hostname.trim() !== initial.hostname
       || category !== initial.category || editor.extra.trim() !== initial.extra || editor.access !== initial.access
       || editor.www !== initial.www || editor.pinned !== initial.pinned || !!editor.includeSubdomains !== !!initial.includeSubdomains;
   }
-  function begin(id?: string): void {
-    const state = options.controller()?.snapshot;
-    if (!state || !options.canEdit() || !workflow.session?.loaded || workflow.submitting || workflow.activeReceipt() || workflow.session.conflict) return;
-    const draft = workflow.session.value.draft ?? newDestinationDraft(workflow.newId(), workflow.baseline(state));
-    if (id && !draft.changes.some(change => change.id === id) && !draft.baseline.entries.some(entry => entry.metadata.id === id)) {
-      notice('This site was added after your draft baseline. Review and reconcile the stale draft before editing its new terms. Your current work is preserved.');
-      page.focusReconcile(); return;
+  function begin(id?: string, prefill?: string, replaceId?: number): void {
+    const state = options.controller()?.snapshot, session = workflow.session;
+    if (!state || !options.canEdit() || !session?.loaded || workflow.submitting || workflow.editorLocked()
+      || workflow.submissions.prepared() || session.conflict) return;
+    if (session.value.draft?.editor && (meaningfulEditor() || session.failure)) {
+      revealEditor();
+      notice('Finish or discard your unfinished edit before starting another.');
+      return;
     }
-    if (draft.editor) {
-      if (draft.editor.id === (id ?? null)) {
-        revealEditor(); return;
+    const legacy = session.value.draft?.changes.length ? session.value.draft : null;
+    if (legacy && (!id || !legacy.changes.some(c => c.id === id))) {
+      notice('Finish or discard the edits recovered from the previous version first.'); showView('review'); return;
+    }
+    const draft = legacy ?? newDestinationDraft(workflow.newId(), workflow.baseline(state));
+    let pendingItem: DraftDestination | undefined;
+    if (replaceId) {
+      const current = state.vaultState.changes.find(c => c.id === replaceId);
+      if (current?.kind !== 'SITE') { notice('This change is no longer pending. Check Vault.', 'error'); return; }
+      const saved = workflow.submissions.receipt(replaceId)?.draft.changes[0];
+      const existing = draft.baseline.entries.find(e => saved ? e.metadata.id === saved.id :
+        e.metadata.hostnames.some(h => current.scopeHostnames.includes(h)));
+      id = existing?.metadata.id;
+      pendingItem = saved?.after ?? existing;
+      if (!saved) {
+        const hosts = [...new Set([...current.after.whitelist, ...current.after.blacklist, ...current.after.whitelistSubdomains ?? []])];
+        const host = hosts[0];
+        if (host) pendingItem = {
+          metadata: { id: id ?? `host:${host}`, label: existing?.metadata.label ?? host, category: existing?.metadata.category ?? 'Your destinations',
+            primaryHostname: host, hostnames: hosts },
+          classification: current.after.blacklist.includes(host) ? 'BLACKLIST' : 'WHITELIST',
+          includeSubdomains: current.after.whitelistSubdomains?.includes(host) ?? false, pinned: existing?.pinned ?? false,
+        };
       }
-      if (meaningfulEditor()) {
-        notice('Review or discard your unfinished edit before editing another site.');
-        revealEditor(); return;
-      }
+      if (!pendingItem) { notice('The site no longer exists. Cancel the change in Vault.', 'error'); return; }
     }
     setProperty(element('site-address-note'), 'hidden', true);
+    setProperty(element<HTMLDetailsElement>('site-addresses'), 'open', false);
     text('site-address-note', '');
-    const initial = initialEditor(draft, id);
+    const initial = initialEditor(draft, id, pendingItem);
     const noMatches = !page.entries().some(entry => matchesSite(entry, page.search()));
-    const editor = !id && noMatches ? { ...initial, ...siteSearchPrefill(page.search()) } : initial;
-    void workflow.session.setDraft({ ...draft, editor }); restoreEditor(); revealEditor();
+    const editor = replaceId ? { ...initial, id: id ?? null, replaceId }
+      : !id && (prefill !== undefined || noMatches) ? { ...initial, ...siteSearchPrefill(prefill ?? page.search()) } : initial;
+    void session.setDraft({ ...draft, editor }); restoreEditor(); revealEditor();
     notice('');
   }
   function revealEditor(): void {
@@ -179,10 +203,10 @@ export function createSiteEditor(dialog: HTMLDialogElement, options: SitesOption
       input('site-hostname').focus({ preventScroll: true });
     });
   }
-  async function stage(immediateDisplay = false): Promise<void> {
+  async function stage(): Promise<void> {
     const state = page.getViewSnapshot(), editor = currentEditor(), draft = workflow.session?.value.draft;
     if (!state || !editor || !draft || !workflow.session || savingForm() || !options.canEdit()
-      || workflow.submitting || workflow.session.conflict || workflow.session.failure || workflow.activeReceipt()) return;
+      || workflow.submitting || workflow.session.conflict || workflow.session.failure || workflow.editorLocked()) return;
     const { hosts, name, error } = siteFieldsForReview(editor);
     if (error) {
       const field = input(error.field);
@@ -193,38 +217,54 @@ export function createSiteEditor(dialog: HTMLDialogElement, options: SitesOption
     }
     const suggestions = categorySuggestions(workflow.preferences.destinations.map(d => d.category), draft.changes.flatMap(c => c.after ? [c.after.metadata.category] : []));
     const id = editor.id ?? `host:${hosts[0]!}`;
+    if (!editor.id && draft.baseline.entries.some(entry => entry.metadata.id === id || entry.metadata.hostnames.includes(hosts[0]!))) {
+      editorControls.error.show(input('site-hostname'), 'This address is already saved. Use Edit site to change it.');
+      return;
+    }
     const after: DraftDestination = { metadata: { id, label: name, category: canonicalCategory(editor.category, suggestions), primaryHostname: hosts[0]!, hostnames: hosts },
       classification: editor.access, pinned: input('site-pin').disabled ? false : editor.pinned,
       ...(editor.includeSubdomains && editor.access !== 'BLACKLIST' ? { includeSubdomains: true } : {}) };
     const staged = stageDestination(draft, id, after);
-    // Saving appearance from one editor must never submit a different site's changes.
-    const action = immediateDisplay ? 'save-site-display' : 'propose-site';
-    immediateDisplay = immediateDisplay && staged.changes.every(change => change.id === id)
-      && !assessDraft(staged, workflow.baseline(state)).policyChanged;
-    if (!await saveEditor(action, staged, { ...staged, editor })) return;
-    restoreEditor(); closeDetails();
-    notice('');
-    if (immediateDisplay) { view.reviewOpen = true; await workflow.submit(); }
+    if (draft.changes.length) {
+      // Only a workspace recovered from an older version can hold staged rows.
+      if (await saveEditor('propose-site', staged, draft)) { restoreEditor(); closeDetails(); }
+      return;
+    }
+    if (!staged.changes.length && !editor.replaceId) {
+      if (await saveEditor('propose-site', null, draft)) { restoreEditor(); closeDetails(); }
+      return;
+    }
+    if (!staged.changes.length) { notice('To keep current access, cancel this change in Vault.'); return; }
+    // Preserve the exact submitted values even if a keyboard or autofill change
+    // did not send an input event before submitting the form.
+    if (JSON.stringify(draft.editor) !== JSON.stringify(editor)) workflow.session.setEditor(editor);
+    const saved = await workflow.submit(staged);
+    if (saved && !page.disposed()) { restoreEditor(); closeDetails(); }
+    else if (!workflow.session.value.draft?.editor) closeDetails();
   }
   async function stageRemoval(id: string): Promise<void> {
-    const state = options.controller()?.snapshot; if (!state || !workflow.session?.loaded || workflow.submitting || workflow.activeReceipt() || workflow.session.conflict) return;
+    const state = options.controller()?.snapshot; if (!state || !workflow.session?.loaded || workflow.submitting || workflow.editorLocked() || workflow.submissions.prepared() || workflow.session.conflict) return;
     if (workflow.session.value.draft?.editor) {
       if (meaningfulEditor()) { revealEditor(); notice('Finish or discard this edit before removing a site.'); return; }
       if (!await clearIdleEditor()) return;
     }
-    const draft = workflow.session.value.draft ?? newDestinationDraft(workflow.newId(), workflow.baseline(state));
-    const saved = await workflow.session.setDraft(stageDestination(draft, id, null));
-    notice(saved ? '' : 'The removal could not be saved. Keep this page open and retry.', saved ? 'status' : 'uncertain');
+    if (workflow.session.value.draft?.changes.length) {
+      if (!view.reviewOpen) { showView('review'); return; }
+      await workflow.session.setDraft(stageDestination(workflow.session.value.draft, id, null));
+      return;
+    }
+    const draft = newDestinationDraft(workflow.newId(), workflow.baseline(state));
+    await workflow.submit(stageDestination(draft, id, null));
   }
   input('site-hostname').addEventListener('change', persistEditor);
-  element('site-form').addEventListener('submit', event => { event.preventDefault(); void stage(); }); element('save-site-display').addEventListener('click', () => void stage(true));
+  element('site-form').addEventListener('submit', event => { event.preventDefault(); void stage(); });
   element('cancel-site-draft').addEventListener('click', async () => {
     const draft = workflow.session?.value.draft;
-    if (!draft?.editor || workflow.activeReceipt() || workflow.submitting || savingForm()) return;
-    if (!await saveEditor('cancel-site-draft', { ...draft, editor: null }, draft)) return;
+    if (!draft?.editor || workflow.editorLocked() || workflow.submissions.prepared() || workflow.submitting || savingForm()) return;
+    if (!await saveEditor('cancel-site-draft', draft.changes.length ? { ...draft, editor: null } : null, draft)) return;
     restoreEditor(); closeDetails(); notice('');
   });
-  for (const id of ['site-name', 'site-hostname', 'site-category', 'site-access', 'site-www', 'site-extra', 'site-pin', 'site-subdomains']) element(id).addEventListener('input', persistEditor);
+  for (const id of ['site-name', 'site-hostname', 'site-category', 'site-block', 'site-allow', 'site-preserve', 'site-www', 'site-extra', 'site-pin', 'site-subdomains']) element(id).addEventListener('input', persistEditor);
   function setCategories(categories: readonly string[]): void {
     const list = element('site-categories'), key = JSON.stringify(categories);
     if (list.dataset.categories === key) return;
@@ -238,20 +278,18 @@ export function createSiteEditor(dialog: HTMLDialogElement, options: SitesOption
       setProperty(element('sites-back'), 'hidden', !selected || editing);
       setProperty(element('site-selection-empty'), 'hidden', selected || editing);
       const session = workflow.session;
-      const issue = session?.conflict ? 'A newer draft exists. Close this dialog to review the conflict.'
-        : session?.failure === 'UNCERTAIN' ? 'Save not verified. Keep this page open. Close this dialog to check the saved draft.'
+      const issue = workflow.submissions.prepared() && !workflow.submitting ? 'Close this edit and check its saved status in Sites.' : session?.conflict ? 'Another window has newer edits. Close this dialog to review the conflict.'
+        : session?.failure === 'UNCERTAIN' ? 'Save not verified. Keep this page open. Close this dialog to check the saved edit.'
         : session?.failure ? 'Edits could not be saved. Keep this page open. Close this dialog to retry saving.' : '';
-      text('keep-edit-note', issue || (savingForm() ? 'Saving changes…' : 'Close keeps your unfinished edit for later.'));
+      text('keep-edit-note', issue || (savingForm() ? 'Saving changes…' : unfinished ? 'Cancel keeps this edit for later.' : ''));
       setAttribute(element('keep-edit-note'), 'data-tone', issue ? 'uncertain' : 'status');
-      for (const id of ['propose-site', 'save-site-display', 'keep-site-edit', 'cancel-site-draft'])
-        setAttribute(element(id), 'aria-busy', savingForm() && pending?.action === id ? 'true' : null);
-      for (const id of ['propose-site', 'save-site-display']) {
-        setProperty(element<HTMLButtonElement>(id), 'disabled', locked || !!session?.failure || savingForm());
-      }
+      for (const id of ['propose-site', 'keep-site-edit', 'cancel-site-draft'])
+        setAttribute(element(id), 'aria-busy', savingForm() && (pending?.action ?? 'propose-site') === id ? 'true' : null);
+      setProperty(element<HTMLButtonElement>('propose-site'), 'disabled', locked || !!session?.failure || savingForm());
       setProperty(element<HTMLButtonElement>('keep-site-edit'), 'disabled', savingForm());
-      setProperty(element<HTMLButtonElement>('cancel-site-draft'), 'disabled', savingForm() || workflow.submitting || !!workflow.activeReceipt());
+      setProperty(element<HTMLButtonElement>('cancel-site-draft'), 'disabled', savingForm() || workflow.submitting || !!workflow.editorLocked() || !!workflow.submissions.prepared());
       setProperty(element('cancel-site-draft'), 'hidden', !unfinished && !(savingForm() && pending?.action === 'cancel-site-draft'));
-      editorControls.lock(savingForm() || workflow.submitting || !!workflow.activeReceipt() || !!workflow.session?.conflict);
+      editorControls.lock(savingForm() || workflow.submitting || !!workflow.editorLocked() || !!workflow.submissions.prepared() || !!workflow.session?.conflict);
     },
   };
 }

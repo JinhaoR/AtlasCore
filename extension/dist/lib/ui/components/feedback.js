@@ -7,23 +7,28 @@ export function actionFeedback(kind, response) {
     if (reason) {
         if (reason === 'COMMIT_UNKNOWN')
             return { tone: 'uncertain', message: 'Atlas could not verify whether the change was saved. Recover saved state before trying again.', detail: reason };
+        if (kind === 'CONFIRM_SITES' && response.result?.type === 'REJECTED')
+            return { tone: 'error', message: 'A selected change is no longer eligible. No changes were applied by this action. Check the updated list in Vault.', detail: reason };
         const known = {
             CONTENT_REMOVAL_IN_PROGRESS: 'Atlas is closing the previous page. Restart will be available in a moment.',
             POLICY_DRAFT_STALE: 'Your saved rules changed in another window. Review the newer rules before continuing.',
             PROPOSAL_PENDING: 'A change is already waiting in Vault. Confirm or cancel it first.',
             NO_POLICY_CHANGE: 'These changes are already in effect.',
-            PROPOSAL_EXPIRED: 'Time ran out. Cancel the expired change in Vault to start again.',
+            PROPOSAL_EXPIRED: 'The confirmation window ended. Check the remaining changes in Vault.',
+            PROPOSAL_NOT_FOUND: 'That change is no longer pending. Review the current list in Vault.',
+            ALREADY_COMMITTED: 'This change was already confirmed. Check your saved sites or settings.',
+            PROPOSAL_CONFLICT: 'Another rule affects the same addresses. Edit or cancel the overlapping change in Vault.',
+            VAULT_FULL: 'Vault is full. Confirm or cancel pending changes before adding another.',
+            JOURNEY_NOT_FOUND: 'This Journey has already ended.',
             REQUEST_EXPIRED: 'Time ran out. Request access again if you still need it.',
             GRANT_NOT_FOUND: 'That temporary access is no longer active. Check the refreshed access list.',
             GRANT_EXPIRED: 'That temporary access has already expired.',
-            PROPOSAL_NOT_FOUND: 'That change is no longer waiting. Check Vault before trying again.',
-            ALREADY_COMMITTED: 'That change was already applied.',
             POLICY_CHANGED: 'Your saved rules changed. Review them before requesting access again.',
-            CONFIGURATION_CHANGED: 'Settings changed since this proposal was prepared. Active settings were preserved; review them before proposing again.',
+            CONFIGURATION_CHANGED: 'Your settings changed. Review the current values before saving again.',
             INVALID_CANDIDATE_POLICY: 'Check the website names and review your changes again.',
             NOT_READY: 'Confirmation is not available yet. Keep the current request and wait for its confirmation window.',
             EXPIRED: 'The confirmation window ended. No new permission was created; start a new request if needed.',
-            WRITE_FAILED: 'Atlas couldn’t save this change. Check the saved state in Settings → Troubleshooting before trying again.',
+            WRITE_FAILED: 'Atlas couldn’t save this change. Check the saved state in Settings → Advanced → Troubleshooting before trying again.',
             STORAGE_CONFLICT: 'Another window saved a change. Review the newer version before trying again.',
             STORAGE_UNAVAILABLE: 'Atlas could not open saved state. Use Troubleshooting to retry; no new access has been confirmed.',
             INVALID_POLICY: 'Check the website names and review your changes again.',
@@ -38,8 +43,8 @@ export function actionFeedback(kind, response) {
     if (response.result?.type === 'COMMITTED') {
         if (['PROPOSE_POLICY', 'PROPOSE_SETTINGS', 'PROPOSE_CURATED_DEFAULTS'].includes(kind))
             return { tone: 'success', message: 'Vault proposal saved. Active policy and settings are unchanged. Wait, review, then explicitly confirm.' };
-        if (kind === 'CONFIRM_POLICY')
-            return { tone: 'success', message: 'Vault change committed. Your confirmed policy and settings are now active.' };
+        if (kind === 'CONFIRM_POLICY' || kind === 'CONFIRM_SITES')
+            return { tone: 'success', message: 'Confirmed changes are now active.' };
         if (kind === 'CANCEL_POLICY')
             return { tone: 'success', message: 'Vault proposal cancelled. Active policy and settings are unchanged.' };
         if (kind === 'START_ACCESS')

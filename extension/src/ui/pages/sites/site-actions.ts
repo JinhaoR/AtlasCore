@@ -1,3 +1,4 @@
+import { unpinWarning } from '../../components/bookmarks/unpin-warning.js';
 import { directoryActions } from '../../components/action-menu/action-menu.js';
 import type { DestinationEntry } from '../../destinations/destinations.js';
 import { within, setProperty } from '../../dom.js';
@@ -49,9 +50,12 @@ export function createSiteActions(panel: HTMLElement, options: SitesOptions, vie
   element('pin-site').addEventListener('click', () => void (async () => {
     if (!page.available() || pinSaving) return;
     const selected = entries().find(entry => destinationId(entry) === view.selection); if (!selected) return;
+    const pinned = !!pinnedDestinations([selected], options.pins()).length;
+    const warning = pinned && unpinWarning(destinationId(selected));
+    if (warning && !window.confirm(warning + ' Continue?')) return;
     pinSaving = true; options.changed();
     try {
-      const result = await options.pin(destinationId(selected), !pinnedDestinations([selected], options.pins()).length, selected.hostnames);
+      const result = await options.pin(destinationId(selected), !pinned, selected.hostnames);
       notice(result === 'SAVED' ? '' : uiText.pinSaveFailed, result === 'SAVED' ? 'status' : result === 'UNCERTAIN' ? 'uncertain' : 'error');
     } catch { notice(uiText.pinSaveFailed, 'uncertain'); }
     finally { pinSaving = false; options.changed(); }
