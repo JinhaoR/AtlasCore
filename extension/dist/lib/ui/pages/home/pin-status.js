@@ -1,11 +1,19 @@
-import { evaluate } from '@atlas/core';
+import { evaluateMany } from '@atlas/core';
 import { hasCommittedCollection } from '../../app/data-view.js';
 /** Display of acknowledged rules only. Opening always obtains a fresh Core decision. */
 export function pinAccessStatus(view, url, now) {
+    return pinAccessStatuses(view, [url], now)[0];
+}
+/** Validate once for this render, with one timestamp for all the displayed deadlines. */
+export function pinAccessStatuses(view, urls, now) {
+    if (!urls.length)
+        return [];
     const state = view?.controller;
     if (!hasCommittedCollection(state) || !state?.snapshot)
-        return 'Access unverified';
-    const result = evaluate(url, state.snapshot.policy);
+        return urls.map(() => 'Access unverified');
+    return evaluateMany(urls, state.snapshot.policy).map(result => statusLabel(view, result, now));
+}
+function statusLabel(view, result, now) {
     if (result.outcome === 'DENY')
         return 'Blocked';
     if (result.outcome === 'ALLOW')

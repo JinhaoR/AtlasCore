@@ -139,6 +139,10 @@ export function initializeHomePins(root, chooser, editorDialog, options) {
         if (focus)
             chooser.querySelector('.bookmark-open:not(:disabled)')?.focus({ preventScroll: true });
     }
+    function renderLabel({ node, entry }, status) {
+        setProperty(node.querySelector('.pin-label'), 'textContent', `${entry.label}${status && status !== 'Allowed' ? ` · ${status}` : ''}`);
+        setProperty(node, 'title', `${entry.label}${status ? ` · ${status}` : ''}`);
+    }
     function render() {
         const sync = presentationView()?.sync;
         const folders = sync?.folders ?? [];
@@ -150,6 +154,7 @@ export function initializeHomePins(root, chooser, editorDialog, options) {
         const extra = active.length > visibleSlots ? active.slice(visibleSlots - 1).map(destinationId) : [];
         const shown = [...active, ...(extra.length ? [{ id: 'overflow', label: uiText.moreBookmarks, hostname: '', hostnames: [], category: '' }] : [])];
         const enabled = available && !!session?.saved && session.failure !== 'UNAVAILABLE' && !failed;
+        const sitePins = [];
         const buttons = shown.map(entry => {
             const id = destinationId(entry);
             let pin = nodes.get(id);
@@ -217,9 +222,10 @@ export function initializeHomePins(root, chooser, editorDialog, options) {
                     mark.replaceChildren(icon(name));
                 }
             }
-            const status = (entry.hostname && options.status?.(pin.pages[0]?.url ?? `https://${entry.hostname}/`)) ?? '';
-            setProperty(pin.node.querySelector('.pin-label'), 'textContent', `${entry.label}${status && status !== 'Allowed' ? ` · ${status}` : ''}`);
-            setProperty(pin.node, 'title', `${entry.label}${status ? ` · ${status}` : ''}`);
+            if (entry.hostname)
+                sitePins.push(pin);
+            else
+                renderLabel(pin, '');
             const badge = pin.node.querySelector('.pin-count');
             setProperty(badge, 'textContent', String(pin.children?.length ?? pin.pages.length));
             setProperty(badge, 'hidden', !pin.children && pin.pages.length < 2);
@@ -229,6 +235,8 @@ export function initializeHomePins(root, chooser, editorDialog, options) {
             setProperty(pin.node, 'disabled', !enabled);
             return pin.node;
         });
+        const statuses = options.statuses(sitePins.map(pin => pin.pages[0]?.url ?? `https://${pin.entry.hostname}/`));
+        sitePins.forEach((pin, index) => renderLabel(pin, statuses[index]));
         const focused = document.activeElement;
         reconcileChildren(primary, extra.length ? [...buttons.slice(0, visibleSlots - 1), buttons.at(-1)] : buttons);
         for (const [id] of nodes)

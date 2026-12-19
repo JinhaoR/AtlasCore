@@ -180,6 +180,9 @@ was reproduced. Verified layout changes from another Atlas page still apply.
   explicit operation. Diagnostics also coalesces matching requests and fences
   older scope responses. Missing diagnostic replies produce an error, not false
   empty history.
+- Home computes site pin labels in one `evaluateMany` call per render, using
+  the acknowledged policy and one timestamp for the displayed deadlines.
+  Labels are recalculated on refresh. Opening a pin still requires a fresh decision.
 - Presentation/storage events compare validated semantic values. Identical
   notifications do not invalidate destination state or trigger rendering loops.
 - The passive Journey indicator keeps its stable shadow tree, coalesces reads and

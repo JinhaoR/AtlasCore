@@ -135,9 +135,29 @@ test('theme artwork is small, static, bundled and resolves from the consuming UI
 
 test('mirroring one octant preserves all ten full-resolution orbital densities', () => {
   const path = new URL('../../../../themes/Oppenheimer/orbital-gallery/fields.js', import.meta.url);
-  const { forms, volume } = runInNewContext(readFileSync(path, 'utf8') + '\nOrbitalFields;', { Math });
+  const { forms, volume, size, fillPlanes } = runInNewContext(readFileSync(path, 'utf8') + '\nOrbitalFields;', { Math });
   const digest = createHash('sha256');
-  for (const index of forms.keys()) digest.update(volume(index));
+  for (const index of forms.keys()) {
+    const whole = volume(index);
+    const sliced = new Uint8Array(size ** 3);
+    for (let z = 0; z < size / 2; z += 2) fillPlanes(index, sliced, z, z + 2);
+    assert.ok(Buffer.from(whole).equals(sliced), `Idle preparation changed form ${index}`);
+    digest.update(whole);
+  }
   // Original full-grid sampling, in gallery order.
   assert.equal(digest.digest('hex'), '552b0058943d9ccb7512482098c951ed4df5a58da370121ef91644c544d03941');
+});
+
+test('resuming a partially prepared orbital preserves the full mass table', () => {
+  const gallery = new URL('../../../../themes/Oppenheimer/orbital-gallery/', import.meta.url);
+  const fields = readFileSync(new URL('fields.js', gallery), 'utf8');
+  const sequence = readFileSync(new URL('particle-field/sequence.js', gallery), 'utf8');
+  const { volume, size, orbitalMassTable, orbitalMassSlices } = runInNewContext(
+    fields + '\n' + sequence + '\n({ ...OrbitalFields, orbitalMassTable, orbitalMassSlices });', { Math });
+  const values = volume(3);
+  const job = orbitalMassSlices(values, size);
+  let step = job.next();
+  assert.equal(step.done, false);
+  while (!step.done) step = job.next();
+  assert.ok(Buffer.from(step.value.buffer).equals(Buffer.from(orbitalMassTable(values, size).buffer)));
 });

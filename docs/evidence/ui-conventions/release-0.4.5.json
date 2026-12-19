@@ -1,0 +1,143 @@
+{
+  "version": "0.4.5",
+  "addonId": "atlas-development@atlas.invalid",
+  "channel": "unlisted",
+  "unsignedSha256": "7a6238e289571e7579e56e9251e7c012c6975216d31f53d034f2d016344b69dc",
+  "sourceSha256": "3224f32236bff81a5b1068a824acf84b01cde68df70bd430742375b7d056b533",
+  "node": "24.19.0",
+  "webExt": "10.7.0",
+  "receiptSha256": "860a3d38968c82492917a6542b7464f7a8b6d07d1f98cf04187b5cc42417f9e1",
+  "submitted": false,
+  "runtimeFiles": 45,
+  "sourceFiles": 384,
+  "typeChecks": [
+    "Core",
+    "Firefox"
+  ],
+  "coreTestsPassed": 264,
+  "extensionTestsPassed": 727,
+  "lint": {
+    "errors": 0,
+    "notices": 0,
+    "warnings": 1
+  },
+  "warnings": [
+    "KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION"
+  ],
+  "sourceReproduction": "Rebuilt and validated the extracted reviewer source after offline npm ci in a new directory. Both ZIPs and release.json matched byte for byte.",
+  "firefox": "162.0.1",
+  "platform": "Windows, disposable profiles",
+  "unsignedZipChecks": [
+    "appearance-conventions",
+    "menu-conventions",
+    "conventions"
+  ],
+  "themes": [
+    "celestial",
+    "parchment",
+    "oppenheimer"
+  ],
+  "stagedChecks": [
+    "ui-audit",
+    "site-workflow",
+    "settings",
+    "theme",
+    "theme-prototypes",
+    "Oppenheimer Home with WebGL enabled and disabled"
+  ],
+  "confirmedBatchSize": 3,
+  "confirmedAccessWaitMs": 60003,
+  "upgradeMechanism": "signed baseline plus temporary candidate overlay; restart without overlay restores the original signed baseline, without uninstalling",
+  "upgrades": [
+    {
+      "signedBaseline": "0.2.8",
+      "xpiSha256": "0a5b008aedf1a6e17cdca05edf725337d305c6bdbc13d61ec49f8a5e5420d201",
+      "restarts": 3,
+      "checks": [
+        "upgrade",
+        "candidate-restart",
+        "rollback"
+      ]
+    },
+    {
+      "signedBaseline": "0.3.5",
+      "xpiSha256": "3a36d9995535f3ffd1b75a57f0d35944caa6c851042bf953930aa490dd2dd7a2",
+      "restarts": 3,
+      "checks": [
+        "upgrade",
+        "candidate-restart",
+        "rollback"
+      ]
+    },
+    {
+      "signedBaseline": "0.4.0",
+      "xpiSha256": "e7ef0b2f9be1eb4dc80e6658ff601a7a99023a28f56275cf3de609239ff60603",
+      "restarts": 3,
+      "checks": [
+        "upgrade",
+        "candidate-restart",
+        "rollback"
+      ]
+    },
+    {
+      "signedBaseline": "0.4.1",
+      "xpiSha256": "c3814f8e0fa3b99ca42bcb036f21cdef3980c9c75c017ce115bb28ff44fe1009",
+      "restarts": 3,
+      "checks": [
+        "upgrade",
+        "candidate-restart",
+        "rollback"
+      ]
+    },
+    {
+      "signedBaseline": "0.4.3",
+      "xpiSha256": "e3b778c9f4442da4a3efd75797f141f919e04bbbebf81a864f68fcccfd2eada4",
+      "restarts": 3,
+      "checks": [
+        "upgrade",
+        "candidate-restart",
+        "rollback"
+      ]
+    },
+    {
+      "signedBaseline": "0.4.4",
+      "xpiSha256": "788fdbf1693e4577954087c9428bd7ac1e860747759c3b76dc0d6228a959624d",
+      "restarts": 3,
+      "checks": [
+        "upgrade",
+        "candidate-restart",
+        "rollback"
+      ]
+    }
+  ],
+  "preservedAtEveryStep": [
+    "policySettingsPinsCategoriesDraftsPreserved",
+    "namedPagesPreserved",
+    "pendingProposalRequestGrantDeadlinesPreserved",
+    "categoryIconsPreserved",
+    "bookmarkConnectionPreserved",
+    "themePreferencePreserved"
+  ],
+  "unchangedPriorReleaseFiles": 577,
+  "browserSmoke": [
+    "curated initialization UI",
+    "managed denial",
+    "managed cache restart",
+    "journey",
+    "redirect",
+    "greylist",
+    "confirmation UI",
+    "focus retention",
+    "diagnostics UI",
+    "closed-tab selection",
+    "request withholding",
+    "background restart"
+  ],
+  "runtimeChangesFrom044": [
+    "manifest.json",
+    "ui/style.css",
+    "ui/themes/oppenheimer/home.js"
+  ],
+  "camera": "The staged Home passed the 36-second yaw, 32-second tilt, drag, keyboard rotation beyond the pole, reset, pause, visibility and reduced-motion checks.",
+  "limits": "Unsigned candidate. Upgrade checks used a temporary overlay. Permanent installation and signed upgrade of 0.4.5 require a signature. No deployment or everyday Firefox profile access."
+}

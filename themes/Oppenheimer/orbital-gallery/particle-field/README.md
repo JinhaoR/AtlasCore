@@ -11,9 +11,13 @@ Change **HOLD_SECONDS** and **MORPH_SECONDS** at the top of [sequence.js](sequen
 ### How the grains move between forms
 
 The study samples its initial positions from Polar doublet. Each [unsigned density](../fields.js) is sampled in one octant and reflected
-across the three coordinate planes. The renderer uploads the first two fields
-before drawing, then prepares one remaining field per idle callback while
-playing. If the next pair is needed sooner, the renderer prepares it on demand.
+across the three coordinate planes. Only Polar doublet is needed for the first
+frame. While playing, [the player](player.js) gives [the renderer](renderer.js)
+the browser's idle deadline. Each callback aims for at most 2 ms and six steps.
+Steps sample two planes of the octant, upload four gradient planes or build a
+portion of the mass table. Pausing keeps partial work for resume. The renderer
+binds a field only when complete. If playback catches up, it finishes the
+pending field synchronously before starting the morph.
 Each endpoint density and its gradient are uploaded once. During a morph, the GPU samples a smoothstep-weighted blend of the two source volumes for both flow and light. The tuned six-petal point sprite, palette and local flow are shared with the single-form study below.
 
 For redistribution, each orbital also has a small table of cumulative mass along polar angle, azimuth and radius. These tables are built from the same density with the spherical volume element. During a step the GPU finds each moving grain's rank along those coordinates and carries it to the corresponding rank in the new blended density. This moves matter into growing lobes even across a saddle where the local gradient is weak. Travel is bounded in sparse regions. Phase and position persist through the last handoff and count changes. Hidden grains continue advancing so increasing the visible count reveals the current form.

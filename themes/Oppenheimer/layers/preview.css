@@ -8,7 +8,8 @@
   position: fixed;
   z-index: 20;
   bottom: 12px;
-  right: 12px;
+  left: 12px;
+  &[open] { width: 316px; }
   max-width: calc(100vw - 24px);
   max-height: calc(100dvh - 24px);
   overflow: auto;
@@ -21,14 +22,34 @@
   summary { padding: 8px 13px; font-weight: 600; cursor: pointer; }
   fieldset { margin: 0; padding: 5px 14px 12px; border: 0; min-width: 0; }
   label { margin: 0; font: inherit; }
+  .presets { padding: 2px 12px 12px; display: grid; gap: 6px; }
+  .presets label { display: grid; align-items: center; grid-template-columns: 67px minmax(0, 1fr); }
+  select { min-width: 0; min-height: 0; height: 32px; width: 100%; padding: 5px 8px; border: 1px solid #704f35;
+    border-radius: 6px; font: inherit; background: #261b16; color: inherit; }
+  footer { display: flex; justify-content: space-between; padding: 0 12px 12px; }
+  .utilities { position: relative; border-top: 1px solid #50342a; }
+  .utilities summary { width: fit-content; padding-block: 12px; }
+  #hide-layers { position: absolute; top: 4px; right: 12px; border-color: transparent; background: none; }
+  fieldset > label { display: grid; align-items: center; grid-template-columns: 86px minmax(0, 130px) 50px; gap: 6px; min-height: 28px; }
+  @media (min-width: 761px) {
+    &[open] { width: 506px; }
+    .presets { grid-template-columns: 1fr 1.1fr 1.85fr; gap: 8px; }
+    .presets label { grid-template-columns: 100%; gap: 3px; color: #dac2ae; }
+    .utilities { border: 0; }
+    .utilities summary { position: absolute; bottom: 100%; right: 12px; margin-bottom: 6px; }
+    #hide-layers { top: auto; bottom: 100%; margin-bottom: 12px; right: 136px; }
+    footer { justify-content: flex-start; gap: 6px; }
+    fieldset > label { grid-template-columns: 86px minmax(0, 1fr) 50px; }
+  }
+  #reset-layers { margin: 0 12px 12px; }
   .visibility { margin: 0 14px 10px; }
   input[type=checkbox] { width: 16px; height: 16px; }
   .visibility label { display: flex; align-items: center; gap: 7px; color: #ffb773; font-weight: 600; }
-  fieldset > label { display: grid; align-items: center; grid-template-columns: 86px minmax(0, 130px) 50px; gap: 6px; min-height: 28px; }
   input { margin: 0; padding: 0; min-width: 0; min-height: 0; }
   input[type=range] { width: 100%; cursor: pointer; }
   input[type=checkbox], .visibility label { cursor: pointer; }
   output { text-align: right; color: #dac2ae; font-variant-numeric: tabular-nums; }
-  footer { display: flex; justify-content: space-between; padding: 0 12px 12px; }
-  button { font: inherit; color: inherit; border: 1px solid #704f35; border-radius: 7px; background: #30221a; padding: 6px 12px; }
+  button:enabled:hover { background: #4a2d1f; border-color: #b9855a; }
+  button:disabled { opacity: .8; }
+  button { min-height: 0; font: inherit; color: inherit; border: 1px solid #704f35; border-radius: 7px; background: #30221a; padding: 6px 9px; }
 }

@@ -11,7 +11,7 @@ import { presentationView, setPin } from '../../presentation/presentation-client
 import { homeCategories } from '../../presentation/home-layout.js';
 import { initializeHomeOrganization } from '../sites/category-organization.js';
 import { initializeHomePins } from './compass.js';
-import { pinAccessStatus } from './pin-status.js';
+import { pinAccessStatus, pinAccessStatuses } from './pin-status.js';
 import { initializeHomeSearch } from './search.js';
 import type { PresentationSaveResult } from '../../presentation/presentation-storage.js';
 
@@ -38,6 +38,7 @@ export function initializeHome(root: HTMLElement, options: {
     siteMark: options.siteMark, open: options.open, togglePin, changed,
     setBookmarkEditorAvailable: options.setBookmarkEditorAvailable,
     status: url => pinAccessStatus(options.current(), url, Date.now()),
+    statuses: urls => pinAccessStatuses(options.current(), urls, Date.now()),
   });
   const search = initializeHomeSearch(element('search-form'), {
     entries: pinEntries, categories: () => homeCatalog, catalogKey: () => destinationsKey,

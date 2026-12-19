@@ -5953,6 +5953,10 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
       chooserContent.position(trigger);
       if (focus) chooser.querySelector(".bookmark-open:not(:disabled)")?.focus({ preventScroll: true });
     }
+    function renderLabel({ node, entry }, status) {
+      setProperty(node.querySelector(".pin-label"), "textContent", `${entry.label}${status && status !== "Allowed" ? ` \xB7 ${status}` : ""}`);
+      setProperty(node, "title", `${entry.label}${status ? ` \xB7 ${status}` : ""}`);
+    }
     function render2() {
       const sync = presentationView()?.sync;
       const folders = sync?.folders ?? [];
@@ -5964,6 +5968,7 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
       const extra = active.length > visibleSlots ? active.slice(visibleSlots - 1).map(destinationId) : [];
       const shown = [...active, ...extra.length ? [{ id: "overflow", label: uiText.moreBookmarks, hostname: "", hostnames: [], category: "" }] : []];
       const enabled = available2 && !!session?.saved && session.failure !== "UNAVAILABLE" && !failed;
+      const sitePins = [];
       const buttons = shown.map((entry) => {
         const id = destinationId(entry);
         let pin = nodes.get(id);
@@ -6026,9 +6031,8 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
             mark.replaceChildren(icon(name));
           }
         }
-        const status = (entry.hostname && options.status?.(pin.pages[0]?.url ?? `https://${entry.hostname}/`)) ?? "";
-        setProperty(pin.node.querySelector(".pin-label"), "textContent", `${entry.label}${status && status !== "Allowed" ? ` \xB7 ${status}` : ""}`);
-        setProperty(pin.node, "title", `${entry.label}${status ? ` \xB7 ${status}` : ""}`);
+        if (entry.hostname) sitePins.push(pin);
+        else renderLabel(pin, "");
         const badge = pin.node.querySelector(".pin-count");
         setProperty(badge, "textContent", String(pin.children?.length ?? pin.pages.length));
         setProperty(badge, "hidden", !pin.children && pin.pages.length < 2);
@@ -6038,6 +6042,8 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
         setProperty(pin.node, "disabled", !enabled);
         return pin.node;
       });
+      const statuses = options.statuses(sitePins.map((pin) => pin.pages[0]?.url ?? `https://${pin.entry.hostname}/`));
+      sitePins.forEach((pin, index) => renderLabel(pin, statuses[index]));
       const focused = document.activeElement;
       reconcileChildren(primary, extra.length ? [...buttons.slice(0, visibleSlots - 1), buttons.at(-1)] : buttons);
       for (const [id] of nodes) if (!shown.some((e) => destinationId(e) === id)) nodes.delete(id);
@@ -6243,9 +6249,15 @@ ${p.url}`).join("\n\n") : "No page override is saved for this site." : "";
 
   // src/ui/pages/home/pin-status.ts
   function pinAccessStatus(view2, url, now) {
+    return pinAccessStatuses(view2, [url], now)[0];
+  }
+  function pinAccessStatuses(view2, urls, now) {
+    if (!urls.length) return [];
     const state = view2?.controller;
-    if (!hasCommittedCollection(state) || !state?.snapshot) return "Access unverified";
-    const result = evaluate(url, state.snapshot.policy);
+    if (!hasCommittedCollection(state) || !state?.snapshot) return urls.map(() => "Access unverified");
+    return evaluateMany(urls, state.snapshot.policy).map((result) => statusLabel(view2, result, now));
+  }
+  function statusLabel(view2, result, now) {
     if (result.outcome === "DENY") return "Blocked";
     if (result.outcome === "ALLOW") return result.reason === "WHITELISTED_SCOPE" ? "Domain rule \xB7 safety checks apply" : "Allowed";
     if ("target" in result) {
@@ -6416,7 +6428,8 @@ ${searchInput.value}`;
       togglePin,
       changed,
       setBookmarkEditorAvailable: options.setBookmarkEditorAvailable,
-      status: (url) => pinAccessStatus(options.current(), url, Date.now())
+      status: (url) => pinAccessStatus(options.current(), url, Date.now()),
+      statuses: (urls) => pinAccessStatuses(options.current(), urls, Date.now())
     });
     const search = initializeHomeSearch(element2("search-form"), {
       entries: pinEntries,

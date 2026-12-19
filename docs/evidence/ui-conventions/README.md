@@ -1,17 +1,28 @@
 # Firefox UI verification
 
-## 0.4.4 signing candidate
+## 0.4.5 signing candidate
+
+The [verification record](release-0.4.5.json) covers the exact unsigned ZIP,
+the staged Firefox runtime and the independent reviewer build. The ZIP checks
+exercise navigation, editing, menus and the Vault. The staged Oppenheimer
+check reads both camera angles from WebGL. It also checks manual rotation
+past the old vertical limit and the static fallback.
+
+In temporary Firefox profiles, run the
+[upgrade and rollback check](../../development.md) with
+`--addon-dir extension/release/0.4.5/addon` and each signed baseline from the
+[release procedure](../../firefox-private-release.md). These tests restart the
+browser with the candidate overlay and again without it. Permanent installation
+of 0.4.5 requires signing.
+
+## 0.4.4 preparation record
 
 The [verification record](release-0.4.4.json) covers the unsigned package,
 independent reviewer build and Firefox 162.0.1 checks on Windows. The [Home
 captures](../../screenshots/README.md) show the final grid and centred title.
 The candidate ran temporarily over each retained test baseline, including
 signed 0.4.3. Restarting without the temporary extension restored the baseline.
-Permanent installation of 0.4.4 requires a Mozilla signature.
-
-Use the [release procedure](../../firefox-private-release.md#obtain-the-signature)
-to submit the validated candidate when authorised. Preserve the existing
-archives and receipt.
+The signed 0.4.4 XPI is now a retained upgrade baseline.
 
 ## Shared navigation in development
 

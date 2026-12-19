@@ -4,7 +4,20 @@ This is the single release-history file. Feature contracts describe the current
 rules; these notes explain how we got here. Core's package version remains 0.1.0.
 The Firefox identity is always `atlas-development@atlas.invalid`.
 
-## 0.4.4 — signing candidate
+## 0.4.5 — signing candidate
+
+- Oppenheimer Home turns once every 36 seconds and tilts gently through
+  ±5° over 32 seconds. Dragging takes over both axes while the particles move.
+- Dragging and arrow keys allow continuous rotation through either pole.
+  Home and double-click reset the camera and its tilt phase. Pause, reduced
+  motion and offscreen suspension still apply.
+- Search and particle lighting retain their existing defaults. The comparison
+  controls stay in the disposable preview. Identity, permissions, policy,
+  storage formats and waits are unchanged.
+
+[Release checks](evidence/ui-conventions/release-0.4.5.json)
+
+## 0.4.4
 
 - Home, Sites, Greylist & Journeys and Settings share a centred navigation
   row. The diamond marks the current page. Pending changes have their own

@@ -2,6 +2,7 @@
 import argparse
 import base64
 import io
+import math
 import tempfile
 import time
 from pathlib import Path
@@ -121,6 +122,8 @@ def check(addon, screenshot, still=None, fallback=False):
             c.script("document.querySelector('#show-home').click();")
             canvas = "#orbital-center canvas"
             if fallback:
+                native.wait_for(lambda: c.script("return !!document.querySelector('#orbital-center[data-fallback]')"),
+                                "confirmed WebGL fallback")
                 exists = c.script(r"""
                     const done=arguments[0], e=document.querySelector('#orbital-center'), img=new Image();
                     img.src=getComputedStyle(e).backgroundImage.match(/url\("(.*)"\)/)[1];
@@ -141,7 +144,7 @@ def check(addon, screenshot, still=None, fallback=False):
                       const time=gl.getUniformLocation(program,'time');
                       const camera=gl.getUniformLocation(program,'camera');
                       window.orbitalTime=()=>gl.getUniform(program,time);
-                      window.orbitalYaw=()=>gl.getUniform(program,camera)[0];
+                      window.orbitalCamera=()=>Array.from(gl.getUniform(program,camera));
                       delete gl.useProgram;
                     }
                 };
@@ -150,7 +153,7 @@ def check(addon, screenshot, still=None, fallback=False):
                 const plate=document.querySelector('#plate[data-drawn]');
                 return plate?.checkVisibility() && plate.inert && plate.tabIndex<0 &&
                   getComputedStyle(plate).pointerEvents==='none' && !document.querySelector('#tracks') &&
-                  !!window.orbitalYaw;
+                  !!window.orbitalCamera;
             """), "inert Home grid and live camera")
             wide=grid(c, 6, 3)
             assert c.script("return document.scrollingElement.scrollHeight<=innerHeight+1;"), "desktop Home fits"
@@ -184,25 +187,28 @@ def check(addon, screenshot, still=None, fallback=False):
                     {"type":"keyDown","value":k},{"type":"keyUp","value":k}]}])
 
             def pose():
-                return c.script("return [window.orbitalTime(),window.orbitalYaw()]")
+                return c.script("return [window.orbitalTime(),...window.orbitalCamera()]")
 
-            start, yaw = pose()
+            start, yaw, pitch = pose()
             assert frame() != frame(), "particles should move"
-            end, rotated = pose()
-            assert end > start and .06 < (rotated-yaw)/(end-start) < .07, "slow idle turn"
+            end, rotated, tilted = pose()
+            delta = math.remainder(rotated-yaw, math.tau)
+            assert end > start and abs(delta/(end-start)-math.tau/36) < .0001, "36-second idle turn"
+            for t, angle in [(start, pitch), (end, tilted)]:
+                assert abs(angle - (.52 + math.radians(5)*math.sin(math.tau*t/32))) < 1e-5, "idle tilt"
             x,y = c.script("const r=document.querySelector(arguments[0]).getBoundingClientRect();"
                            "return [Math.round(r.x+r.width/2),Math.round(r.y+r.height/2)];", canvas)
             c.call("WebDriver:PerformActions", actions=[{"type":"pointer","id":"turn","actions":[
                 {"type":"pointerMove","x":x,"y":y},{"type":"pointerDown","button":0}]}])
             try:
-                start, yaw = pose()
+                start, yaw, pitch = pose()
                 time.sleep(.25)
-                end, held = pose()
-                assert end > start and held == yaw, "drag owns the view while the simulation continues"
+                end, held, elevation = pose()
+                assert end > start and (held, elevation) == (yaw, pitch), "drag owns both axes while particles move"
             finally:
                 c.call("WebDriver:PerformActions", actions=[{"type":"pointer","id":"turn","actions":[
                     {"type":"pointerUp","button":0}]}])
-            native.wait_for(lambda: pose()[1] > held, "idle turn resumes on release")
+            native.wait_for(lambda: math.remainder(pose()[1]-held, math.tau) > 0, "idle turn resumes on release")
 
             c.script("document.querySelector(arguments[0]).focus();", canvas)
             key(" ")
@@ -218,6 +224,10 @@ def check(addon, screenshot, still=None, fallback=False):
             assert reset != frame(), "camera turn"
             key("\ue011")
             assert reset == frame(), "repeatable reset"
+            for _ in range(12):
+                key("\ue013")  # Up beyond the old north pole stop.
+            assert abs(pose()[2] - (.52 + 12*.12)) < 1e-5, "unrestricted keyboard rotation"
+            key("\ue011")
             key(" ")
             c.script("document.querySelector(arguments[0]).blur();", canvas)
             native.wait_for(lambda: c.script("return window.orbitalTime?.()>0;"), "live simulation clock")

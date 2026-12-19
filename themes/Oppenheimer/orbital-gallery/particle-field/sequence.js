@@ -26,6 +26,9 @@ function orbitalBeat(seconds,hold=HOLD_SECONDS,morph=MORPH_SECONDS) {
 // The six gallery volumes have reflection symmetry across all three planes.
 const massBins=48;
 function orbitalMassTable(values, size) {
+  return orbitalMassSlices(values,size,false).next().value;
+}
+function* orbitalMassSlices(values, size, sliced=true) {
   const n=massBins, side=n+1;
   const radial=new Float32Array(n*n*side), azimuth=new Float32Array(n*side);
   const polar=new Float32Array(side);
@@ -39,7 +42,7 @@ function orbitalMassTable(values, size) {
     }
     return value/255;
   }
-  for (let t=n-1;t>=0;t--) {
+  function integrate(t) {
     const theta=(t+.5)*Math.PI/(2*n), st=Math.sin(theta), ct=Math.cos(theta);
     for (let a=n-1;a>=0;a--) {
       const phi=(a+.5)*Math.PI/(2*n), x=st*Math.cos(phi), y=st*Math.sin(phi);
@@ -53,10 +56,14 @@ function orbitalMassTable(values, size) {
     }
     polar[t]=polar[t+1]+azimuth[t*side];
   }
+  for (let t=n-1;t>=0;t--) {
+    integrate(t);
+    if (sliced && t%4===0) yield;
+  }
   // Store unnormalized integrals: their linear blend represents the mass of
   // the *blended field*, even when the endpoint fields have different totals.
   const table=new Float32Array(side**3*4);
-  for (let t=0;t<=n;t++) for (let a=0;a<=n;a++) {
+  function fill(t,a) {
     const t0=Math.max(0,t-1),t1=Math.min(n-1,t),a0=Math.max(0,a-1),a1=Math.min(n-1,a);
     for (let r=0;r<=n;r++) {
       const i=4*(r+side*(a+side*t));
@@ -65,6 +72,10 @@ function orbitalMassTable(values, size) {
       table[i+2]=.25*(radial[(t0*n+a0)*side+r]+radial[(t0*n+a1)*side+r]
                     +radial[(t1*n+a0)*side+r]+radial[(t1*n+a1)*side+r]);
     }
+  }
+  for (let t=0;t<=n;t++) {
+    for (let a=0;a<=n;a++) fill(t,a);
+    if (sliced && t%4===0) yield;
   }
   return table;
 }

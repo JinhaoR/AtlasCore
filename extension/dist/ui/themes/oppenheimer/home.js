@@ -244,10 +244,15 @@
     }
     const size = 96, extent = 1.24;
     function volume(index) {
-      const [l, m] = forms[index], data = new Uint8Array(size ** 3);
+      const data = new Uint8Array(size ** 3);
+      fillPlanes(index, data, 0, size / 2);
+      return data;
+    }
+    function fillPlanes(index, data, first, end) {
+      const [l, m] = forms[index];
       const ridges = l === 3 && m >= 2 ? [[0.69, 0.184, 1.03]] : bands[l];
       const plane = size * size;
-      for (let k = 0; k < size / 2; k++) {
+      for (let k = first; k < end; k++) {
         const slice = k * plane;
         for (let j = 0; j < size / 2; j++) {
           const row = slice + j * size;
@@ -269,9 +274,8 @@
         }
         data.copyWithin((size - 1 - k) * plane, slice, slice + plane);
       }
-      return data;
     }
-    return { forms, size, extent, volume };
+    return { forms, size, extent, volume, fillPlanes };
   })();
   function sampleOrbital(values, size, extent, count) {
     const cdf = new Uint32Array(values.length);
@@ -331,6 +335,9 @@
   }
   var massBins = 48;
   function orbitalMassTable(values, size) {
+    return orbitalMassSlices(values, size, false).next().value;
+  }
+  function* orbitalMassSlices(values, size, sliced = true) {
     const n = massBins, side = n + 1;
     const radial = new Float32Array(n * n * side), azimuth = new Float32Array(n * side);
     const polar = new Float32Array(side);
@@ -344,7 +351,7 @@
       }
       return value / 255;
     }
-    for (let t = n - 1; t >= 0; t--) {
+    function integrate(t) {
       const theta = (t + 0.5) * Math.PI / (2 * n), st = Math.sin(theta), ct = Math.cos(theta);
       for (let a = n - 1; a >= 0; a--) {
         const phi = (a + 0.5) * Math.PI / (2 * n), x = st * Math.cos(phi), y = st * Math.sin(phi);
@@ -358,8 +365,12 @@
       }
       polar[t] = polar[t + 1] + azimuth[t * side];
     }
+    for (let t = n - 1; t >= 0; t--) {
+      integrate(t);
+      if (sliced && t % 4 === 0) yield;
+    }
     const table = new Float32Array(side ** 3 * 4);
-    for (let t = 0; t <= n; t++) for (let a = 0; a <= n; a++) {
+    function fill(t, a) {
       const t0 = Math.max(0, t - 1), t1 = Math.min(n - 1, t), a0 = Math.max(0, a - 1), a1 = Math.min(n - 1, a);
       for (let r = 0; r <= n; r++) {
         const i = 4 * (r + side * (a + side * t));
@@ -368,13 +379,17 @@
         table[i + 2] = 0.25 * (radial[(t0 * n + a0) * side + r] + radial[(t0 * n + a1) * side + r] + radial[(t1 * n + a0) * side + r] + radial[(t1 * n + a1) * side + r]);
       }
     }
+    for (let t = 0; t <= n; t++) {
+      for (let a = 0; a <= n; a++) fill(t, a);
+      if (sliced && t % 4 === 0) yield;
+    }
     return table;
   }
   function particleRenderer(canvas, loop = false, { transparent = false, grainScale = 1, exposure = 1, bloom = 0.12 } = {}) {
     const gl = canvas.getContext("webgl2", { alpha: transparent, antialias: false, depth: false, powerPreference: "high-performance" });
     if (!gl) throw new Error("This study needs WebGL 2.");
     if (!gl.getExtension("EXT_color_buffer_float")) throw new Error("Floating-point color buffers are unavailable.");
-    const { size, extent, forms, volume } = OrbitalFields;
+    const { size, extent, forms, volume, fillPlanes } = OrbitalFields;
     const selected = loop ? orbitals : [orbitals[4]];
     const maximum = 1e5;
     function program(vertex, fragment, feedback) {
@@ -484,7 +499,7 @@
     }`, "out vec4 unused; void main(){unused=vec4(0.);}", "nextPosition");
     const points = program(sampling + `
     layout(location=0) in vec3 position;
-    uniform float energy, scale, zoom, time, redistribution;
+    uniform float energy, scale, zoom, time, redistribution, grainRange;
     uniform vec2 camera;
     uniform vec3 coolInk,amberInk,highlightInk;
     out vec3 emission;
@@ -509,6 +524,15 @@
       vec3 color=mix(cool,amber,warm);
       float focus=smoothstep(.57,.98,d)*(.35+.65*warm);
       color=mix(color,highlightInk,.38*focus);
+      // A stable second hash separates the three bands from the existing fine variation.
+      // Fade the contrast out in sparse tails. No new sprites or change in footprint.
+      if (grainRange>0.) {
+        float rank=individuality(uint(gl_VertexID)+531u);
+        float weight=grainRange*smoothstep(.06,.45,d);
+        float gain=rank<.75 ? .66 : rank<.98 ? 1.67 : 4.7;
+        if (rank>=.98) color=mix(color,highlightInk,.82*weight);
+        color*=mix(1.,gain,weight);
+      }
       float reach=clamp(.65+.26*dir.z*dir.x+.14*sin(6.*p.z+2.2*p.y),.34,1.);
       reach+=.22*(1.-smoothstep(.22,.60,abs(dir.z)));
       emission=color*energy*(.15+1.22*pow(d,1.35))*(.54+1.02*id)*reach;
@@ -553,44 +577,84 @@
       pixel=vec4(ink,max(ink.r,max(ink.g,ink.b)));
       ` : "pixel=vec4(vec3(.026,.024,.034)+.975*(1.-exp(-flux)),1.);"}
     }`);
-    function densityAndGradient(values) {
-      const volumeData = new Float32Array(values.length * 4);
+    function densityAndGradient(values, volumeData, first, end) {
       const plane = size * size, derivative = size / (4 * extent * 255);
-      for (let i = 0; i < values.length; i++) {
-        volumeData[4 * i] = values[i] / 255;
-        volumeData[4 * i + 1] = ((values[i + 1] ?? 0) - (values[i - 1] ?? 0)) * derivative;
-        volumeData[4 * i + 2] = ((values[i + size] ?? 0) - (values[i - size] ?? 0)) * derivative;
-        volumeData[4 * i + 3] = ((values[i + plane] ?? 0) - (values[i - plane] ?? 0)) * derivative;
+      for (let i = first, j = 0; i < end; i++, j += 4) {
+        volumeData[j] = values[i] / 255;
+        volumeData[j + 1] = ((values[i + 1] ?? 0) - (values[i - 1] ?? 0)) * derivative;
+        volumeData[j + 2] = ((values[i + size] ?? 0) - (values[i - size] ?? 0)) * derivative;
+        volumeData[j + 3] = ((values[i + plane] ?? 0) - (values[i - plane] ?? 0)) * derivative;
       }
-      return volumeData;
     }
-    function texture3d(data, length) {
+    function texture3d(length) {
+      gl.activeTexture(gl.TEXTURE4);
       const texture = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_3D, texture);
-      gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, length, length, length, 0, gl.RGBA, gl.FLOAT, data);
+      gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA16F, length, length, length);
       for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, p, gl.LINEAR);
       for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.CLAMP_TO_EDGE);
       return texture;
     }
     const fields = [], masses = [];
-    function prepare(index) {
+    let pending = null;
+    function* buildField(index, sliced) {
       const [, l, m] = selected[index];
-      const values = volume(forms.findIndex(([a, b]) => l === a && m === b));
-      gl.activeTexture(gl.TEXTURE4);
-      fields[index] = texture3d(densityAndGradient(values), size);
-      if (loop) masses[index] = texture3d(orbitalMassTable(values, size), massBins + 1);
+      const form = forms.findIndex(([a, b]) => l === a && m === b);
+      const values = sliced ? new Uint8Array(size ** 3) : volume(form);
+      if (sliced) for (let k = 0; k < size / 2; k += 2) {
+        fillPlanes(form, values, k, Math.min(k + 2, size / 2));
+        yield;
+      }
+      const depth = sliced ? 4 : size, plane = size * size;
+      const gradients = new Float32Array(plane * depth * 4);
+      const density = texture3d(size);
+      for (let z = 0; z < size; z += depth) {
+        const end = Math.min(z + depth, size);
+        densityAndGradient(values, gradients, z * plane, end * plane);
+        gl.activeTexture(gl.TEXTURE4);
+        gl.bindTexture(gl.TEXTURE_3D, density);
+        gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, z, size, size, end - z, gl.RGBA, gl.FLOAT, gradients);
+        if (sliced) yield;
+      }
+      if (loop) {
+        const mass = sliced ? yield* orbitalMassSlices(values, size) : orbitalMassTable(values, size);
+        const side = massBins + 1;
+        masses[index] = texture3d(side);
+        gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, side, side, side, gl.RGBA, gl.FLOAT, mass);
+      }
       gl.bindTexture(gl.TEXTURE_3D, null);
+      fields[index] = density;
       return values;
     }
-    function prepareNext() {
-      if (fields.length < selected.length) prepare(fields.length);
+    function prepare(index) {
+      const job = pending ?? buildField(index, false);
+      pending = null;
+      let step;
+      do {
+        step = job.next();
+      } while (!step.done);
+      return step.value;
+    }
+    function prepareNext(deadline) {
+      if (fields.length >= selected.length) return false;
+      if (!deadline) prepare(fields.length);
+      else {
+        pending ??= buildField(fields.length, true);
+        const end = performance.now() + Math.min(2, deadline.timeRemaining());
+        for (let i = 0; i < 6 && performance.now() < end; i++) {
+          if (pending.next().done) {
+            pending = null;
+            break;
+          }
+        }
+      }
       return fields.length < selected.length;
     }
     const initial = sampleOrbital(prepare(0), size, extent, maximum);
-    let bound = -1;
-    function bindPair(index) {
-      if (bound === index) return;
-      const next = (index + 1) % selected.length;
+    let bound = -1, partner = -1;
+    function bindPair(index, blending = false) {
+      const next = blending ? (index + 1) % selected.length : index;
+      if (bound === index && partner === next) return;
       if (!fields[next]) prepare(next);
       const textures = [fields[index], fields[next], masses[index] || fields[index], masses[next] || fields[next]];
       textures.forEach((tex, i) => {
@@ -599,6 +663,7 @@
       });
       gl.activeTexture(gl.TEXTURE4);
       bound = index;
+      partner = next;
     }
     for (const pass of [points, advection]) {
       gl.useProgram(pass);
@@ -655,7 +720,7 @@
       sequenceTime = Math.abs(remaining - dt) < 1e-8 ? start.end : sequenceTime + dt;
       const finish = loop ? orbitalBeat(sequenceTime, hold, morph) : start;
       const end = start.index === finish.index ? finish.blend : 1;
-      bindPair(start.index);
+      bindPair(start.index, end > 0);
       gl.useProgram(advection);
       gl.uniform1f(midBlend, (start.blend + end) * 0.5);
       gl.uniform1f(startBlend, start.blend);
@@ -691,9 +756,10 @@
     const zoomLocation = gl.getUniformLocation(points, "zoom");
     const drawTime = gl.getUniformLocation(points, "time"), redistribution = gl.getUniformLocation(points, "redistribution");
     const drawBlend = gl.getUniformLocation(points, "blend"), camera = gl.getUniformLocation(points, "camera");
-    function draw2(count, zoom = 1, moving = false, evolution = 0, view = defaultView) {
+    const grainRange = gl.getUniformLocation(points, "grainRange");
+    function draw2(count, zoom = 1, moving = false, evolution = 0, view = defaultView, contrast = 0) {
       const state = loop ? orbitalBeat(sequenceTime, hold, morph) : { index: 0, blend: 0 };
-      bindPair(state.index);
+      bindPair(state.index, state.blend > 0);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
       gl.clearColor(0, 0, 0, 0);
@@ -706,6 +772,7 @@
       gl.uniform1f(zoomLocation, zoom);
       gl.uniform1f(drawTime, time);
       gl.uniform1f(redistribution, evolution);
+      gl.uniform1f(grainRange, contrast);
       gl.bindVertexArray(loop || moving ? arrays[front] : staticArray);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE);
@@ -728,7 +795,11 @@
       return sequenceTime;
     } };
   }
-  function particlePlayer(canvas, renderer, view, count, draw2, afterStep) {
+  function rotateOrbital(view, dx, dy) {
+    view[0] = (view[0] + dx) % (2 * Math.PI);
+    view[1] = (view[1] + dy) % (2 * Math.PI);
+  }
+  function particlePlayer(canvas, renderer, view, count, draw2, afterStep, onReset) {
     let frame = 0, idle = 0, previous = null, drag = null;
     const events = new AbortController(), listen = (name, fn) => canvas.addEventListener(name, fn, { signal: events.signal });
     function tick(stamp) {
@@ -740,8 +811,8 @@
       draw2();
       frame = requestAnimationFrame(tick);
     }
-    function prepare() {
-      idle = renderer.prepareNext() ? requestIdleCallback(prepare) : 0;
+    function prepare(deadline) {
+      idle = renderer.prepareNext(deadline) ? requestIdleCallback(prepare) : 0;
     }
     function running(active) {
       if (active && !frame) {
@@ -757,12 +828,12 @@
       }
     }
     function rotate(dx, dy) {
-      view[0] += dx;
-      view[1] = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, view[1] + dy));
+      rotateOrbital(view, dx, dy);
       if (!frame) draw2();
     }
     function reset() {
       [view[0], view[1]] = defaultView;
+      onReset?.();
       if (!frame) draw2();
     }
     listen("pointerdown", (e) => {
@@ -857,15 +928,30 @@
     return () => ({ ...saved, ...Object.fromEntries(inks.map((k) => [k, saved[k] === defaults[k] ? homeInks[k] : saved[k].slice(1).match(/../g).map((channel) => parseInt(channel, 16) / 255)])) });
   }
   var homeOrbitalZoom = 0.88;
-  var homeYawPerSecond = 2 * Math.PI / 96;
+  var homeTurnSeconds = 36;
+  var homePitchSeconds = 32;
+  var pitchOffset = (t) => Math.PI / 36 * Math.sin(2 * Math.PI * t / homePitchSeconds);
   var homeOrbitalLight = { transparent: true, grainScale: 0.72, exposure: 2.05, bloom: 0.065 };
   function mountOrbitalHome() {
     const host = document.getElementById("orbital-center"), reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    const view = defaultView.slice();
+    const view = defaultView.slice(), study = host.orbitalStudy;
     let renderer, player, canvas, intersects = false, shown = true, paused = false, failed = false;
-    let settings2;
+    let settings2, phase = 0;
+    function resetMotion() {
+      phase = 0;
+    }
+    function turn(pose, dt) {
+      const fixed = study?.fixedYawSeconds;
+      const previous = phase;
+      if (!fixed) phase = (phase + dt) % homePitchSeconds;
+      rotateOrbital(pose, 2 * Math.PI * dt / (fixed ?? homeTurnSeconds), pitchOffset(phase) - pitchOffset(previous));
+    }
     function draw2() {
-      renderer.draw(settings2.count, homeOrbitalZoom, true, 0, view);
+      renderer.draw(settings2.count, homeOrbitalZoom, true, 0, view, study?.light);
+    }
+    function togglePause() {
+      paused = !paused;
+      sync();
     }
     const appearance = orbitalAppearance(() => {
       if (renderer) {
@@ -878,6 +964,9 @@
       return shown && !document.hidden && intersects && document.body.dataset.section === "home" && document.body.dataset.mode === "control";
     }
     function release() {
+      study?.connect(null);
+      host.removeAttribute("data-fallback");
+      resetMotion();
       player?.dispose();
       player = null;
       renderer = null;
@@ -911,24 +1000,26 @@
           settings2 = appearance();
           renderer = particleRenderer(canvas, true, homeOrbitalLight);
           renderer.configure(settings2);
+          study?.connect({ renderer, view, draw: draw2, togglePause, turn });
           player = particlePlayer(canvas, renderer, view, () => settings2.count, draw2, (dt, dragging) => {
-            if (!dragging) view[0] += homeYawPerSecond * dt;
-          });
+            if (!dragging) turn(view, dt);
+          }, resetMotion);
           canvas.addEventListener("keydown", (e) => {
             if (e.key === " " && !e.repeat) {
               e.preventDefault();
-              paused = !paused;
-              sync();
+              togglePause();
             }
           });
           canvas.addEventListener("webglcontextlost", (e) => {
             if (e.target !== canvas) return;
+            study?.connect(null);
             e.preventDefault();
             player.dispose();
             player = null;
             renderer = null;
             canvas.hidden = true;
             failed = true;
+            host.setAttribute("data-fallback", "");
           });
           canvas.addEventListener("webglcontextrestored", (event) => {
             if (event.target !== canvas) return;
@@ -939,11 +1030,18 @@
           });
           host.append(canvas);
           draw2();
+          host.removeAttribute("data-fallback");
+          const firstFrame = canvas;
+          requestAnimationFrame(() => {
+            if (canvas === firstFrame) canvas.setAttribute("data-ready", "");
+          });
         } catch {
           release();
           failed = true;
+          host.setAttribute("data-fallback", "");
         }
       }
+      study?.status(paused, reduced.matches);
       player?.running(!reduced.matches && !paused);
     }
     const theme = new MutationObserver(sync), route = new MutationObserver(sync);

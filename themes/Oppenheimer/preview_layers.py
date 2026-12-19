@@ -1,6 +1,7 @@
 """Stage the artwork controls on a disposable copy of the real Atlas Home."""
 import argparse
 import base64
+from contextlib import contextmanager
 from pathlib import Path
 import shutil
 import tempfile
@@ -18,10 +19,13 @@ def stage(addon):
     for name in ('preview.js', 'preview.css'):
         shutil.copyfile(HERE / 'layers' / name, ui / 'layers' / name)
     page = ui / "index.html"
+    home = '<script src="themes/oppenheimer/home.js" defer></script>'
     assets = ('<link rel="stylesheet" href="layers/preview.css">'
-              '<script type="module" src="layers/preview.js"></script>')
+              '<script src="layers/preview.js" defer></script>')
     html = page.read_text(encoding="utf-8")
-    page.write_text(html.replace("</head>", assets + "</head>"), encoding="utf-8")
+    if html.count(home) != 1:
+        raise ValueError("Expected one Oppenheimer Home entry")
+    page.write_text(html.replace(home, assets + home), encoding="utf-8")
 
 
 def settle(c):
@@ -65,39 +69,70 @@ def grid_detail(c, output):
     """)
 
 
+def select(c, name, value):
+    c.script("""
+        const s=document.getElementById('study-'+arguments[0]);
+        s.value=arguments[1];
+        s.dispatchEvent(new Event('change'));
+    """, name, value)
+
+
 def capture(c, output):
     output.mkdir(parents=True, exist_ok=True)
     c.script("document.querySelector('#hide-layers').click();")
-    for size, w, h in [('desktop', 1440, 900), ('small', 1060, 680)]:
+    assert c.script("return document.getElementById('orbital-center').orbitalStudy.orbital.renderer.seconds") == 0
+
+    def save(name):
+        settle(c)
+        screenshot_to(c, output / f"{name}.png", full=True)
+
+    for size, w, h in [('desktop', 1440, 900), ('small', 1060, 680), ('narrow', 540, 1080)]:
         resize(c, w, h)
         grid(c, 6, 3)
-        screenshot_to(c, output / f"{size}-grid.png")
+        # Keep the entire document inside the fixed plate for these matched stills.
+        assert c.script("return document.documentElement.scrollHeight <= innerHeight"), size
+        save(f"{size}-study")
+        c.script("document.querySelector('#compare').click();")
+        save(f"{size}-grid")
+        c.script("document.querySelector('#compare').click();")
         if size == 'desktop':
+            for control, values, initial in [('light', ['current', 'incandescent'], 'subtle'),
+                                             ('search', ['current', 'exposure', 'underline'], 'precision')]:
+                for value in values:
+                    select(c, control, value)
+                    save(f"{control}-{value}")
+                select(c, control, initial)
             grid_detail(c, output)
 
 
-def run(output):
+@contextmanager
+def preview(interactive=False, reduced=False):
     with tempfile.TemporaryDirectory(prefix="atlas-layers-") as directory:
         session = Path(directory)
         addon = session / "addon"
         stage(addon)
-        # Match the orbital pose across the comparison images only.
-        prefs = {"ui.prefersReducedMotion": 1} if output else {}
-        with firefox_home(session, addon, not output, prefs) as (c, version, proc):
+        # The interactive session respects the system preference.
+        prefs = {} if interactive else {"ui.prefersReducedMotion": int(reduced)}
+        with firefox_home(session, addon, interactive, prefs) as (c, version, proc):
             seed_fixture_icons(c)
             select_theme(c, "oppenheimer")
             c.script("document.querySelector('#show-home').click();")
             native.wait_for(lambda: c.script("return !!document.querySelector('#plate[data-drawn]')"), "layer study")
             settle(c)
-            if output:
-                capture(c, output)
-                print(f"Firefox {version}. Saved paired Home captures to {output}")
-            else:
-                print(f"Firefox {version}. Open Adjust grid or press H for a clean view. Close Firefox to finish.", flush=True)
-                proc.wait()
+            yield c, version, proc
+
+
+def run(output):
+    with preview(interactive=not output, reduced=bool(output)) as (c, version, proc):
+        if output:
+            capture(c, output)
+            print(f"Firefox {version}. Saved paired Home captures to {output}")
+        else:
+            print(f"Firefox {version}. B compares with the original. H toggles the Home study panel. Close Firefox to finish.", flush=True)
+            proc.wait()
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--capture", type=Path, help="Save matched desktop and small Home captures and a grid detail")
+    parser.add_argument("--capture", type=Path, help="Save matched full Home views, individual comparisons and a grid detail")
     run(parser.parse_args().capture)

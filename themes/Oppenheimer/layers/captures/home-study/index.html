@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oppenheimer · Firefox comparisons</title>
+<style>
+  :root { color-scheme: dark; font: 16px/1.45 system-ui, sans-serif; background: #100c0a; color: #ede3d5; }
+  body { max-width: 1540px; margin: auto; padding: 18px 3vw; }
+  header, nav, footer { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 24px; }
+  h1 { font: 26px Georgia, serif; margin: 0 auto 0 0; }
+  select, button { font: inherit; background: #241d1a; color: inherit; border: 1px solid #584940; border-radius: 6px; padding: 6px 12px; }
+  nav { gap: 6px; margin: 14px 0; }
+  button { cursor: pointer; }
+  button[aria-pressed=true] { color: #1b1817; background: #e2bd90; }
+  button:hover, select:hover { border-color: #e2bd90; }
+  :focus-visible { outline: 2px solid #f1cea7; outline-offset: 2px; }
+  main { display: grid; place-items: center; background: #090605; border: 1px solid #44362f; }
+  img, video { max-width: 100%; max-height: max(360px, calc(100dvh - 204px)); display: block; }
+  [hidden] { display: none; }
+  footer { margin-top: 12px; color: #bfb4a7; font-size: 14px; }
+  a { margin-left: auto; color: #e2bd90; }
+</style>
+<header>
+  <h1>Oppenheimer · Firefox comparisons</h1>
+  <select aria-label="Comparison">
+    <option>Desktop · 1440 × 900</option>
+    <option>Short laptop · 1060 × 680</option>
+    <option>Narrow · 540 × 1080</option>
+    <option>Search treatments</option>
+    <option>Light · Polar doublet</option>
+    <option>Light · Mid-morph</option>
+    <option>Motion · 22 seconds</option>
+  </select>
+</header>
+<nav aria-label="Matched views"></nav>
+<main>
+  <img alt="">
+  <video controls preload="none" src="motion.mp4" hidden aria-label="Camera and light comparison"></video>
+</main>
+<footer><span></span><a target="_blank" rel="noopener">Open full size</a></footer>
+<script>
+  const pair = size => [['Original', size+'-grid'], ['Two axes · 36 s · Subtle · Precision instrument', size+'-study']];
+  const views = [
+    pair('desktop'), pair('small'), pair('narrow'),
+    [['Current', 'search-current'], ['Precision instrument', 'desktop-study'],
+      ['Photographic exposure', 'search-exposure'], ['Underline', 'search-underline']],
+    [['Current', 'light-current'], ['Subtle', 'desktop-study'], ['Incandescent', 'light-incandescent']],
+    [['Current', 't20-current'], ['Subtle', 't20-subtle'], ['Incandescent', 't20-incandescent']],
+  ];
+  const find = selector => document.querySelector(selector);
+  const menu = find('select'), buttons = find('nav'), photo = find('img'), clip = find('video');
+  function compare() {
+    const group = views[menu.selectedIndex];
+    buttons.replaceChildren();
+    photo.hidden = !group;
+    clip.hidden = !!group;
+    clip.pause();
+    if (!group) {
+      find('a').href = clip.src;
+      find('footer span').textContent = 'Same particle buffer at each instant. The light comparison begins 13 seconds into the clip.';
+      return;
+    }
+    find('footer span').textContent = 'Use the left and right arrows to switch matched frames. Open full size to inspect the grains.';
+    for (const [label, file] of group) {
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.onclick = () => {
+        for (const b of buttons.children) b.setAttribute('aria-pressed', b === button);
+        photo.src = file + '.png';
+        photo.alt = menu.value + ' · ' + label;
+        find('a').href = photo.src;
+      };
+      buttons.append(button);
+    }
+    buttons.firstChild.click();
+  }
+  menu.onchange = compare;
+  document.addEventListener('keydown', e => {
+    if (photo.hidden || e.target === menu || e.altKey || e.ctrlKey || e.metaKey) return;
+    const active = find('[aria-pressed=true]');
+    if (e.key === 'ArrowLeft') (active.previousElementSibling || buttons.lastChild).click();
+    if (e.key === 'ArrowRight') (active.nextElementSibling || buttons.firstChild).click();
+  });
+  compare();
+</script>
+</html>

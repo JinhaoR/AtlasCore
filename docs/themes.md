@@ -105,8 +105,10 @@ module updates only the root attribute and its selector/feedback. Oppenheimer Ho
 places the shared pins in a native scrolling grid without divider lines beside the orbital. The compass
 themes retain their ring capacity and More button. The visible
 orbital uses the same WebGL player as the standalone study. Home turns the
-camera once per 96 seconds of simulation while the pointer is released.
-Space pauses both the turn and the particles. Offscreen and
+camera once per 36 seconds of playback and varies elevation by ±5° over a
+32-second cycle. Dragging suspends both automatic axes while the particles flow.
+Drag and arrow controls support repeated full turns on either axis. Home or
+a double-click resets the view and tilt phase. Space pauses the camera and particles. Offscreen and
 background views pause. Reduced motion keeps a static view, with a bundled still
 available if WebGL is unavailable. Oppenheimer-specific settings use a separate
 local presentation preference, `atlas-oppenheimer-v1`.
@@ -140,6 +142,28 @@ The font licences and source hashes stay in `themes/shared/fonts/`.
 ## Evidence and limits
 
 [Firefox captures](screenshots/README.md) show the grid on Home and Sites.
+
+### Oppenheimer Home startup and playback
+
+In [delayed-read checks](../themes/Oppenheimer/check_startup.py) with six
+pins, the 0.4.5 search field moved 99 CSS px at 1440 × 900. On a 390 × 860
+stacked layout the orbital moved 240 px. Reserving the visible rows reduced
+both movements to zero. Frame samples showed the pins and orbital fading into their final positions.
+Reduced motion skipped both fades. The still image appeared only with WebGL
+disabled. A failed read can still expand the page to show recovery controls.
+
+In temporary copies of 0.4.5 and the development build on Windows Firefox
+162.0.1 at 1440 × 900, the median time per orbital preparation callback fell
+from 20 ms to 2 ms across three reloads. This spreads the work over more callbacks.
+In a 24-second foreground run with 31 fixture pins the median of the longest
+animation callback gaps overlapping each `GET_VIEW` reply and the next 10 ms
+fell from 13 ms to 7 ms. With six pins in a 46-second headless run the median
+was 7 ms in both builds. Both comparisons exclude the first two seconds.
+These are JavaScript timings on one machine. Physical presentation and
+performance in an everyday profile can differ.
+
+### Earlier measurements
+
 Before the corner tracks were removed, headless Firefox 162.0.1 on Windows
 recorded the following startup times. The median time from reload to the
 first animation callback after attaching the live orbital changed from 632 ms

@@ -1,5 +1,11 @@
+// Projection is periodic on both axes. Wrap whole turns without stopping at a pole.
+function rotateOrbital(view,dx,dy) {
+  view[0]=(view[0]+dx)%(2*Math.PI);
+  view[1]=(view[1]+dy)%(2*Math.PI);
+}
+
 // Shared by the study and Atlas Home. The camera only affects projection.
-function particlePlayer(canvas,renderer,view,count,draw,afterStep) {
+function particlePlayer(canvas,renderer,view,count,draw,afterStep,onReset) {
   let frame=0,idle=0,previous=null,drag=null;
   const events=new AbortController(), listen=(name,fn)=>canvas.addEventListener(name,fn,{signal:events.signal});
   function tick(stamp) {
@@ -10,8 +16,8 @@ function particlePlayer(canvas,renderer,view,count,draw,afterStep) {
     afterStep?.(dt,drag!==null);
     draw();frame=requestAnimationFrame(tick);
   }
-  function prepare() {
-    idle=renderer.prepareNext() ? requestIdleCallback(prepare) : 0;
+  function prepare(deadline) {
+    idle=renderer.prepareNext(deadline) ? requestIdleCallback(prepare) : 0;
   }
   function running(active) {
     if (active && !frame) {
@@ -27,10 +33,10 @@ function particlePlayer(canvas,renderer,view,count,draw,afterStep) {
     }
   }
   function rotate(dx,dy) {
-    view[0]+=dx;view[1]=Math.max(-Math.PI/2,Math.min(Math.PI/2,view[1]+dy));
+    rotateOrbital(view,dx,dy);
     if (!frame) draw();
   }
-  function reset() { [view[0],view[1]]=defaultView;if (!frame) draw(); }
+  function reset() { [view[0],view[1]]=defaultView;onReset?.();if (!frame) draw(); }
   listen('pointerdown',e=>{
     if (!e.isPrimary || e.button!==0) return;
     canvas.setPointerCapture(e.pointerId);

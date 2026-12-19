@@ -19,6 +19,7 @@ export function initializeHomePins(root: HTMLElement, chooser: HTMLElement, edit
   open(url: string): Promise<unknown>; togglePin(id: string): void; changed(): void;
   setBookmarkEditorAvailable(available: boolean): void;
   status?(url: string): string;
+  statuses(urls: readonly string[]): readonly string[];
 }) {
   const el = within(root), chooserElement = within(chooser);
   const nodes = new Map<string, Pin>();
@@ -105,6 +106,10 @@ export function initializeHomePins(root: HTMLElement, chooser: HTMLElement, edit
     chooserContent.position(trigger);
     if (focus) chooser.querySelector<HTMLButtonElement>('.bookmark-open:not(:disabled)')?.focus({ preventScroll: true });
   }
+  function renderLabel({ node, entry }: Pin, status: string): void {
+    setProperty(node.querySelector('.pin-label')!, 'textContent', `${entry.label}${status && status !== 'Allowed' ? ` · ${status}` : ''}`);
+    setProperty(node, 'title', `${entry.label}${status ? ` · ${status}` : ''}`);
+  }
   function render(): void {
     const sync=presentationView()?.sync;
     const folders=sync?.folders??[];
@@ -116,6 +121,7 @@ export function initializeHomePins(root: HTMLElement, chooser: HTMLElement, edit
     const extra=active.length>visibleSlots ? active.slice(visibleSlots-1).map(destinationId) : [];
     const shown=[...active,...(extra.length?[{id:'overflow',label:uiText.moreBookmarks,hostname:'',hostnames:[],category:''}]:[])];
     const enabled = available && !!session?.saved && session.failure !== 'UNAVAILABLE' && !failed;
+    const sitePins: Pin[] = [];
     const buttons = shown.map(entry => {
       const id = destinationId(entry); let pin = nodes.get(id);
       if (!pin) {
@@ -148,9 +154,8 @@ export function initializeHomePins(root: HTMLElement, chooser: HTMLElement, edit
       const mark=pin.node.querySelector<HTMLElement>('.service-mark')!;
       if(entry.hostname)options.siteMark(entry.hostname,mark);
       else {const name=folder ? sync?.folderIcons?.[folder.id]??'folder':'folder';if(mark.dataset.icon!==name){mark.dataset.icon=name;mark.replaceChildren(icon(name));}}
-      const status=(entry.hostname && options.status?.(pin.pages[0]?.url ?? `https://${entry.hostname}/`)) ?? '';
-      setProperty(pin.node.querySelector('.pin-label')!, 'textContent', `${entry.label}${status && status!=='Allowed' ? ` · ${status}` : ''}`);
-      setProperty(pin.node,'title',`${entry.label}${status ? ` · ${status}` : ''}`);
+      if (entry.hostname) sitePins.push(pin);
+      else renderLabel(pin, '');
       const badge = pin.node.querySelector<HTMLElement>('.pin-count')!;
       setProperty(badge, 'textContent', String(pin.children?.length??pin.pages.length)); setProperty(badge, 'hidden', !pin.children && pin.pages.length < 2);
       setAttribute(pin.node, 'aria-label', !pin.folder && !pin.children && pin.pages.length === 1 ? `Open ${pin.pages[0]!.label}` : `${entry.label}, ${pin.children?.length??pin.pages.length} ${pin.children?'groups':'pages'}`);
@@ -158,6 +163,8 @@ export function initializeHomePins(root: HTMLElement, chooser: HTMLElement, edit
       setAttribute(pin.node, 'aria-expanded', pin.folder || pin.children || pin.pages.length > 1 ? String(selected === id) : null);
       setProperty(pin.node, 'disabled', !enabled); return pin.node;
     });
+    const statuses = options.statuses(sitePins.map(pin => pin.pages[0]?.url ?? `https://${pin.entry.hostname}/`));
+    sitePins.forEach((pin, index) => renderLabel(pin, statuses[index]!));
     const focused = document.activeElement as HTMLElement | null;
     reconcileChildren(primary,extra.length?[...buttons.slice(0,visibleSlots-1),buttons.at(-1)!]:buttons);
     for (const [id] of nodes) if (!shown.some(e => destinationId(e) === id)) nodes.delete(id);

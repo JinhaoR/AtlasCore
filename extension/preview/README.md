@@ -14,7 +14,7 @@ discards the entire in-memory session.
 
 For the full Home composition, open [Preview Atlas.cmd](<../../Preview Atlas.cmd>).
 The [Oppenheimer layer preview](../../themes/Oppenheimer/layers/README.md)
-adds sample pins and controls for the same granular grid.
+adds six sample pins, camera, light and search comparisons, and controls for the granular grid.
 
 | Try | What to check |
 | --- | --- |

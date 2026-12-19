@@ -22,12 +22,17 @@ globalThis.OrbitalFields = (() => {
   }
   const size = 96, extent = 1.24;
   function volume(index) {
-    const [l,m] = forms[index], data = new Uint8Array(size**3);
+    const data = new Uint8Array(size**3);
+    fillPlanes(index,data,0,size/2);
+    return data;
+  }
+  function fillPlanes(index,data,first,end) {
+    const [l,m] = forms[index];
     const ridges = l===3 && m>=2 ? [[.69,.184,1.03]] : bands[l];
     // These are unsigned densities. Every form is even in x, y and z.
     // Evaluate one octant, then reflect rows and complete planes in-place.
     const plane=size*size;
-    for (let k=0;k<size/2;k++) {
+    for (let k=first;k<end;k++) {
       const slice=k*plane;
       for (let j=0;j<size/2;j++) {
         const row=slice+j*size;
@@ -49,7 +54,6 @@ globalThis.OrbitalFields = (() => {
       }
       data.copyWithin((size-1-k)*plane,slice,slice+plane);
     }
-    return data;
   }
-  return {forms, size, extent, volume};
+  return {forms, size, extent, volume, fillPlanes};
 })();

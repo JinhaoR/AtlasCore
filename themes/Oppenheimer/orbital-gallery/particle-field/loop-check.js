@@ -34,7 +34,16 @@ function checkLoop() {
     results.push([+renderer.seconds.toFixed(2),index,+blend.toFixed(3),+distance.toFixed(3)]);
   }
   compare(0,0);
+  // Start one field and let the first morph finish it on demand. Prepare the
+  // rest between beats, exercising partial uploads with live samplers bound.
+  const idle={timeRemaining:()=>2};
+  if (!renderer.prepareNext(idle)) throw new Error('All fields prepared in one slice');
   for (let beat=0;beat<orbitals.length*2;beat++) {
+    if (beat===1) {
+      let pending=true;
+      for (let i=0;i<500 && pending;i++) pending=renderer.prepareNext(idle);
+      if (pending) throw new Error('Orbital preparation stalled');
+    }
     for (const [phase,duration] of [HOLD_SECONDS,MORPH_SECONDS/2,MORPH_SECONDS/2].entries()) {
       const steps=Math.ceil(duration/dt), h=duration/steps;
       let prev=renderer.snapshot(1024);
